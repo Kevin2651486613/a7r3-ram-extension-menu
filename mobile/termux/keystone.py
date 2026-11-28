@@ -67,6 +67,8 @@ class Ks:
                        '--only-section=.text', elf, raw])
             with open(raw, 'rb') as f:
                 code = f.read()
+            # Real keystone returns the instruction count; this returns the word
+            # count (literal pools included). Every caller here only uses [0].
             return list(code), len(code) // 4
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
