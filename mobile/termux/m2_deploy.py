@@ -63,8 +63,10 @@ from pmca.usb.driver.generic import GenericUsbDriver, GenericUsbException  # noq
 from pmca.usb.sony import SonySenserAuthDevice, SonySenserCamera, SonySenserDevice  # noqa: E402
 from ram_loader.terminal_shell import shell_command  # noqa: E402
 
-# The desktop helper expects raw libusb discovery; the fd is already wrapped.
-deploy_ram.require_usb_runtime = lambda: None
+# termux-usb already handed us a wrapped fd, so desktop libusb discovery does not
+# apply. Clear only the USB half: require_usb_runtime() must still reject a failed
+# helper import (build_mem_writer / build_show_hex) before anything is deployed.
+deploy_ram._USB_IMPORT_ERR = None
 
 SENSER_PID = 0x0336
 
@@ -130,6 +132,22 @@ def _transfer(fn, handle, ep, attempts=3):
     raise GenericUsbException(str(last))
 
 
+def _interface0_setting0(dev, handle):
+    """Return interface 0 / alt setting 0 of the active configuration."""
+    configs = list(dev.iterConfigurations())
+    if not configs:
+        return None
+    try:
+        current = handle.getConfiguration()
+    except Exception:
+        current = None
+    cfg = next((c for c in configs if c.getConfigurationValue() == current), configs[0])
+    itf = next(iter(cfg.iterInterfaces()), None)
+    if itf is None:
+        return None
+    return next(iter(itf.iterSettings()), None)
+
+
 def main(fd):
     ctx = usb1.USBContext(with_device_discovery=False)
     handle = ctx.wrapSysDevice(fd)
@@ -160,13 +178,16 @@ def main(fd):
         print("  claim_err", exc)
         return 1
 
+    # Mirror the desktop UsbBackend.getEndpoints(): active configuration ->
+    # interface 0 -> alternate setting 0 only. pmca's readTerminal/writeTerminal
+    # index into this list (ep=1 means the second IN/OUT), so extra endpoints from
+    # other interfaces or alt settings would silently redirect the terminal I/O.
     endpoints = []
-    for cfg_desc in dev.iterConfigurations():
-        for itf in cfg_desc.iterInterfaces():
-            for setting in itf.iterSettings():
-                for ep in setting.iterEndpoints():
-                    if (ep.getAttributes() & 3) == 2:
-                        endpoints.append(_Endpoint(ep.getAddress()))
+    setting = _interface0_setting0(dev, handle)
+    if setting is not None:
+        for ep in setting.iterEndpoints():
+            if (ep.getAttributes() & 3) == 2:
+                endpoints.append(_Endpoint(ep.getAddress()))
     print("STG2 eps", [e.bEndpointAddress for e in endpoints])
 
     backend = LibusbFdBackend(handle, endpoints, dev.getVendorID(), pid)
@@ -213,6 +234,9 @@ def main(fd):
         return shell_command(device, cmd, timeout=timeout)
 
     camera_backend = SenserPlatformBackend(SonySenserCamera(device))
+    # The desktop flow runs this inside ensure_service_terminal(); the mobile path
+    # calls cmd_deploy() directly, so keep the same fail-closed model gate here.
+    deploy_ram.check_camera_model(device)
     so_path = ROOT / "prebuilt" / "demo_native_tab7_ram.so"
     print("STG6 so", so_path.stat().st_size)
     rc = deploy_ram.cmd_deploy(camera_backend, sh, so_path, False)
