@@ -6,7 +6,6 @@ Scans USB devices, puts the camera into Service Mode if needed, waits for the
 
 Usage:  inject
 """
-import os
 import re
 import subprocess
 import sys
@@ -38,12 +37,22 @@ def run(device, script, timeout=900):
         return -1
 
 
-def deployed(device):
-    return run(device, M2) == 0
+def deploy_any(found):
+    """Try the deploy step on each candidate; stop at the first success."""
+    for dev in found:
+        if run(dev, M2) == 0:
+            return True
+    return False
 
 
 def main():
     print("=== A7R3 pure-RAM injector (Termux, no root) ===")
+    # termux-usb splits the -e command on whitespace, so quoting cannot save us.
+    for script in (M1, M2):
+        if " " in str(script):
+            print("repository path must not contain spaces:", script)
+            return 2
+
     found = devices()
     if not found:
         print("no USB device: check camera is on, USB connection = Mass Storage,")
@@ -51,31 +60,38 @@ def main():
         return 1
     print("devices:", " ".join(found))
 
-    if len(found) >= 2:
-        print("multiple devices: camera already in Service Mode, deploying")
-        for dev in found:
-            if deployed(dev):
-                print("\n[OK] press MENU on the camera -> 7th tab")
-                return 0
+    # Fast path: the camera may already be in Service Mode (e.g. after a retry).
+    if deploy_any(found):
+        print("\n[OK] press MENU on the camera -> 7th tab")
+        return 0
+
+    # Otherwise drive each candidate through Mass Storage -> Service Mode.
+    before = set(found)
+    switched = False
+    for dev in found:
+        rc = run(dev, M1)
+        if rc == 0:
+            switched = True
+        else:
+            print("switch step returned", rc, "for", dev)
+    if not switched:
+        print("\n[FAILED] no device accepted the Service Mode switch")
         return 1
 
-    before = set(found)
-    run(found[0], M1)
     print("\nwaiting for 054C:0336 ...", flush=True)
-    targets = None
+    targets = []
     for _ in range(25):
         time.sleep(1)
         new = [d for d in devices() if d not in before]
         if new:
             targets = new
             break
-    if targets is None:
+    if not targets:
         targets = devices()
 
-    for dev in targets:
-        if deployed(dev):
-            print("\n[OK] press MENU on the camera -> 7th tab")
-            return 0
+    if deploy_any(targets):
+        print("\n[OK] press MENU on the camera -> 7th tab")
+        return 0
     print("\n[FAILED] power-cycle the camera and try again")
     return 1
 
