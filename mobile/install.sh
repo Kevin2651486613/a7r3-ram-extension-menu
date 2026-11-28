@@ -17,6 +17,10 @@ echo "[*] installing the \"inject\" command..."
 mkdir -p "$PREFIX/bin"
 cat > "$PREFIX/bin/inject" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
+if [ ! -f "$HERE/termux/inject.py" ]; then
+    echo "a7r3 inject: repository moved, re-run mobile/install.sh" >&2
+    exit 1
+fi
 exec python3 "$HERE/termux/inject.py" "\$@"
 EOF
 chmod +x "$PREFIX/bin/inject"
