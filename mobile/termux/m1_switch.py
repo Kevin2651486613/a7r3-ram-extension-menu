@@ -37,7 +37,8 @@ def _load(name, filename):
     return mod
 
 
-constants = _load("pmca_constants", "constants.py")
+# Only the faulty SHA-1 helper is needed here: the Senser key schedule only
+# applies to the 0x0336 side of the handshake, which this step never performs.
 crypto = _load("pmca_crypto", "crypto.py")
 
 
@@ -101,8 +102,9 @@ def main(fd):
         if ret not in (2, 8):
             print("AUTH_REJECT", ret)
             return 2
-        keys = constants.senserKeysSha1 if ret == 2 else constants.senserKeysSha256
-        data = (data + keys[i]) if pid == SENSER_PID else data[:4]
+        # pid == SENSER_PID is returned above, so this is always the MSC path:
+        # pmca feeds only the first 4 response bytes into the hash for non-0336.
+        data = data[:4]
         digest = crypto.sha1_faulty(data) if ret == 2 else hashlib.sha256(data).digest()
         ret, _ = packet(3, b"\1" + digest)
         print("R3", ret)
@@ -112,6 +114,11 @@ def main(fd):
 
     ret, data = packet(5)
     print("R5", ret, list(data[:2]))
+    if ret != 6:
+        # pmca raises on anything but 6; without this the handshake can fail
+        # silently and the caller waits out the re-enumeration timeout.
+        print("AUTH_REJECT5", ret)
+        return 4
     print("AUTH_DONE")
     return 0
 
