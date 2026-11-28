@@ -20,6 +20,8 @@ CASES = [
      "0100a0e3000000ef1eff2fe1"),
     ("ldr r1, =out\nbx lr\nout:\n.word 0x11223344\n", 0x10000,
      "04109fe51eff2fe14433221108000100"),
+    ("mov r0, #7\nb next\nmov r0, #9\nnext:\nbx lr\n", 0x10000,
+     "0700a0e3000000ea0900a0e31eff2fe1"),
 ]
 
 
