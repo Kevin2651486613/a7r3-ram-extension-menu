@@ -9,6 +9,7 @@
 #include "a7r3_bulb14.h"
 #include "a7r3_aspect43.h"
 #include "a7r3_wifi5g.h"
+#include "a7r3_glyph.h"
 #include "a7r3_sys.h"
 
 /* Verified A7R3 v3.10 viewUnified2.so & libObj.so offsets */
@@ -1007,7 +1008,7 @@ static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
         const char *utf8 = lookup_synthetic_utf8(res_id);
         if (utf8) {
             g_text_hits++;
-            g_real_text_setstr_cstr(sprite, utf8);
+            g_real_text_setstr_cstr(sprite, a7r3_glyph_adapt(utf8));
             return;
         }
     }

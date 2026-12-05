@@ -227,6 +227,10 @@ def print_hook_summary(log_text: str) -> None:
             "  [NOTE] 自定义 LUT 当前未启用（例如使用了 --no-lut 或未加载 a7r3_fl4.ko / 风格包）；\n"
             "         第 3 页 LUT 菜单项已置灰保护，可在 SD 卡 /LUT/ 放置 .bin 后点「刷新SD卡LUT包」或默认直接部署。"
         )
+    if "SDK_GLYPH_MODE=0x1" in seg:
+        print("  [INFO] 菜单字形: JIS（日版机日语字库兼容，简体专用字已替换为日文汉字字形）")
+    elif "SDK_GLYPH_MODE=" in seg:
+        print("  [INFO] 菜单字形: 简体原样（日版机菜单出现 □ 时请加 --glyphs jis 重新部署）")
 
 
 def safe_quit(sh, timeout_s: float = 4.0) -> bool:
@@ -453,6 +457,7 @@ def action_deploy(
     force: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    glyphs: str = "auto",
 ) -> int:
     validate_runtime_env()
     so_path = resolve_effective_so(so_path)
@@ -482,6 +487,7 @@ def action_deploy(
             with_lut=eff_with_lut,
             lut_ko=eff_ko,
             lut_bundle=eff_bundle,
+            glyphs=glyphs,
         )
         time.sleep(0.3)
         log_text = read_log(sh)
@@ -633,12 +639,13 @@ def action_update(
     force: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    glyphs: str = "auto",
 ) -> int:
     rc = action_build(so_path)
     if rc != 0:
         return rc
     print("")
-    return action_deploy(so_path, force=force, with_lut=with_lut, lut_bundle=lut_bundle)
+    return action_deploy(so_path, force=force, with_lut=with_lut, lut_bundle=lut_bundle, glyphs=glyphs)
 
 
 def action_restore_driver() -> int:
@@ -790,6 +797,7 @@ def action_one_click(
     keep_driver: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    glyphs: str = "auto",
 ) -> int:
     """Full end-to-end flow: auto deps -> auto prebuilt/build -> driver swap -> RAM deploy -> restore drivers."""
     boot_rc = ensure_python_deps()
@@ -897,6 +905,7 @@ def action_one_click(
                 with_lut=eff_with_lut,
                 lut_ko=eff_ko,
                 lut_bundle=eff_bundle,
+                glyphs=glyphs,
             )
             if rc != 0:
                 return rc
@@ -1062,6 +1071,12 @@ def main() -> int:
         help="指定自定义 ZVLOOK01 .bin 风格包路径（默认使用 prebuilt/default-18.bin）",
     )
     ap.add_argument(
+        "--glyphs",
+        choices=("auto", "jis", "gb"),
+        default="auto",
+        help="拓展菜单字形：jis = 日版机（日语字库）把简体专用字替换为日文汉字字形；gb / auto = 简体原样",
+    )
+    ap.add_argument(
         "--so",
         type=Path,
         default=DEFAULT_SO,
@@ -1099,6 +1114,7 @@ def main() -> int:
                 keep_driver=args.keep_driver,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                glyphs=args.glyphs,
             )
         if args.action == "download-so":
             return action_download_so(args.so)
@@ -1110,6 +1126,7 @@ def main() -> int:
                 force=args.force,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                glyphs=args.glyphs,
             )
         if args.action == "status":
             return action_status(force=args.force)
@@ -1127,6 +1144,7 @@ def main() -> int:
                 force=args.force,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                glyphs=args.glyphs,
             )
         if args.action == "gen-payload":
             return action_gen_payload(from_camera=args.from_camera, force=args.force)
