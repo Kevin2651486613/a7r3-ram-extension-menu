@@ -338,7 +338,12 @@ def action_check(so_path: Path) -> int:
             spec = importlib.util.find_spec(pkg)
         found = spec is not None
         extra_note = ""
-        if found and pkg == "usb":
+        if found and pkg == "keystone":
+            ks_err = probe_keystone()
+            if ks_err is not None:
+                found = False
+                extra_note = f" — 已安装但原生库无法使用 ({ks_err})。{keystone_native_hint()}"
+        elif found and pkg == "usb":
             try:
                 import usb.backend.libusb0 as l0
                 import usb.backend.libusb1 as l1
@@ -675,6 +680,42 @@ def _has_llvm_toolchain() -> bool:
     )
 
 
+def probe_keystone() -> str | None:
+    """Assemble one ARM instruction; return None if keystone really works, else a reason.
+
+    `find_spec("keystone")` only proves the Python bindings exist. On macOS arm64 without
+    cmake, `pip install keystone-engine` builds a wheel with no native libkeystone, and the
+    bindings then fail at import (on Python >= 3.12 with a misleading `distutils` error).
+    """
+    try:
+        from keystone import KS_ARCH_ARM, KS_MODE_ARM, Ks
+
+        encoding, _ = Ks(KS_ARCH_ARM, KS_MODE_ARM).asm("bx lr")
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}"
+    if bytes(encoding or b"") != b"\x1e\xff\x2f\xe1":
+        return f"汇编结果异常: {bytes(encoding or b'').hex()} (期望 1eff2fe1)"
+    return None
+
+
+def keystone_native_hint() -> str:
+    """Platform-specific fix for an installed-but-unusable keystone-engine."""
+    spec = importlib.util.find_spec("keystone")
+    pkg_dir = Path(spec.origin).parent if spec and spec.origin else None
+    if sys.platform == "darwin":
+        # Homebrew's Python already searches $(brew --prefix)/lib; python.org / pyenv builds do not.
+        target = f'"{pkg_dir}/"' if pkg_dir else "<keystone 包目录>/"
+        return (
+            "pip 在缺少 cmake 时只装上了 Python 绑定、没有原生库。请运行 `brew install keystone`；"
+            "若使用的不是 Homebrew 的 Python 仍报错，再执行 "
+            f'`ln -sf "$(brew --prefix keystone)/lib/libkeystone.dylib" {target}`'
+        )
+    return (
+        "keystone-engine 的原生库未能加载，请安装 cmake 后执行 "
+        "`pip install --force-reinstall --no-cache-dir keystone-engine` 重新从源码构建"
+    )
+
+
 def _missing_python_deps() -> list[str]:
     missing: list[str] = []
     if importlib.util.find_spec("keystone") is None:
@@ -690,6 +731,11 @@ def ensure_python_deps() -> int | None:
     """Install requirements.txt if core packages are missing and re-exec so imports reload cleanly."""
     missing = _missing_python_deps()
     if not missing:
+        # pip cannot repair a keystone wheel that was built without its native library:
+        # stop here with the real fix instead of failing later with "pip install" advice.
+        ks_err = probe_keystone()
+        if ks_err is not None:
+            raise RuntimeError(f"keystone-engine 已安装但无法使用 ({ks_err})。{keystone_native_hint()}")
         return None
     if os.environ.get("A7R3_PIP_BOOTSTRAPPED") == "1":
         raise RuntimeError(
