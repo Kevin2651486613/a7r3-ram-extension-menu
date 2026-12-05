@@ -245,7 +245,8 @@ def main() -> int:
         "-shared",
         "-fPIC",
         "-O2",
-        f"-fuse-ld={lld}",
+        # `-fuse-ld=<path>` is deprecated since clang 12 and fails under -Werror (-Wfuse-ld-path).
+        f"--ld-path={lld}",
         "-nostdlib",
         "-ffreestanding",
         "-fno-builtin",
