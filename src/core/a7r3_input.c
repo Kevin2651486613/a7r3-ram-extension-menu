@@ -107,6 +107,22 @@ static unsigned long g_obj_base;
 static int g_tp_down;
 static volatile unsigned g_native_act_seq;
 
+/* Optional add-on hot key (see a7r3_input_set_hotkey). The press counter is written only by the
+ * input thread and read by the worker, which keeps its own "seen" count. */
+#define HOTKEY_REARM_MS 600u
+static volatile unsigned g_hotkey_code;
+static volatile int g_hotkey_passthrough;
+static volatile unsigned g_hotkey_presses;
+static unsigned g_hotkey_seen;
+static int g_hotkey_down;
+static unsigned g_hotkey_last_ms;
+
+/* Raw key trace used to discover button codes (see a7r3_input_set_key_trace). */
+#define KTRACE_SZ 32u
+static struct a7r3_key_ev g_ktrace_ring[KTRACE_SZ];
+static volatile unsigned g_ktrace_head, g_ktrace_tail;
+static volatile int g_key_trace;
+
 static int is_ev_dial_code(unsigned code)
 {
     return code == A7R3_KEY_EV_DIAL1 || code == A7R3_KEY_EV_DIAL2;
@@ -163,6 +179,37 @@ static int is_display_switch_event(unsigned code)
            code == 0x70a6u || code == 0x70a7u || code == 0x70a8u || code == 0x70d1u;
 }
 
+static void push_key_trace(unsigned code, unsigned status)
+{
+    unsigned h = g_ktrace_head;
+    if ((h - g_ktrace_tail) < KTRACE_SZ) {
+        struct a7r3_key_ev *e = &g_ktrace_ring[h & (KTRACE_SZ - 1u)];
+        e->code = code;
+        e->status = status;
+        a7r3_dsb();
+        g_ktrace_head = h + 1u;
+    }
+}
+
+/* Count press edges of the hot key. A message with a non-zero status is a press, status 0 a
+ * release. A press with no release in between still counts once the key has been quiet for
+ * HOTKEY_REARM_MS, so keys that never report a release work too, while auto-repeat (a steady
+ * stream of press messages) does not. */
+static void hotkey_note(unsigned status)
+{
+    unsigned now = a7r3_now_ms();
+
+    if (status != 0u && status != EV_STATUS_INVALID) {
+        if (!g_hotkey_down || (unsigned)(now - g_hotkey_last_ms) > HOTKEY_REARM_MS)
+            g_hotkey_presses++;
+        g_hotkey_down = 1;
+    } else {
+        g_hotkey_down = 0;
+    }
+    g_hotkey_last_ms = now;
+    a7r3_dsb();
+}
+
 static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
 {
     unsigned q = qid & 0x00ffffffu;
@@ -210,6 +257,17 @@ static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
                     a7r3_dsb();
                     return rc;
                 }
+            }
+            if (g_key_trace && !is_ev_dial_code(w[0]) &&
+                !is_passive_sensor_event(w[0]) && !is_display_switch_event(w[0]))
+                push_key_trace(w[0], w[2]);
+            /* Hot key: consumed by the add-on so im.elf never sees it (unless an add-on
+             * overlay currently owns the keys, or the worker asked for pass-through). */
+            if (g_hotkey_code != 0u && w[0] == g_hotkey_code &&
+                !g_hotkey_passthrough && !g_swallow_keys && g_osal_free_msg) {
+                hotkey_note(w[2]);
+                g_osal_free_msg(qid, msg);
+                continue;
             }
             if (!is_nav_key(w[0])) {
                 if (is_display_switch_event(w[0])) {
@@ -557,6 +615,8 @@ void a7r3_input_remove(void)
     }
     g_ev_dial_shield = 0;
     g_nonnative_cb = NULL;
+    g_hotkey_code = 0u;
+    g_key_trace = 0;
     a7r3_dsb();
     if (g_get_phy_got) {
         *g_get_phy_got = g_orig_get_phy_got;
@@ -705,6 +765,64 @@ void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb)
 {
     g_nonnative_cb = cb;
     a7r3_dsb();
+}
+
+int a7r3_input_set_hotkey(unsigned code)
+{
+    if (code != 0u &&
+        (is_nav_key(code) || code == A7R3_KEY_FN || is_ev_dial_code(code) ||
+         is_display_switch_event(code) || is_passive_sensor_event(code) ||
+         code == 0x01000000u))
+        return -1;
+    if (code == g_hotkey_code)
+        return 0;
+    g_hotkey_code = 0u;
+    a7r3_dsb();
+    g_hotkey_down = 0;
+    g_hotkey_seen = g_hotkey_presses;
+    g_hotkey_code = code;
+    a7r3_dsb();
+    return 0;
+}
+
+unsigned a7r3_input_get_hotkey(void)
+{
+    return g_hotkey_code;
+}
+
+void a7r3_input_set_hotkey_passthrough(int enable)
+{
+    g_hotkey_passthrough = enable ? 1 : 0;
+    a7r3_dsb();
+}
+
+unsigned a7r3_input_take_hotkey_presses(void)
+{
+    unsigned now = g_hotkey_presses;
+    unsigned n = now - g_hotkey_seen;
+    g_hotkey_seen = now;
+    return n;
+}
+
+void a7r3_input_set_key_trace(int enable)
+{
+    if (enable && !g_key_trace)
+        g_ktrace_tail = g_ktrace_head;
+    g_key_trace = enable ? 1 : 0;
+    a7r3_dsb();
+}
+
+int a7r3_input_poll_key_trace(struct a7r3_key_ev *out)
+{
+    unsigned t = g_ktrace_tail;
+    if (t == g_ktrace_head)
+        return 0;
+    a7r3_dsb();
+    if (out)
+        *out = g_ktrace_ring[t & (KTRACE_SZ - 1u)];
+    a7r3_dsb();
+    g_ktrace_tail = t + 1u;
+    return 1;
 }
 
 int a7r3_input_take_ext_dismiss(unsigned *out_code, unsigned *out_status)

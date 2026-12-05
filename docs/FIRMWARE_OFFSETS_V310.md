@@ -175,6 +175,7 @@ struct adf_sysreq_msg {
 | --- | --- | --- |
 | `A7R3_KEY_UP` / `DOWN` / `LEFT` / `RIGHT` | `0x003` / `0x030` / `0x015` / `0x1af` | 十字方向键 |
 | `A7R3_KEY_ENTER` / `MENU` / `FN` | `0x1ac` / `0x1ab` / `0x7095` | 中央确认键 / MENU 键 / Fn（大类切换） |
+| `A7R3_KEY_C1` / `C2` / `C3` | `0x066` / `0x70e7` / `0x70ec` | 自定义键 C1–C3（`--key-trace` 实测，按下 `ST=1` / 松开 `ST=0`；C4 实测记到 `0x030`，与方向键下相同，未收录） |
 | `A7R3_KEY_EV_DIAL1` / `EV_DIAL2` | `0x70d2` / `0x70d3` | 物理曝光补偿拨盘 |
 | `A7R3_KEY_EYE_CONTACT` / `FINDER_LCD` | `0x708b` / `0x708f` | EVF 眼传感器 / 取景器屏幕切换 |
 | `A7R3_KEY_EVF_OPEN` / `CLOSE` / `PANEL_TILT` | `0x01d5` / `0x01d6` / `0x70ef` | 取景器与翻转屏状态事件 |

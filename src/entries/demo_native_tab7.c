@@ -12,6 +12,7 @@
 #include "a7r3_bulb14.h"
 #include "a7r3_aspect43.h"
 #include "a7r3_wifi5g.h"
+#include "a7r3_lut_key.h"
 #include "a7r3_native_tab7.h"
 
 #define GATE_ARM  "/tmp_bt/addon_arm"
@@ -60,6 +61,8 @@ static void *native_tab7_worker(void *arg)
     a7r3_bulb14_install();
     a7r3_aspect43_install();
     a7r3_wifi5g_install();
+    /* After input + LUT: binds the LUT hot key from /tmp_bt/addon_lutkey. */
+    a7r3_lut_key_install();
 
     if (a7r3_native_tab7_install() != 0) {
         a7r3_log_str("SDK_TAB7_INSTALL_ERR\n");
@@ -88,6 +91,7 @@ static void *native_tab7_worker(void *arg)
                 a7r3_menu_touch_set_enabled(0);
                 a7r3_gesture_set_enabled(0);
                 a7r3_frame_mask_set_ratio(0);
+                a7r3_lut_key_remove();
                 a7r3_lut_select(0);
 
                 a7r3_native_tab7_remove();
@@ -120,6 +124,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_menu_touch_tick();
         a7r3_pb_focus_tick(0);
         a7r3_frame_mask_tick();
+        a7r3_lut_key_tick();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

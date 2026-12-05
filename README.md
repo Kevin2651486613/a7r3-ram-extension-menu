@@ -64,6 +64,7 @@
 - 入口与线程管理：[`src/entries/demo_native_tab7.c`](src/entries/demo_native_tab7.c)（含双模初始化与加载成功 `"EXT LOADED"` Toast 提示）
 - 原生第 7 大类与设置节点树：[`src/modules/a7r3_native_tab7.c`](src/modules/a7r3_native_tab7.c)
 - 自定义 LUT 管理与 `ZPLOOK01`/`.bin` SD 卡多包热加载：[`src/modules/a7r3_lut.c`](src/modules/a7r3_lut.c) / [`src/modules/a7r3_lut.h`](src/modules/a7r3_lut.h)
+- 实体键切换 LUT 与按键追踪：[`src/modules/a7r3_lut_key.c`](src/modules/a7r3_lut_key.c)（热键截获与按下计数位于 [`src/core/a7r3_input.c`](src/core/a7r3_input.c)）
 - SD 卡内核模块自加载（兼容固化入口）：[`src/modules/a7r3_kmod.c`](src/modules/a7r3_kmod.c) / [`src/modules/a7r3_kmod.h`](src/modules/a7r3_kmod.h)
 - 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
 - B 门 14-bit RAW、原生 4:3 画幅、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
@@ -211,6 +212,13 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
    ```
    - **PP（S-Log / HLG）自动旁路保护**：检测到非标准创意风格 Gamma 分段轴（S-Log2/3、HLG 等）时自动旁路 4 条 LUT 管线，防止 Log 灰片被误套风格。
    - **断电清除边界**：`a7r3_fl4.ko` 为避免 `rmmod` 瞬间图像线程滞留跳板而标记为 `[permanent]`；菜单切回「关闭」可即时直通原厂，彻底清除该内核模块需完全断电冷重启（关机后拔电池）。
+4. **实体键一键切换 LUT（可选）**：把自定义键绑定为 LUT 切换键后，拍摄界面每按一次切换到下一个风格，屏幕中央提示风格名（如 `3/18 ClassicChrome`，非英文名显示 `LUT 3/18`），切完一圈回到 `LUT OFF`；回放界面中该键保持原生功能。
+   ```powershell
+   python tools/a7r3_addon_console.py one-click --lut-key c2
+   ```
+   - 支持 `c1` / `c2` / `c3`，或任意 `0x` 开头的键码；方向键、Fn、拨盘与传感器事件拒绝绑定。绑定期间插件在拍摄界面截获该键，原生分配的功能不会触发，无需先把它设为「未設定」。
+   - 绑定只写入 `/tmp_bt/addon_lutkey`（RAM），不改动机身自定义键设置；插件每秒重读一次，可对运行中的实例直接改绑或解绑，无需重新注入：`python tools/a7r3_addon_console.py keys --lut-key c3` / `--lut-key off`。
+   - 查找其他按键的键码：`keys --key-trace on` 后在相机上按键，再运行 `keys` 查看记录的 `SDK_KEY=<键码> ST=<状态>`（上限 400 条，查完用 `--key-trace off` 关闭）。
 
 ---
 

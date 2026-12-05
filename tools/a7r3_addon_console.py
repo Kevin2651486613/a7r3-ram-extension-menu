@@ -31,9 +31,11 @@ from deploy_ram import (  # noqa: E402
     cmd_lut_stat,
     ensure_service_terminal,
     get_verified_im_pid,
+    lut_key_arg,
     open_usb_drivers,
     read_camera_file_verified,
     require_usb_runtime,
+    set_key_flags,
     shell_command,
     validate_arm32_kmod_elf,
     validate_arm32_shared_elf,
@@ -227,6 +229,22 @@ def print_hook_summary(log_text: str) -> None:
             "  [NOTE] 自定义 LUT 当前未启用（例如使用了 --no-lut 或未加载 a7r3_fl4.ko / 风格包）；\n"
             "         第 3 页 LUT 菜单项已置灰保护，可在 SD 卡 /LUT/ 放置 .bin 后点「刷新SD卡LUT包」或默认直接部署。"
         )
+    key_state = last_lut_key_state(seg)
+    if key_state:
+        print(f"  [INFO] LUT 切换键: {key_state}")
+
+
+def last_lut_key_state(log_text: str) -> str | None:
+    """Describe the newest SDK_LUTKEY / SDK_LUTKEY_REJECT line, or None if the build has no hot key."""
+    found = None
+    for line in log_text.splitlines():
+        line = line.strip()
+        if line.startswith("SDK_LUTKEY_REJECT="):
+            found = f"键码 {line.split('=', 1)[1]} 被拒绝（方向键 / Fn / 拨盘 / 传感器事件不能绑定），当前未绑定"
+        elif line.startswith("SDK_LUTKEY="):
+            code = line.split("=", 1)[1]
+            found = "未绑定（用 --lut-key c2 等绑定）" if code == "0x0" else f"已绑定键码 {code}，按一次切换一个 LUT 风格"
+    return found
 
 
 def safe_quit(sh, timeout_s: float = 4.0) -> bool:
@@ -453,6 +471,8 @@ def action_deploy(
     force: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    lut_key: str = "off",
+    key_trace: bool = False,
 ) -> int:
     validate_runtime_env()
     so_path = resolve_effective_so(so_path)
@@ -482,6 +502,8 @@ def action_deploy(
             with_lut=eff_with_lut,
             lut_ko=eff_ko,
             lut_bundle=eff_bundle,
+            lut_key=lut_key,
+            key_trace=key_trace,
         )
         time.sleep(0.3)
         log_text = read_log(sh)
@@ -540,6 +562,39 @@ def action_quit(force: bool = False) -> int:
         pid = get_im_pid(sh, force=force)
         print(f"[+] 相机已连接，主进程 im.elf PID={pid}")
         safe_quit(sh)
+        return 0
+    finally:
+        driver_ctx.__exit__(None, None, None)
+
+
+def action_keys(force: bool = False, lut_key: str | None = None, key_trace: bool | None = None) -> int:
+    """Bind the LUT hot key / toggle the key trace on the running add-on, then show captured keys."""
+    driver_ctx, _, sh = open_service_session(force=force)
+    try:
+        pid = get_im_pid(sh, force=force)
+        print(f"[+] 相机已连接，主进程 im.elf PID={pid}")
+        log_text = read_log(sh)
+        if not is_addon_running(log_text):
+            print("[!] 拓展菜单未在运行，请先部署（部署时也可直接加 --lut-key / --key-trace）。")
+            return 1
+        set_key_flags(sh, lut_key=lut_key, key_trace=key_trace)
+        if lut_key is not None or key_trace is not None:
+            time.sleep(1.5)  # the add-on re-reads the flags about once a second
+            log_text = read_log(sh)
+        seg = current_boot_segment(log_text)
+        keys = [ln.strip() for ln in seg.splitlines() if ln.startswith("SDK_KEY=")]
+        if keys:
+            print(f"\n--- 已记录的按键（共 {len(keys)} 条，显示最后 80 条）---")
+            for ln in keys[-80:]:
+                print(f"  {ln}")
+        else:
+            print("\n[*] 还没有记录到按键（需要先用 --key-trace on 打开按键追踪，再在相机上按键）。")
+        if "SDK_KEYTRACE_CAP" in seg:
+            print("[*] 按键追踪已达上限 400 条，后续按键不再记录。")
+        trace_on = seg.rfind("SDK_KEYTRACE=0x1") > seg.rfind("SDK_KEYTRACE=0x0")
+        print(f"\n  按键追踪: {'开启' if trace_on else '关闭'}")
+        state = last_lut_key_state(seg)
+        print(f"  LUT 切换键: {state or '当前插件版本不支持（请用新版本重新部署）'}")
         return 0
     finally:
         driver_ctx.__exit__(None, None, None)
@@ -633,12 +688,21 @@ def action_update(
     force: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    lut_key: str = "off",
+    key_trace: bool = False,
 ) -> int:
     rc = action_build(so_path)
     if rc != 0:
         return rc
     print("")
-    return action_deploy(so_path, force=force, with_lut=with_lut, lut_bundle=lut_bundle)
+    return action_deploy(
+        so_path,
+        force=force,
+        with_lut=with_lut,
+        lut_bundle=lut_bundle,
+        lut_key=lut_key,
+        key_trace=key_trace,
+    )
 
 
 def action_restore_driver() -> int:
@@ -790,6 +854,8 @@ def action_one_click(
     keep_driver: bool = False,
     with_lut: bool = True,
     lut_bundle: Path | None = None,
+    lut_key: str = "off",
+    key_trace: bool = False,
 ) -> int:
     """Full end-to-end flow: auto deps -> auto prebuilt/build -> driver swap -> RAM deploy -> restore drivers."""
     boot_rc = ensure_python_deps()
@@ -897,6 +963,8 @@ def action_one_click(
                 with_lut=eff_with_lut,
                 lut_ko=eff_ko,
                 lut_bundle=eff_bundle,
+                lut_key=lut_key,
+                key_trace=key_trace,
             )
             if rc != 0:
                 return rc
@@ -1032,6 +1100,7 @@ def main() -> int:
             "check",
             "gen-payload",
             "init-camera",
+            "keys",
         ),
         help="可选直接执行的子命令；不填则进入交互式菜单",
     )
@@ -1060,6 +1129,18 @@ def main() -> int:
         type=Path,
         default=None,
         help="指定自定义 ZVLOOK01 .bin 风格包路径（默认使用 prebuilt/default-18.bin）",
+    )
+    ap.add_argument(
+        "--lut-key",
+        type=lut_key_arg,
+        default=None,
+        help="LUT 切换键：c1 / c2 / c3（自定义键），或用 --key-trace on 抓到的 0x 键码；off = 解除绑定。拍摄界面每按一次切换一个风格",
+    )
+    ap.add_argument(
+        "--key-trace",
+        choices=("on", "off"),
+        default=None,
+        help="按键追踪：on = 把每个实体键的键码记入日志（用于查找自定义键键码），off = 关闭",
     )
     ap.add_argument(
         "--so",
@@ -1099,6 +1180,8 @@ def main() -> int:
                 keep_driver=args.keep_driver,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                lut_key=args.lut_key or "off",
+                key_trace=args.key_trace == "on",
             )
         if args.action == "download-so":
             return action_download_so(args.so)
@@ -1110,6 +1193,8 @@ def main() -> int:
                 force=args.force,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                lut_key=args.lut_key or "off",
+                key_trace=args.key_trace == "on",
             )
         if args.action == "status":
             return action_status(force=args.force)
@@ -1127,11 +1212,19 @@ def main() -> int:
                 force=args.force,
                 with_lut=not args.no_lut,
                 lut_bundle=args.lut_bundle,
+                lut_key=args.lut_key or "off",
+                key_trace=args.key_trace == "on",
             )
         if args.action == "gen-payload":
             return action_gen_payload(from_camera=args.from_camera, force=args.force)
         if args.action == "init-camera":
             return action_init_camera(force=args.force)
+        if args.action == "keys":
+            return action_keys(
+                force=args.force,
+                lut_key=args.lut_key,
+                key_trace=None if args.key_trace is None else args.key_trace == "on",
+            )
     except KeyboardInterrupt:
         print("\n[!] 操作已被用户中断。")
         return 130

@@ -11,6 +11,10 @@
 #define A7R3_KEY_FN    0x7095u
 #define A7R3_KEY_TELE  0x01f5u /* KEY_TACT_TELE -> 0x15010222 -> 0x150a0532 (enter enlarge / zoom in) */
 #define A7R3_KEY_WIDE  0x01f3u /* KEY_TACT_WIDE -> 0x15010232 -> 0x150a0542 (zoom out / exit at min) */
+/* Custom buttons, captured with the key trace (a7r3_lut_key.h); press = status 1, release = 0. */
+#define A7R3_KEY_C1    0x0066u
+#define A7R3_KEY_C2    0x70e7u
+#define A7R3_KEY_C3    0x70ecu
 
 /* Non-dismissing display / EVF / LCD-tilt events on QID_INPUT_MAIN */
 #define A7R3_KEY_EYE_CONTACT  0x708bu /* KEY_OTHER_EYE_CONTACT (EVF eye sensor) */
@@ -61,6 +65,20 @@ int  a7r3_input_take_disp_switch(unsigned *out_code, unsigned *out_status);
  * thread before the native app consumes the message (used to pre-hide overlays). */
 typedef void (*a7r3_nonnative_cb)(unsigned code);
 void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb);
+
+/* Add-on hot key: every QID_INPUT_MAIN message carrying `code` is consumed before im.elf sees it
+ * and its press edges are counted. 0 disables. Navigation keys, Fn, the EV dial and display /
+ * sensor / touch events are refused (returns -1). Pass-through hands the key back to im.elf
+ * (e.g. during playback) without unbinding it. */
+int      a7r3_input_set_hotkey(unsigned code);
+unsigned a7r3_input_get_hotkey(void);
+void     a7r3_input_set_hotkey_passthrough(int enable);
+unsigned a7r3_input_take_hotkey_presses(void); /* presses since the last call (worker thread) */
+
+/* Key trace for discovering button codes: queues (code, status) of every physical key message
+ * except the EV dial and display / sensor events. Lossy when the worker falls behind. */
+void a7r3_input_set_key_trace(int enable);
+int  a7r3_input_poll_key_trace(struct a7r3_key_ev *out);
 
 /* Shield physical EV compensation dial (0x70d2/0x70d3) so firmware always sees 0. */
 void a7r3_input_set_ev_dial_shield(int enable);
