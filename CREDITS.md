@@ -27,7 +27,7 @@
 | **python-libusb1** | [vpelletier/python-libusb1](https://github.com/vpelletier/python-libusb1) | **LGPL-2.1** | `mobile/` 手机方案中把 `termux-usb` 传入的 fd 包装为 libusb 句柄（`libusb_wrap_sys_device`）；不随仓库分发 |
 | **PyCryptodomex** | [Legrandin/pycryptodome](https://github.com/Legrandin/pycryptodome) | BSD-2-Clause / Public Domain | Senser 认证握手所需的 SHA-256 哈希计算 |
 | **FFmpeg**（可选） | [FFmpeg](https://ffmpeg.org/) | LGPL / GPL | 将外部音频转换为机内兼容的 24 kHz 单声道 16-bit PCM `.wav` |
-| **Pillow**（可选/归档） | [python-pillow/Pillow](https://github.com/python-pillow/Pillow) | HPND | 仅用于手动编译已暂停的 `src/legacy/` MD3 归档路线生成点阵字模（Tab7 主线不需要） |
+| **Pillow**（可选） | [python-pillow/Pillow](https://github.com/python-pillow/Pillow) | HPND | 仅用于重新生成实时 LUT / 屏幕校色侧边浮窗的 CJK 4-bit 字模头文件（`tools/gen_lut_view_font.py` / `tools/gen_dcal_font.py`，预生成头文件已随仓库提交）或已归档的 `src/legacy/` MD3 字模，日常编译与使用不需要 |
 
 > 注：纯 RAM 注入所需的 [terminal_shell.py](tools/ram_loader/terminal_shell.py)、[build_mem_writer.py](tools/ram_loader/build_mem_writer.py)、[build_show_hex.py](tools/ram_loader/build_show_hex.py) 与 [build_ram_tools.py](tools/ram_loader/build_ram_tools.py) 均采用清洁室方式从零实现（随仓库主体以 GPL-3.0 授权），仅调用内置精简版 `tools/vendor/pmca/` 的终端收发接口与 Linux 标准系统调用。
 
@@ -45,6 +45,8 @@
 | `ZV-E10-Custom-LUT` (`MIT`) | dino2048 | BIONZ X 4 管线自定义 LUT 架构、`ZVLOOK01` 二进制包格式与 `0x7E57..0x7E5E` 控制 ABI 设计参考（本仓库为 A7R3 v3.10 纯 RAM 适配重写实现） |
 | [nolan2628/ZVE10-Plugin](https://github.com/nolan2628/ZVE10-Plugin) | nolan2628 | `ZPLOOK01`（`.zplook`）多风格滤镜包格式（最多 64 组 LUT）、高光/阴影微调、10%～200% 强度、矩阵连乘保护与单色保护思路参考（本仓库为 A7R3 v3.10 双 Bank ABI v2 纯内存清洁室适配重写实现，未拷贝其代码，亦未随仓库分发其风格包） |
 | [Bigrabbit057/sony-a7r3-creative-studio](https://github.com/Bigrabbit057/sony-a7r3-creative-studio) | Bigrabbit057 | A7R3 双显 HUD 布局思路、显存结构、Service Mode 交互与固件研究（上游为 GPLv3；本仓库相关钩子与 `gen_dual_hud_payload.py` 均为清洁室原创实现，未复用其代码） |
+| [PCIEARIA/A6400-Extra-Menu](https://github.com/PCIEARIA/A6400-Extra-Menu) | PCIEARIA | CXD90045 同代机身功能架构与体验参考，包含 VPH 3×3 CCM 机背屏校色方向、UI 60fps 帧步长与列表滚动加速思路、实时 LUT 浮窗交互对比（本仓库 A7R3 v3.10 实现均基于实机逆向偏移与纯 GOT / 纯内存清洁室重写，不复用 `.text` 补丁方案） |
+| [ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research) | ivica00 | BIONZ X / CXD90045 视频编码管线、`Imola` HEVC/AVC 参数表结构与前端 8-bit YC 硬件限制研究参考 |
 | [Derek2011cc/A7M3-Firmware-QEMU-Boot-Experiment](https://github.com/Derek2011cc/A7M3-Firmware-QEMU-Boot-Experiment) / [a7m3-QEMU-shell](https://github.com/Derek2011cc/a7m3-QEMU-shell) / [a7m3-connect-shell](https://github.com/Derek2011cc/a7m3-connect-shell) | Derek2011cc | Sony ARM 固件 QEMU 仿真环境、2D 光栅与真机 Shell 连接/内存注入方法论 |
 | [chocotan/a7c2-qemu](https://github.com/chocotan/a7c2-qemu) / [a7m3-qemu](https://github.com/chocotan/a7m3-qemu) / [zve10-qemu](https://github.com/chocotan/zve10-qemu) | chocotan | Sony 相机 QEMU 调试、原生菜单设置树与 OSD 渲染探索经验 |
 | [robinshie/Sony_A7M3](https://github.com/robinshie/Sony_A7M3) | robin code | Sony 机身分区结构、文件系统与固件符号整理 |
@@ -52,7 +54,12 @@
 | *CXD90045-FPSU* | Lost-week-1025 | CXD90045 SoC 平台与底层硬件资料参考 |
 | *a7c2-service-preload* | YuuLuo | Service Mode 与进程内动态预加载先行探索 |
 
-向以上所有作者与 Sony 开源逆向社区贡献者致以诚挚感谢。
+### 社区 PR 贡献致谢
+
+- **`YN-error`**：提交上游 PR #5（修复屏蔽 EV 拨盘时伪造 `0,0` 事件导致的菜单连跳两行与意外退回取景问题）；
+- **`JamesJiang97`（Jiang Zhongqing）**：提交上游 PR #6 / #7（修复 Clang 12+ `--ld-path=` 链接参数与缺少 `libkeystone` 原生库时的离线检测提示）。
+
+向以上所有作者、PR 贡献者与 Sony 开源逆向社区致以诚挚感谢。
 
 ---
 

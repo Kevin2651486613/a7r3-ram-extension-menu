@@ -28,7 +28,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.0`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.0)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)，`prebuilt/` 已同步包含 V3 最新编译产物） |
+| 当前版本 | [`v3.0`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.0)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 当前内置稳定版 V3，源码主线已包含下表新增的屏幕校色、1/4 屏浮窗、包围对焦、视频/H.265 增强与 UI 60fps 加速，执行 `--rebuild` 或 `build` 即可体验） |
 | 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`201,568 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
 | `.so` SHA-256 | `19efe853acc882fb478a3dca43174fc98686ae46a2bc899ec53ff845883d6e1f` |
 | 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`19,772 bytes`，`74b0ee4d...ea0`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
@@ -37,9 +37,9 @@
 
 ---
 
-## 机内功能与菜单一览（3 主页 + 2 原生二级菜单）
+## 机内功能与菜单一览（4 主页 + 5 原生二级菜单）
 
-注入成功后，在相机按下 `MENU` 键，顶栏右侧会出现原厂风格的**第 7 个大类「拓展菜单」**（共 3 主页，其中第 3 页包含 2 个原生 `PAS_MenuListCategorizedItem` 二级菜单，合计 24 项交互控制）：
+注入成功后，在相机按下 `MENU` 键，顶栏右侧会出现原厂风格的**第 7 个大类「拓展菜单」**（共 4 主页，其中第 3 页包含 5 个原生 `PAS_MenuListCategorizedItem` 二级菜单，含 1/4 屏实时侧边浮窗与多页细调项）：
 
 | 所在位置 | 菜单项 | 类型 | 功能说明 |
 | --- | --- | --- | --- |
@@ -55,25 +55,34 @@
 | 第 2 页 | **自定义 LUT 风格** | 列表选择 | 实时切换机内胶片/LUT 色彩风格（支持 `ZPLOOK01` `.zplook` 最多 64 组与 `ZVLOOK01` `.bin`，同步作用于实时取景、EVF 与直出 JPEG，含单色保护与 PP 自动旁路） |
 | 第 2 页 | **切换 LUT 包** | 多包切换 | 在 SD 卡 `/LUT/`、`/ZVC/` 目录（支持多达 16 个 `.zplook`/`.bin` 包）或内置风格包之间即时切换 |
 | 第 2 页 | **刷新SD卡LUT包** | 执行 + 弹窗 | 从卡槽 1 / 卡槽 2（FAT32 / exFAT）`/LUT/` 或 `/ZVC/` 目录热扫描加载 `.zplook` / `.bin` 风格包 |
-| 第 3 页 | **LUT 参数调整** | 原生二级菜单 | 进入二级菜单调节 `LUT 强度`（`10%`～`200%`）、`LUT 对比度`（`-6`～`+6`）、`LUT 饱和度`（`-6`～`+6`）、`LUT 高光`（`-6`～`+6`）、`LUT 阴影`（`-6`～`+6`）与 `LUT 褪色`（`0`～`9`） |
+| 第 3 页 | **LUT 参数与浮窗** | 原生 2 页二级菜单 | 第 1 页可唤出 **1/4 屏纯色侧边实时 LUT 浮窗**（一屏竖排调节风格与全部 6 项参数），并配置长按快捷键（`关闭 / Fn / MENU / C1 / C2 / C3 / C4`）、左右停靠与半按快门退出开关；第 2 页调节 `强度`（`10%`～`200%`）、`对比度`/`饱和度`/`高光`/`阴影`（`-6`～`+6`）与 `褪色`（`0`～`9`） |
 | 第 3 页 | **快门音效设置** | 原生二级菜单 | 进入二级菜单配置 `快门自定义音效`（`关闭` / `机械` / `电子` / `均启用`）、`选择快门音效`、`快门音效音量`（`低`/`中`/`高`）、`试听当前快门音效` 与 `刷新SD卡音效列表` |
-| 第 3 页 | **恢复全部默认设置** | 执行 | 一键将拓展菜单内所有增强开关、遮罩、5GHz Wi-Fi、LUT 与音效选项恢复为默认关闭状态 |
+| 第 3 页 | **包围对焦设置** | 原生二级菜单 | 设置拍摄张数（`3~99`）、对焦步幅（`1~10 步`）、步进方向、照片以组显示与拍完回原点，并在取景页由快门触发自动完成焦点包围连拍 |
+| 第 3 页 | **视频增强设置** | 原生二级菜单 | 在原生「记录设置」追加高码率（`150M`/`200M`/`250M`）、`1080p` 超采策略（全幅 `4K` / S35 `5.2K`）、短 GOP 间隔，以及实验性 `H.265 (4K 60M)` 编码封装（需电脑播放，不支持机内回放） |
+| 第 3 页 | **机背屏幕校色** | 原生 3 页二级菜单 | 基于 VPH 输出端 3×3 CCM 的仅机背 LCD 校色（EVF 自动跳过）：含 **1/4 屏实时校色浮窗**（`Fn` 一键对比原厂、左右停靠、半按快门退出、`Fn/MENU/C1~C4` 长按快捷键）、6 档预设（含 `手动自定义`）、7 轴手动微调（`色温 / 色调 / 饱和度 / 色相 / 红绿蓝增益` `-10..+10`），支持保存与启动自动加载 SD 卡 `A7R3EXT\DCAL.CFG` |
+| 第 3 页 | **UI 60fps 加速** | 开关 | 纯 GOT 原子替换解除菜单 30fps 锁定，并缩短过场动画帧数与按键连发延迟，提升界面与列表滚动跟手度 |
+| 第 4 页 | **恢复全部默认设置** | 执行 | 一键将拓展菜单内所有增强开关、遮罩、5GHz Wi-Fi、LUT 与浮窗快捷键、包围对焦、视频与屏幕校色恢复为默认状态 |
 
 ### 模块与源码对应关系
 
 - 入口与线程管理：[`src/entries/demo_native_tab7.c`](src/entries/demo_native_tab7.c)（含双模初始化与加载成功 `"EXT LOADED"` Toast 提示）
 - 原生第 7 大类与设置节点树：[`src/modules/a7r3_native_tab7.c`](src/modules/a7r3_native_tab7.c)
 - 自定义 LUT 管理与 `ZPLOOK01`/`.bin` SD 卡多包热加载：[`src/modules/a7r3_lut.c`](src/modules/a7r3_lut.c) / [`src/modules/a7r3_lut.h`](src/modules/a7r3_lut.h)
+- 1/4 屏实时 LUT 侧边浮窗与快捷键唤出：[`src/modules/a7r3_lut_view.c`](src/modules/a7r3_lut_view.c) / [`src/modules/a7r3_lut_view.h`](src/modules/a7r3_lut_view.h) / [`tools/gen_lut_view_font.py`](tools/gen_lut_view_font.py)
+- 机背 LCD 校色（预设 + 7 轴手动 CCM + 实时浮窗 + SD 卡持久化）：[`src/modules/a7r3_display_cal.c`](src/modules/a7r3_display_cal.c) / [`src/modules/a7r3_display_cal.h`](src/modules/a7r3_display_cal.h) / [`tools/gen_dcal_font.py`](tools/gen_dcal_font.py)
+- 包围对焦与连拍组管理：[`src/modules/a7r3_focus_bracket.c`](src/modules/a7r3_focus_bracket.c) / [`src/modules/a7r3_focus_bracket.h`](src/modules/a7r3_focus_bracket.h)
+- 视频高码率 / 1080p 超采 / H.265 实验性封装：[`src/modules/a7r3_video_mod.c`](src/modules/a7r3_video_mod.c) / [`src/modules/a7r3_hevc_mux.c`](src/modules/a7r3_hevc_mux.c)
+- UI 60fps 与滚动动画加速：[`src/modules/a7r3_perf_fix.c`](src/modules/a7r3_perf_fix.c) / [`src/modules/a7r3_perf_fix.h`](src/modules/a7r3_perf_fix.h)
 - SD 卡内核模块自加载（兼容固化入口）：[`src/modules/a7r3_kmod.c`](src/modules/a7r3_kmod.c) / [`src/modules/a7r3_kmod.h`](src/modules/a7r3_kmod.h)
-- 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
+- 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 / 视频控制内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
 - B 门 14-bit RAW、原生 4:3 画幅、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
 - 纯内存菜单触摸控制：[`src/modules/a7r3_menu_touch.c`](src/modules/a7r3_menu_touch.c)（支持 `state=1/5/6`、二级菜单弹窗与右下角触摸返回）
 - 触控手势与连拍组手势：[`src/modules/a7r3_gesture.c`](src/modules/a7r3_gesture.c)
 - 实时取景画幅遮罩（GPU 合成）：[`src/modules/a7r3_frame_mask.c`](src/modules/a7r3_frame_mask.c)
 - 水平仪与直方图同显：[`src/modules/a7r3_dual_hud.c`](src/modules/a7r3_dual_hud.c) —— 运行时优先从 `/tmp_bt/dual_hud_payload.bin` 读取载荷，缺失时回退至 SD 卡 `A7R3EXT\DUALHUD.BIN`，加载前执行 `DHUD` 魔数、`2380` 长度与 FNV-1a-32 校验，失败即降级透传；**编译出的 `.so` 本身含零字节 Sony 布局数据**
 - 回放对焦点显示：[`src/modules/a7r3_pb_focus.c`](src/modules/a7r3_pb_focus.c)
-- 电子快门自定义音效：[`src/modules/a7r3_shutter_sfx.c`](src/modules/a7r3_shutter_sfx.c)
-- 底层系统调用、显存采样、Toast 叠绘与输入钩子：[`src/core/`](src/core/)
+- 电子快门自定义音效与 SD 卡读写通道：[`src/modules/a7r3_shutter_sfx.c`](src/modules/a7r3_shutter_sfx.c)
+- 底层系统调用、显存采样、Toast/侧边浮窗合成、绘制与输入钩子：[`src/core/`](src/core/)
 
 ---
 
@@ -232,9 +241,9 @@ a7r3-ram-extension-menu/
 ├── prebuilt/                          # 随仓库内置纯原创预编译 .so（开箱即用，零专有固件字节）
 ├── src/
 │   ├── core/                          # 核心 SDK：系统调用、显存读取、绘制、输入与按键钩子
-│   ├── modules/                       # 功能模块：第 7 大类、自定义 LUT、触摸、手势、画幅遮罩、双显、对焦、音效
-│   ├── kmod/                          # 纯 RAM 自定义 LUT 4 管线内核模块与只读探针（a7r3_fl4.ko / a7r3_lut_probe.ko）
-│   ├── entries/                       # 主线入口：demo_native_tab7.c
+│   ├── modules/                       # 功能模块：第 7 大类、LUT 与实时浮窗、屏幕校色、包围对焦、视频/HEVC、UI 60fps、触摸、遮罩、双显、音效
+│   ├── kmod/                          # 纯 RAM 自定义 LUT / B门14bit / 原生4:3 / 视频编码内核模块与只读探针（a7r3_fl4.ko / a7r3_lut_probe.ko 等）
+│   ├── entries/                       # 主线入口：demo_native_tab7.c 与实验性探测入口
 │   └── legacy/                        # 已暂停开发的 MD3 / 早期示例归档（默认不参与编译）
 ├── tools/
 │   ├── env_config.py                  # 加载可选 .env.local 环境变量
@@ -242,10 +251,12 @@ a7r3-ram-extension-menu/
 │   ├── win_usb_driver.py              # Windows 临时 libusb-win32 驱动切换与全量还原管理器
 │   ├── win_driver/                    # 独立随附命令行助手 wdi-simple.exe（pbatard/libwdi v1.5.1, LGPL-3.0）
 │   ├── build_addon.py                 # freestanding 编译 .so 与 ELF 严格校验
-│   ├── build_lut_kmod.py              # freestanding 编译 .ko（a7r3_fl4.ko / a7r3_lut_probe.ko）与符号校验
+│   ├── build_lut_kmod.py              # freestanding 编译 .ko（a7r3_fl4.ko / 探针）与符号校验
 │   ├── deploy_ram.py                  # 多重边界校验纯 RAM (/tmp_bt) 部署器
 │   ├── export_sd_pack.py              # 一键打包固化入口所需的 sd_card/ (A7R3EXT/ + LUT/) 目录
 │   ├── gen_dual_hud_payload.py        # 提取并校验 viewStlrec.uxc 生成运行时 dual_hud_payload.bin
+│   ├── gen_lut_view_font.py           # 生成 LUT 侧边浮窗 4-bit CJK 字模头文件（仅改字面文案时运行）
+│   ├── gen_dcal_font.py               # 生成机背屏幕校色侧边浮窗 4-bit CJK 字模头文件
 │   ├── gen_md3_assets.py              # （归档）仅 legacy MD3 使用
 │   ├── vendor/pmca/                   # 内置精简版 USB/Senser 通信层（ma1co/Sony-PMCA-RE, MIT）
 │   └── ram_loader/                    # 纯 RAM 注入助手（清洁室内置实现）
@@ -258,6 +269,7 @@ a7r3-ram-extension-menu/
     ├── FIRMWARE_OFFSETS_V310.md       # A7R3 v3.10 互操作性地址偏移与通信协议笔记
     ├── TOOLS_AND_BUILD.md             # 工具链配置、编译约束、控制台命令与音频转码
     ├── LESSONS_LEARNED.md             # 实机调试踩坑记录与根因分析
+    ├── TODO.md                        # 待办路线图与已知问题追踪
     └── AGENT_PROMPT.md                # 给 AI Agent 的环境准备与离线自检提示词
 ```
 
@@ -286,6 +298,8 @@ a7r3-ram-extension-menu/
 - **`ZV-E10-Custom-LUT`**（`dino2048`，MIT）：BIONZ X 4 管线自定义 LUT 架构、`ZVLOOK01`（`.bin`）风格包格式与随仓库附带的默认 18 组风格包 [`prebuilt/default-18.bin`](prebuilt/default-18.bin)；
 - **[nolan2628/ZVE10-Plugin](https://github.com/nolan2628/ZVE10-Plugin)**（`nolan2628`）：`ZPLOOK01`（`.zplook`）64 组滤镜包规范、高光/阴影与 10%～200% 强度调节及单色保护思路参考（本仓库为 A7R3 v3.10 双 Bank ABI v2 清洁室适配重写实现）；
 - **[Bigrabbit057/sony-a7r3-creative-studio](https://github.com/Bigrabbit057/sony-a7r3-creative-studio)**（`Bigrabbit057`）：A7R3 双显 HUD 与显存结构研究参考（本项目均采用清洁室重写，未复用其代码）；
+- **[PCIEARIA/A6400-Extra-Menu](https://github.com/PCIEARIA/A6400-Extra-Menu)**（`PCIEARIA`）：CXD90045 同代机身功能思路参考（VPH 3×3 CCM 屏幕校色方向、UI 60fps 帧步长与动画加速思路、实时 LUT 浮窗交互对比；本仓库 A7R3 v3.10 均为纯内存 / 纯 GOT 清洁室独立实现）；
+- **[ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research)**（`ivica00`）：BIONZ X / CXD90045 视频编码管线、`Imola` HEVC/AVC 参数与前端 8-bit YC 硬件边界研究参考；
 - **[Derek2011cc](https://github.com/Derek2011cc/A7M3-Firmware-QEMU-Boot-Experiment)**（*A7M3-Firmware-QEMU-Boot-Experiment* / *a7m3-QEMU-shell* / *a7m3-connect-shell*）与 **[chocotan](https://github.com/chocotan/a7c2-qemu)**（*a7c2-qemu* / *a7m3-qemu* / *zve10-qemu*）：QEMU 固件仿真、OSD 渲染与纯内存注入方法论参考；
 - **[robinshie/Sony_A7M3](https://github.com/robinshie/Sony_A7M3)**、**DavidBuchanan314**（*ILCE-7M4-RE*）、**Lost-week-1025**（*CXD90045-FPSU*）、**YuuLuo**（*a7c2-service-preload*）：Sony Alpha 分区、符号与服务模式先行研究；
 - **[LLVM / Clang + LLD](https://github.com/llvm/llvm-project)** 与 **[Keystone Engine](https://github.com/keystone-engine/keystone)**：ARMv7-A 交叉编译与远程跳板汇编工具链。
@@ -301,6 +315,7 @@ a7r3-ram-extension-menu/
 - [A7R3 v3.10 逆向偏移与协议笔记 (docs/FIRMWARE_OFFSETS_V310.md)](docs/FIRMWARE_OFFSETS_V310.md)
 - [工具链配置、编译约束与部署指南 (docs/TOOLS_AND_BUILD.md)](docs/TOOLS_AND_BUILD.md)
 - [实机调试踩坑记录与根因分析 (docs/LESSONS_LEARNED.md)](docs/LESSONS_LEARNED.md)
+- [待办路线图与已知问题 (docs/TODO.md)](docs/TODO.md)
 - [给 AI Agent 的环境准备与离线自检提示词 (docs/AGENT_PROMPT.md)](docs/AGENT_PROMPT.md)
 - [手机注入方案（Android + Termux，免 root）(mobile/README.md)](mobile/README.md)
 
