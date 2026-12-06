@@ -14,7 +14,6 @@
 #define LIBOBJ_INFRAINPUT_PTR  0x012d4ee8UL
 #define QID_INPUT_MAIN         0x007a0020u
 #define QID_TP_MAIN            0x007b0026u
-#define EV_SYNTH_TAG           0x5A3E0000u
 #define KEY_SYNTH_PASS_TAG     0x5A3E0001u
 #define EV_STATUS_INVALID      0x7fffffffu
 #define EV_STATUS_NOT_FOUND    0x7ffffffeu
@@ -186,11 +185,6 @@ static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
         if (q == QID_INPUT_MAIN) {
             g_last_input_qid = qid;
             if (is_ev_dial_code(w[0])) {
-                if (w[3] == EV_SYNTH_TAG) {
-                    ((unsigned *)msg)[3] = 0u;
-                    a7r3_dsb();
-                    return rc;
-                }
                 if (w[1] != EV_STATUS_INVALID && w[2] != EV_STATUS_INVALID) {
                     record_ev_real(w[0], w[1], w[2]);
                     g_ev_log_pending = 1;
@@ -408,7 +402,12 @@ static int ev_get_ev_hook(void *self, int handle, int key_code, void *out_ev)
             p[5] = 0u;
         }
         g_ev_getev_spoof_cnt++;
-        return 0;
+        /* A fabricated 0,0 event with a success return value is treated by the
+         * native menu as a pending dial action. Touch polling consumes it in
+         * addition to the real tap ("one tap jumps two rows"), and can bounce
+         * the menu back to the shooting screen. Report NOT_FOUND instead so
+         * the caller takes its normal "nothing queued" path. */
+        return (int)EV_STATUS_NOT_FOUND;
     }
     return rc;
 }
@@ -505,11 +504,6 @@ static int send_input_msg4(unsigned w0, unsigned w1, unsigned w2, unsigned w3)
         return -1;
     }
     return 0;
-}
-
-static void send_ev_synth(unsigned key_code, unsigned w1, unsigned w2)
-{
-    (void)send_input_msg4(key_code, w1, w2, EV_SYNTH_TAG);
 }
 
 int a7r3_input_install(void)
@@ -644,10 +638,11 @@ void a7r3_input_set_ev_dial_shield(int enable)
         g_ev_need_zero_sync[1] = 0;
         g_ev_dial_shield = 1;
         a7r3_dsb();
-        if (!ok[0] || w1[0] != 0u || w2[0] != 0u)
-            send_ev_synth(ev_codes[0], 0u, 0u);
-        if (ok[1] && (w1[1] != 0u || w2[1] != 0u))
-            send_ev_synth(ev_codes[1], 0u, 0u);
+        /* Do not inject synthetic 0,0 dial events here. They enter the same
+         * native input queue as touch and are consumed as an extra menu
+         * action, which makes one tap move two rows and can exit the menu.
+         * The read hooks above/below already force every dial read to 0, so
+         * no queued event is needed for shielding. */
         a7r3_log_hex("SDK_EV_SHIELD=", 1UL);
         a7r3_log_hex("SDK_EV_NZ_CODE=", (unsigned long)nz_code);
         a7r3_log_hex("SDK_EV_NZ_W1=", (unsigned long)nz_w1);
@@ -657,16 +652,10 @@ void a7r3_input_set_ev_dial_shield(int enable)
         g_ev_need_zero_sync[1] = 0;
         g_ev_dial_shield = 0;
         a7r3_dsb();
-        for (i = 0u; i < 2u; i++) {
-            unsigned rw1 = 0u, rw2 = 0u;
-            if (query_real_ev_dial(ev_codes[i], &rw1, &rw2) &&
-                (rw1 != 0u || rw2 != 0u)) {
-                send_ev_synth(ev_codes[i], rw1, rw2);
-                a7r3_log_hex("SDK_EV_RESYNC_CODE=", (unsigned long)ev_codes[i]);
-                a7r3_log_hex("SDK_EV_RESYNC_W1=", (unsigned long)rw1);
-                a7r3_log_hex("SDK_EV_RESYNC_W2=", (unsigned long)rw2);
-            }
-        }
+        /* No resync event on release. Re-injecting the real dial value while
+         * the native menu is closing is consumed as another menu action and
+         * can bounce the UI back to the shooting screen. The next physical
+         * dial move (or the normal poll path) reads the real value. */
         a7r3_log_hex("SDK_EV_SHIELD=", 0UL);
     }
 }
@@ -695,7 +684,7 @@ void a7r3_input_on_resume(void)
             g_ev_need_zero_sync[0] = 0;
             g_ev_need_zero_sync[1] = 0;
             a7r3_dsb();
-            send_ev_synth(A7R3_KEY_EV_DIAL1, 0u, 0u);
+            /* No synthetic resume event; the read hooks keep the dial at 0. */
         }
         a7r3_log_hex("SDK_EV_RESUME_SYNC=", 1UL);
         a7r3_log_hex("SDK_EV_GETEV_SPOOF=", (unsigned long)g_ev_getev_spoof_cnt);
