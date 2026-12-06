@@ -43,6 +43,7 @@ MODULE_SRCS = [
     MODULES_DIR / "a7r3_bulb14.c",
     MODULES_DIR / "a7r3_aspect43.c",
     MODULES_DIR / "a7r3_wifi5g.c",
+    MODULES_DIR / "a7r3_lut_key.c",
     MODULES_DIR / "a7r3_native_tab7.c",
 ]
 

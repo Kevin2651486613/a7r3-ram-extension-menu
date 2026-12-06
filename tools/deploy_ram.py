@@ -713,6 +713,67 @@ def cmd_bulb14_stat(sh) -> int:
     return 0
 
 
+LUT_KEY_FLAG_FILE = "/tmp_bt/addon_lutkey"
+KEY_TRACE_FLAG_FILE = "/tmp_bt/addon_keytrace"
+
+# Custom-button codes on QID_INPUT_MAIN, captured with --key-trace on an ILCE-7RM3 v3.10
+# (press = status 1, release = status 0). C4 is not listed: the trace recorded 0x30 for it,
+# which is the D-pad DOWN code and is refused as a hot key.
+KEY_NAME_CODES = {"c1": 0x66, "c2": 0x70E7, "c3": 0x70EC}
+
+
+def parse_lut_key(value: str) -> int:
+    """`off` / `0` -> 0 (unbound); `c1`..`c3` -> that custom button; otherwise a `0x`-prefixed
+    hex key code such as `0x70e7`.
+
+    The prefix is required so an unknown key *name* is never silently taken as a hex code
+    (`c4` would otherwise parse as 0xc4).
+    """
+    v = value.strip().lower()
+    if v in ("", "off", "none", "0"):
+        return 0
+    if v in KEY_NAME_CODES:
+        return KEY_NAME_CODES[v]
+    if v == "c4":
+        raise ValueError("C4 的键码尚未确认（实测与方向键下相同，不能绑定），请改用 c1 / c2 / c3")
+    try:
+        if not v.startswith("0x"):
+            raise ValueError
+        code = int(v, 16)
+    except ValueError:
+        raise ValueError(
+            f"--lut-key 需要 c1 / c2 / c3、0x 开头的十六进制键码（可用 --key-trace 抓取）或 off，收到 {value!r}"
+        ) from None
+    if code > 0xFFFFFFFF:
+        raise ValueError(f"--lut-key 键码超出范围: {value!r}")
+    return code
+
+
+def lut_key_arg(value: str) -> str:
+    """argparse type: validate early, before any USB work, and normalise to `0x..` / `off`."""
+    try:
+        code = parse_lut_key(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+    return f"0x{code:x}" if code else "off"
+
+
+def set_key_flags(sh, lut_key: str | None = None, key_trace: bool | None = None) -> None:
+    """Bind the LUT hot key / toggle the key trace. None leaves that flag as it is.
+
+    The add-on re-reads both flags about once a second (a7r3_lut_key.c), so this also works on a
+    running instance without redeploying.
+    """
+    if lut_key is not None:
+        code = parse_lut_key(lut_key)
+        if code:
+            sh(f"echo 0x{code:x} > {LUT_KEY_FLAG_FILE}")
+        else:
+            sh(f"rm -f {LUT_KEY_FLAG_FILE}")
+    if key_trace is not None:
+        sh(f": > {KEY_TRACE_FLAG_FILE}" if key_trace else f"rm -f {KEY_TRACE_FLAG_FILE}")
+
+
 def cmd_deploy(
     backend,
     sh,
@@ -722,6 +783,8 @@ def cmd_deploy(
     with_lut: bool = False,
     lut_ko: Path | None = None,
     lut_bundle: Path | None = None,
+    lut_key: str = "off",
+    key_trace: bool = False,
 ) -> int:
     require_usb_runtime()
     from ram_loader.build_ram_tools import (
@@ -766,6 +829,7 @@ def cmd_deploy(
     svc_addr = libc_base + LIBC_SVC_OFF
 
     sh("rm -f /tmp_bt/addon_quit /tmp_bt/addon_off; : > /tmp_bt/addon_arm")
+    set_key_flags(sh, lut_key=lut_key, key_trace=key_trace)
     if open_now:
         sh(": > /tmp_bt/addon_open")
     else:
@@ -838,6 +902,17 @@ def main() -> int:
     ap.add_argument("--with-lut", action="store_true", help="insmod a7r3_fl4.ko in /tmp_bt before deploying .so")
     ap.add_argument("--lut-ko", type=Path, default=SDK_DIR / "build" / "a7r3_fl4.ko")
     ap.add_argument("--lut-bundle", type=Path, default=None, help="Optional ZVLOOK01 .bin bundle to upload to /tmp_bt/a7r3_looks.bin")
+    ap.add_argument(
+        "--lut-key",
+        type=lut_key_arg,
+        default="off",
+        help="Key that cycles the LUT on each press: c1 / c2 / c3, a 0x-prefixed key code from --key-trace, or off",
+    )
+    ap.add_argument(
+        "--key-trace",
+        action="store_true",
+        help="Log every physical key as SDK_KEY=<code> ST=<status> in /tmp_bt/addon.log (to find key codes)",
+    )
     ap.add_argument("--probe-ko", type=Path, default=SDK_DIR / "build" / "a7r3_lut_probe.ko")
     ap.add_argument("--bulb14-ko", type=Path, default=SDK_DIR / "build" / "a7r3_bulb14.ko")
     args = ap.parse_args()
@@ -886,6 +961,8 @@ def main() -> int:
                 with_lut=args.with_lut,
                 lut_ko=args.lut_ko,
                 lut_bundle=args.lut_bundle,
+                lut_key=args.lut_key,
+                key_trace=args.key_trace,
             )
         if args.action == "probe-lut":
             return cmd_probe_lut(backend, sh, args.probe_ko)
