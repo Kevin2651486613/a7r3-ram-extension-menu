@@ -49,9 +49,15 @@
 #define FSYS_PRFILE_FSNEXT       0x00020531UL
 #define FSYS_PF2_FOPEN           0x0002cb85UL
 #define FSYS_PF2_FREAD           0x0002cc31UL
+#define FSYS_PF2_FWRITE          0x0002cd75UL
+#define FSYS_PF2_FSYNC           0x0002cd55UL
+#define FSYS_PF2_MKDIR           0x0002cf71UL
 #define FSYS_PF2_FCLOSE          0x0002c9f9UL
 #define FSYS_TNTFS_FOPEN_GOT     0x0006b698UL
 #define FSYS_TNTFS_FREAD_GOT     0x0006b8b8UL
+#define FSYS_TNTFS_FWRITE_GOT    0x0006b9d0UL
+#define FSYS_TNTFS_FSYNC_GOT     0x0006bd90UL
+#define FSYS_TNTFS_MKDIR_GOT     0x0006bf34UL
 #define FSYS_TNTFS_FCLOSE_GOT    0x0006b7e4UL
 #define FSYS_TNTFS_OPENDIR_GOT   0x0006bf0cUL
 #define FSYS_TNTFS_READDIR_GOT   0x0006b914UL
@@ -59,12 +65,15 @@
 #define FSYS_PLT0_OFF            0x0000f920UL
 
 /* libInfraMediaCommon.so direct Thumb offsets (immune to lazy PLT0 in libInfraFsys.so) */
+#define MC_TNTFS_MKDIR           0x0001a0a1UL
 #define MC_TNTFS_OPENDIR         0x0001a2b1UL
 #define MC_TNTFS_CLOSEDIR        0x0001a3b5UL
 #define MC_TNTFS_READDIR         0x0001a471UL
 #define MC_TNTFS_FOPEN           0x0001aa89UL
 #define MC_TNTFS_FCLOSE          0x0001abb1UL
 #define MC_TNTFS_FREAD           0x0001ac6dUL
+#define MC_TNTFS_FWRITE          0x0001ad51UL
+#define MC_TNTFS_FSYNC_STREAM    0x0001aef5UL
 
 #define ADF_UNIT_ID              0x2bu
 #define APP_UNIT_TYPE            0x00070817u
@@ -139,9 +148,15 @@ typedef int (*prfile_fsfirst_fn)(void *drv, const char *pattern, uint8_t attr, v
 typedef int (*prfile_fsnext_fn)(void *drv, void *find_info);
 typedef void *(*pf2_fopen_fn)(const char *path, const char *mode);
 typedef uint32_t (*pf2_fread_fn)(void *buf, uint32_t sz, uint32_t cnt, void *fp);
+typedef uint32_t (*pf2_fwrite_fn)(const void *buf, uint32_t sz, uint32_t cnt, void *fp);
+typedef int (*pf2_fsync_fn)(void *fp);
+typedef int (*pf2_mkdir_fn)(const char *path);
 typedef int (*pf2_fclose_fn)(void *fp);
 typedef void *(*tntfs_fopen_fn)(const char *path, const char *mode);
 typedef int (*tntfs_fread_fn)(void *fp, void *buf, int len);
+typedef int (*tntfs_fwrite_fn)(void *fp, const void *buf, int len);
+typedef int (*tntfs_fsync_fn)(void *fp);
+typedef int (*tntfs_mkdir_fn)(const char *path, int mode);
 typedef int (*tntfs_fclose_fn)(void *fp);
 typedef void *(*tntfs_opendir_fn)(const char *path);
 typedef const void *(*tntfs_readdir_fn)(void *dir);
@@ -225,9 +240,15 @@ static prfile_fsfirst_fn g_prfile_fsfirst;
 static prfile_fsnext_fn g_prfile_fsnext;
 static pf2_fopen_fn g_pf2_fopen;
 static pf2_fread_fn g_pf2_fread;
+static pf2_fwrite_fn g_pf2_fwrite;
+static pf2_fsync_fn g_pf2_fsync;
+static pf2_mkdir_fn g_pf2_mkdir;
 static pf2_fclose_fn g_pf2_fclose;
 static tntfs_fopen_fn g_tntfs_fopen;
 static tntfs_fread_fn g_tntfs_fread;
+static tntfs_fwrite_fn g_tntfs_fwrite;
+static tntfs_fsync_fn g_tntfs_fsync;
+static tntfs_mkdir_fn g_tntfs_mkdir;
 static tntfs_fclose_fn g_tntfs_fclose;
 static tntfs_opendir_fn g_tntfs_opendir;
 static tntfs_readdir_fn g_tntfs_readdir;
@@ -243,6 +264,7 @@ static volatile int g_vol_level = 1;
 static volatile int g_loaded_sd_idx = -1;
 
 static volatile unsigned g_trigger_seq;
+static volatile unsigned g_shot_event_seq;
 static volatile unsigned g_skipped_mech_seq;
 static volatile unsigned g_preview_seq;
 static volatile unsigned g_load_seq;
@@ -385,10 +407,12 @@ __attribute__((noinline))
 static int parse_reccnt_hook(void *self, void *msg)
 {
     int mode = g_sfx_mode;
-    if (mode != A7R3_SFX_MODE_OFF && msg && g_msg_get_id && g_msg_get_prm) {
-        if (g_msg_get_id(msg) == 0x1003u) {
-            const void *sub = g_msg_get_prm(msg, 0x1003u, 0x29u);
-            if (sub && a7r3_pm_readable(sub, 4u) && g_msg_get_id(sub) == 0x1003u) {
+    if (msg && g_msg_get_id && g_msg_get_prm && g_msg_get_id(msg) == 0x1003u) {
+        const void *sub = g_msg_get_prm(msg, 0x1003u, 0x29u);
+        if (sub && a7r3_pm_readable(sub, 4u) && g_msg_get_id(sub) == 0x1003u) {
+            g_shot_event_seq++;
+            a7r3_dsb();
+            if (mode != A7R3_SFX_MODE_OFF) {
                 if (sfx_should_trigger(mode, g_silent_shutter_on)) {
                     g_trigger_seq++;
                     wake_sfx_worker();
@@ -1409,6 +1433,130 @@ int a7r3_shutter_sfx_read_sd_file(const char *rel_path, uint8_t *buf, unsigned c
     return -1;
 }
 
+static int sfx_write_sd_file_on_drive(char drive, const char *dir_name, const char *rel_path,
+                                      const uint8_t *buf, unsigned len)
+{
+    void *drv = NULL;
+    int mutex_id = 0;
+    uint8_t fs_type = 0;
+    const char *dev_name;
+    char dpath[64];
+    char path[64];
+    unsigned done = 0;
+
+    if (acquire_drive(drive, &drv, &mutex_id, &fs_type) != 0)
+        return -1;
+
+    dev_name = (const char *)drv + 0x954;
+    if (!a7r3_pm_readable(dev_name, 8u) || !a7r3_bytes_eq(dev_name, "/dev/mmc", 8u)) {
+        g_fsys_unlock_dev(mutex_id);
+        return -1;
+    }
+
+    if (fs_type != 0x10u) {
+        char pf = *((const char *)drv + 0x0a);
+        void *ctx = *(void *const *)((const uint8_t *)drv + 0x250);
+        void *fp;
+
+        if (pf < 'A' || pf > 'Z')
+            pf = drive;
+        if (!g_fsys_set_ctx || !g_pf2_fopen || !g_pf2_fwrite || !g_pf2_fclose) {
+            g_fsys_unlock_dev(mutex_id);
+            return -1;
+        }
+        g_fsys_set_ctx(ctx);
+        if (dir_name && dir_name[0] && g_pf2_mkdir) {
+            dpath[0] = pf;
+            dpath[1] = ':';
+            dpath[2] = '\\';
+            str_copy_cap(dpath + 3, dir_name, sizeof(dpath) - 3u);
+            (void)g_pf2_mkdir(dpath);
+        }
+        path[0] = pf;
+        path[1] = ':';
+        path[2] = '\\';
+        str_copy_cap(path + 3, rel_path, sizeof(path) - 3u);
+        fp = g_pf2_fopen(path, "w");
+        if (fp) {
+            while (done < len) {
+                uint32_t wr = g_pf2_fwrite(buf + done, 1u, len - done, fp);
+                if (wr == 0u)
+                    break;
+                done += wr;
+            }
+            if (g_pf2_fsync)
+                (void)g_pf2_fsync(fp);
+            g_pf2_fclose(fp);
+        }
+    } else if (g_tntfs_fopen && g_tntfs_fwrite && g_tntfs_fclose) {
+        void *fp;
+
+        if (dir_name && dir_name[0] && g_tntfs_mkdir) {
+            dpath[0] = drive;
+            dpath[1] = ':';
+            dpath[2] = '\\';
+            str_copy_cap(dpath + 3, dir_name, sizeof(dpath) - 3u);
+            (void)g_tntfs_mkdir(dpath, 0);
+        }
+        path[0] = drive;
+        path[1] = ':';
+        path[2] = '\\';
+        str_copy_cap(path + 3, rel_path, sizeof(path) - 3u);
+        fp = g_tntfs_fopen(path, "w+");
+        if (fp) {
+            while (done < len) {
+                int wr = g_tntfs_fwrite(fp, buf + done, (int)(len - done));
+                if (wr <= 0)
+                    break;
+                done += (unsigned)wr;
+            }
+            if (g_tntfs_fsync)
+                (void)g_tntfs_fsync(fp);
+            g_tntfs_fclose(fp);
+        }
+    }
+
+    g_fsys_unlock_dev(mutex_id);
+    return (done == len) ? (int)done : -1;
+}
+
+int a7r3_shutter_sfx_write_sd_file(const char *dir_name, const char *rel_path,
+                                   const uint8_t *buf, unsigned len)
+{
+    unsigned drives;
+    int i;
+
+    if (!rel_path || !buf || len == 0u || !g_fsys_mount_drives)
+        return -1;
+    if (!g_fsys_get_drv || !g_fsys_get_mutex || !g_fsys_unlock_dev || !g_fsys_set_ctx)
+        return -1;
+
+    drives = g_fsys_mount_drives();
+
+    /* Pass 1: update an existing file on the same card in dual-card setups */
+    for (i = 0; i < 26; i++) {
+        uint8_t probe[1];
+        if (!(drives & (1u << (unsigned)i)))
+            continue;
+        if (sfx_read_sd_file_on_drive((char)('A' + i), rel_path, probe, 1u) > 0) {
+            int n = sfx_write_sd_file_on_drive((char)('A' + i), dir_name, rel_path, buf, len);
+            if (n >= 0)
+                return n;
+        }
+    }
+
+    /* Pass 2: create on the first writable mmc SD card */
+    for (i = 0; i < 26; i++) {
+        int n;
+        if (!(drives & (1u << (unsigned)i)))
+            continue;
+        n = sfx_write_sd_file_on_drive((char)('A' + i), dir_name, rel_path, buf, len);
+        if (n >= 0)
+            return n;
+    }
+    return -1;
+}
+
 int a7r3_shutter_sfx_install(void)
 {
     volatile unsigned long *slot;
@@ -1461,6 +1609,9 @@ int a7r3_shutter_sfx_install(void)
     g_prfile_fsnext = (prfile_fsnext_fn)(uintptr_t)(g_fsys_base + FSYS_PRFILE_FSNEXT);
     g_pf2_fopen = (pf2_fopen_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_FOPEN);
     g_pf2_fread = (pf2_fread_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_FREAD);
+    g_pf2_fwrite = (pf2_fwrite_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_FWRITE);
+    g_pf2_fsync = (pf2_fsync_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_FSYNC);
+    g_pf2_mkdir = (pf2_mkdir_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_MKDIR);
     g_pf2_fclose = (pf2_fclose_fn)(uintptr_t)(g_fsys_base + FSYS_PF2_FCLOSE);
     {
         unsigned long mc_base = a7r3_mod_base("/libInfraMediaCommon.so");
@@ -1468,6 +1619,9 @@ int a7r3_shutter_sfx_install(void)
         if (mc_base) {
             g_tntfs_fopen = (tntfs_fopen_fn)(uintptr_t)(mc_base + MC_TNTFS_FOPEN);
             g_tntfs_fread = (tntfs_fread_fn)(uintptr_t)(mc_base + MC_TNTFS_FREAD);
+            g_tntfs_fwrite = (tntfs_fwrite_fn)(uintptr_t)(mc_base + MC_TNTFS_FWRITE);
+            g_tntfs_fsync = (tntfs_fsync_fn)(uintptr_t)(mc_base + MC_TNTFS_FSYNC_STREAM);
+            g_tntfs_mkdir = (tntfs_mkdir_fn)(uintptr_t)(mc_base + MC_TNTFS_MKDIR);
             g_tntfs_fclose = (tntfs_fclose_fn)(uintptr_t)(mc_base + MC_TNTFS_FCLOSE);
             g_tntfs_opendir = (tntfs_opendir_fn)(uintptr_t)(mc_base + MC_TNTFS_OPENDIR);
             g_tntfs_readdir = (tntfs_readdir_fn)(uintptr_t)(mc_base + MC_TNTFS_READDIR);
@@ -1478,6 +1632,12 @@ int a7r3_shutter_sfx_install(void)
             g_tntfs_fopen = (v && (unsigned long)v != fsys_plt0) ? (tntfs_fopen_fn)(uintptr_t)v : NULL;
             v = read_got(g_fsys_base, FSYS_TNTFS_FREAD_GOT);
             g_tntfs_fread = (v && (unsigned long)v != fsys_plt0) ? (tntfs_fread_fn)(uintptr_t)v : NULL;
+            v = read_got(g_fsys_base, FSYS_TNTFS_FWRITE_GOT);
+            g_tntfs_fwrite = (v && (unsigned long)v != fsys_plt0) ? (tntfs_fwrite_fn)(uintptr_t)v : NULL;
+            v = read_got(g_fsys_base, FSYS_TNTFS_FSYNC_GOT);
+            g_tntfs_fsync = (v && (unsigned long)v != fsys_plt0) ? (tntfs_fsync_fn)(uintptr_t)v : NULL;
+            v = read_got(g_fsys_base, FSYS_TNTFS_MKDIR_GOT);
+            g_tntfs_mkdir = (v && (unsigned long)v != fsys_plt0) ? (tntfs_mkdir_fn)(uintptr_t)v : NULL;
             v = read_got(g_fsys_base, FSYS_TNTFS_FCLOSE_GOT);
             g_tntfs_fclose = (v && (unsigned long)v != fsys_plt0) ? (tntfs_fclose_fn)(uintptr_t)v : NULL;
             v = read_got(g_fsys_base, FSYS_TNTFS_OPENDIR_GOT);
@@ -1620,6 +1780,11 @@ void a7r3_shutter_sfx_refresh_state(void)
 {
     if (g_sfx_installed)
         refresh_eshutter_state();
+}
+
+unsigned a7r3_shutter_sfx_get_shot_seq(void)
+{
+    return g_shot_event_seq;
 }
 
 int a7r3_shutter_sfx_rescan_sd(void)

@@ -768,14 +768,15 @@ static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg);
  * Solid box painted on flipA, flipB and render after each GPU present while active. The native
  * pixels under it are saved on the first paint and written back on expiry. The paint runs only in
  * the present ioctl hook (UI thread); a7r3_fb_toast_show() may come from any thread. */
-#define TOAST_W          256u
-#define TOAST_H          48u
+#define TOAST_W          360u
+#define TOAST_H          68u
 #define TOAST_X          ((A7R3_FB_W - TOAST_W) / 2u)
 #define TOAST_Y          ((A7R3_FB_H - TOAST_H) / 2u)
-#define TOAST_TXT_MAX    24u
+#define TOAST_TXT_MAX    64u
 #define TOAST_DEFAULT_MS 2000u
 
 static volatile int g_toast_req;                /* set by show(), cleared by the UI thread */
+static volatile int g_toast_hide_req;           /* set by hide(), cleared by the UI thread */
 static volatile unsigned g_toast_req_ms;
 static char g_toast_req_txt[TOAST_TXT_MAX];
 static int g_toast_on;                          /* UI thread only from here on */
@@ -797,34 +798,48 @@ void a7r3_fb_toast_show(const char *text, unsigned ms)
     }
     g_toast_req_txt[i] = '\0';
     g_toast_req_ms = ms ? ms : TOAST_DEFAULT_MS;
+    g_toast_hide_req = 0;
     a7r3_dsb();
     g_toast_req = 1;
     a7r3_dsb();
 }
 
-static int toast_pending(void)
+void a7r3_fb_toast_hide(void)
 {
-    return g_toast_req || g_toast_on;
+    g_toast_req = 0;
+    g_toast_hide_req = 1;
+    a7r3_dsb();
 }
 
-/* Write a TOAST_W x TOAST_H box (src points at its top-left pixel, row stride in uint16) to the
- * three display surfaces at the fixed screen position. */
-static void toast_write_box(const uint16_t *src, unsigned stride)
+static int toast_pending(void)
+{
+    return g_toast_req || g_toast_hide_req || g_toast_on;
+}
+
+/* Write a rw x rh box (src points at top-left pixel, row stride in uint16) to the three display surfaces. */
+static void fb_write_rect(unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                          const uint16_t *src, unsigned stride)
 {
     unsigned x, y;
 
-    for (y = 0u; y < TOAST_H; y++) {
+    for (y = 0u; y < rh; y++) {
         const uint16_t *srow = src + y * stride;
-        unsigned sy = TOAST_Y + y;
-        for (x = 0u; x < TOAST_W; x++) {
+        unsigned sy = ry + y;
+        for (x = 0u; x < rw; x++) {
             uint16_t px = srow[x];
-            unsigned sx = TOAST_X + x;
+            unsigned sx = rx + x;
             g_flip_va[sy * A7R3_FB_W + sx] = px;
             g_flip_vb[sy * A7R3_FB_W + sx] = px;
             g_ren_va[a7r3_morton_index(sx, sy)] = px;
         }
     }
     a7r3_dsb();
+}
+
+/* Write a TOAST_W x TOAST_H box to the fixed screen position. */
+static void toast_write_box(const uint16_t *src, unsigned stride)
+{
+    fb_write_rect(TOAST_X, TOAST_Y, TOAST_W, TOAST_H, src, stride);
 }
 
 static void toast_restore(void)
@@ -842,16 +857,44 @@ static void toast_paint_stage(void)
     static const uint16_t bg = A7R3_RGBA4444(1, 1, 2, 0xf);
     static const uint16_t edge = A7R3_RGBA4444(0xf, 0xb, 0x2, 0xf);
     static const uint16_t fg = A7R3_RGBA4444(0xf, 0xf, 0xf, 0xf);
-    unsigned n = 0u;
-    int tx, ty;
+    static const uint16_t fg2 = A7R3_RGBA4444(0xf, 0xd, 0x6, 0xf);
+    int split = -1;
+    unsigned i;
 
     a7r3_draw_fill_rect(g_toast_stage, (int)TOAST_X, 0, (int)TOAST_W, (int)TOAST_H, bg);
     a7r3_draw_stroke_rect(g_toast_stage, (int)TOAST_X, 0, (int)TOAST_W, (int)TOAST_H, 2, edge);
-    while (g_toast_txt[n])
-        n++;
-    tx = (int)TOAST_X + ((int)TOAST_W - (int)(n * 12u)) / 2;   /* 5x7 glyphs at scale 2: 12 px per char */
-    ty = ((int)TOAST_H - 14) / 2;
-    a7r3_draw_text_ascii(g_toast_stage, tx, ty, g_toast_txt, fg, 2);
+
+    for (i = 0u; g_toast_txt[i]; i++) {
+        if (g_toast_txt[i] == '\n') {
+            split = (int)i;
+            break;
+        }
+    }
+
+    if (split < 0) {
+        unsigned n = 0u;
+        int tx, ty;
+        while (g_toast_txt[n])
+            n++;
+        tx = (int)TOAST_X + ((int)TOAST_W - (int)(n * 12u)) / 2;   /* 5x7 glyphs at scale 2: 12 px per char */
+        ty = ((int)TOAST_H - 14) / 2;
+        a7r3_draw_text_ascii(g_toast_stage, tx, ty, g_toast_txt, fg, 2);
+    } else {
+        char l1[32];
+        char l2[32];
+        unsigned n1 = 0u, n2 = 0u, j;
+        int tx1, tx2;
+        for (j = 0u; j < (unsigned)split && n1 + 1u < (unsigned)sizeof(l1); j++)
+            l1[n1++] = g_toast_txt[j];
+        l1[n1] = '\0';
+        for (j = (unsigned)split + 1u; g_toast_txt[j] && n2 + 1u < (unsigned)sizeof(l2); j++)
+            l2[n2++] = g_toast_txt[j];
+        l2[n2] = '\0';
+        tx1 = (int)TOAST_X + ((int)TOAST_W - (int)(n1 * 12u)) / 2;
+        tx2 = (int)TOAST_X + ((int)TOAST_W - (int)(n2 * 12u)) / 2;
+        a7r3_draw_text_ascii(g_toast_stage, tx1, 14, l1, fg, 2);
+        a7r3_draw_text_ascii(g_toast_stage, tx2, 40, l2, fg2, 2);
+    }
 }
 
 /* Called from the present ioctl hook only. */
@@ -859,6 +902,11 @@ static void toast_tick(void)
 {
     unsigned now, y, x;
 
+    if (g_toast_hide_req) {
+        g_toast_hide_req = 0;
+        if (g_toast_on)
+            toast_restore();
+    }
     if (g_toast_req) {
         unsigned i;
 
@@ -894,13 +942,145 @@ static void toast_tick(void)
     toast_write_box(g_toast_stage + TOAST_X, A7R3_FB_W);
 }
 
+/* ---- persistent opaque panel overlay (1/4-screen sidebar) ---- */
+#define PANEL_MAX_W 176u
+#define PANEL_MAX_H 424u
+
+static volatile int g_panel_req_on;
+static volatile unsigned g_panel_req_seq;
+static unsigned g_panel_req_x;
+static unsigned g_panel_req_y;
+static unsigned g_panel_req_w;
+static unsigned g_panel_req_h;
+static uint16_t g_panel_req_src[PANEL_MAX_W * PANEL_MAX_H];
+
+static int g_panel_on;
+static int g_panel_painted;
+static unsigned g_panel_applied_seq;
+static unsigned g_panel_x;
+static unsigned g_panel_y;
+static unsigned g_panel_w;
+static unsigned g_panel_h;
+static uint16_t g_panel_under[PANEL_MAX_W * PANEL_MAX_H];
+static uint16_t g_panel_stage[PANEL_MAX_W * PANEL_MAX_H];
+
+void a7r3_fb_panel_set(int x0, int y0, int w, int h, const uint16_t *src_rgba4444)
+{
+    unsigned i, total;
+
+    if (!src_rgba4444 || w <= 0 || h <= 0)
+        return;
+    if ((unsigned)w > PANEL_MAX_W || (unsigned)h > PANEL_MAX_H)
+        return;
+    if (x0 < 0 || y0 < 0 ||
+        (unsigned)(x0 + w) > A7R3_FB_W || (unsigned)(y0 + h) > A7R3_FB_H)
+        return;
+
+    total = (unsigned)w * (unsigned)h;
+    g_panel_req_seq++;
+    a7r3_dsb();
+    g_panel_req_x = (unsigned)x0;
+    g_panel_req_y = (unsigned)y0;
+    g_panel_req_w = (unsigned)w;
+    g_panel_req_h = (unsigned)h;
+    for (i = 0u; i < total; i++)
+        g_panel_req_src[i] = src_rgba4444[i];
+    g_panel_req_on = 1;
+    a7r3_dsb();
+    g_panel_req_seq++;
+    a7r3_dsb();
+}
+
+void a7r3_fb_panel_hide(void)
+{
+    g_panel_req_seq++;
+    a7r3_dsb();
+    g_panel_req_on = 0;
+    a7r3_dsb();
+    g_panel_req_seq++;
+    a7r3_dsb();
+}
+
+int a7r3_fb_panel_is_active(void)
+{
+    return g_panel_req_on || g_panel_on;
+}
+
+static int panel_pending(void)
+{
+    return g_panel_req_on || g_panel_on;
+}
+
+static void panel_restore(void)
+{
+    if (g_panel_painted && g_panel_w > 0u && g_panel_h > 0u)
+        fb_write_rect(g_panel_x, g_panel_y, g_panel_w, g_panel_h,
+                      g_panel_under, g_panel_w);
+    g_panel_painted = 0;
+    g_panel_on = 0;
+}
+
+static void panel_tick(void)
+{
+    unsigned seq1 = g_panel_req_seq;
+
+    if ((seq1 & 1u) == 0u) {
+        int req_on = g_panel_req_on;
+        if (!req_on) {
+            if (g_panel_on)
+                panel_restore();
+            g_panel_applied_seq = seq1;
+            return;
+        }
+        if (!g_panel_on || seq1 != g_panel_applied_seq) {
+            unsigned nx = g_panel_req_x;
+            unsigned ny = g_panel_req_y;
+            unsigned nw = g_panel_req_w;
+            unsigned nh = g_panel_req_h;
+            unsigned total = nw * nh;
+            unsigned i;
+            a7r3_dsb();
+            if (g_panel_req_seq == seq1) {
+                if (g_panel_painted &&
+                    (nx != g_panel_x || ny != g_panel_y ||
+                     nw != g_panel_w || nh != g_panel_h)) {
+                    panel_restore();
+                }
+                g_panel_x = nx;
+                g_panel_y = ny;
+                g_panel_w = nw;
+                g_panel_h = nh;
+                for (i = 0u; i < total; i++)
+                    g_panel_stage[i] = g_panel_req_src[i];
+                g_panel_on = 1;
+                g_panel_applied_seq = seq1;
+            }
+        }
+    }
+
+    if (!g_panel_on)
+        return;
+
+    if (!g_panel_painted) {
+        unsigned y, x;
+        for (y = 0u; y < g_panel_h; y++)
+            for (x = 0u; x < g_panel_w; x++)
+                g_panel_under[y * g_panel_w + x] =
+                    g_flip_va[(g_panel_y + y) * A7R3_FB_W + g_panel_x + x];
+        g_panel_painted = 1;
+    }
+    fb_write_rect(g_panel_x, g_panel_y, g_panel_w, g_panel_h,
+                  g_panel_stage, g_panel_w);
+}
+
 static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg)
 {
     int rc;
     int guard = (g_guard_active && g_pack_ready);
     int pb_box = (!g_guard_active && g_pb_box_active);
 
-    if (!g_fb_ok || (req & 0xff00u) != 0x8200u || (!guard && !pb_box && !toast_pending()))
+    if (!g_fb_ok || (req & 0xff00u) != 0x8200u ||
+        (!guard && !pb_box && !toast_pending() && !panel_pending()))
         return g_orig_ioctl(fd, req, arg);
 
     g_ioh_calls++;
@@ -908,8 +1088,12 @@ static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg)
     if (guard && req == 0xc0048211UL)
         g_ioh_repairs += repair_surface_bands(g_ren_va, g_pack_morton);
     rc = g_orig_ioctl(fd, req, arg);
-    if ((req == 0xc0048211UL || req == 0xc0048212UL) && toast_pending())
-        toast_tick();
+    if (req == 0xc0048211UL || req == 0xc0048212UL) {
+        if (panel_pending())
+            panel_tick();
+        if (toast_pending())
+            toast_tick();
+    }
     if (req == 0xc0048211UL || req == 0xc0048212UL) {
         if (guard && g_guard_active) {
             g_ioh_repairs += repair_surface_bands(g_flip_va, g_pack_linear);

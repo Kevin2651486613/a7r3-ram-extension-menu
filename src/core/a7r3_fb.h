@@ -80,5 +80,12 @@ int  a7r3_fb_pb_box_is_active(void);
  * Safe to call from any thread. The box is painted after each GPU present for `ms` milliseconds;
  * the native pixels under it are restored when it expires. Needs the present ioctl hook installed. */
 void a7r3_fb_toast_show(const char *text, unsigned ms);
+void a7r3_fb_toast_hide(void);
+
+/* Persistent opaque sidebar/panel overlay (max 176x424). Safe from any thread.
+ * Painted after each GPU present while active; underlying pixels restored on hide(). */
+void a7r3_fb_panel_set(int x0, int y0, int w, int h, const uint16_t *src_rgba4444);
+void a7r3_fb_panel_hide(void);
+int  a7r3_fb_panel_is_active(void);
 
 #endif /* A7R3_FB_HEADER_H */

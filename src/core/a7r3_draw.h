@@ -29,4 +29,14 @@ void a7r3_draw_alpha4(uint16_t *canvas, int dx, int dy, int w, int h,
 void a7r3_draw_text_ascii(uint16_t *canvas, int x, int y, const char *s,
                           uint16_t color, int scale);
 
+/* Stride-aware drawing variants for offscreen panels of arbitrary buffer size. */
+void a7r3_draw_fill_rect_s(uint16_t *buf, int stride, int cw, int ch,
+                           int x, int y, int w, int h, uint16_t color);
+void a7r3_draw_stroke_rect_s(uint16_t *buf, int stride, int cw, int ch,
+                             int x, int y, int w, int h, int thickness, uint16_t color);
+void a7r3_draw_alpha4_s(uint16_t *buf, int stride, int cw, int ch,
+                        int dx, int dy, int w, int h, const uint8_t *alpha4, uint16_t fg);
+void a7r3_draw_text_ascii_s(uint16_t *buf, int stride, int cw, int ch,
+                            int x, int y, const char *s, uint16_t color, int scale);
+
 #endif /* A7R3_DRAW_H */

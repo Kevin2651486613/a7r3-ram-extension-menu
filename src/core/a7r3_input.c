@@ -15,6 +15,7 @@
 #define QID_INPUT_MAIN         0x007a0020u
 #define QID_TP_MAIN            0x007b0026u
 #define EV_SYNTH_TAG           0x5A3E0000u
+#define KEY_SYNTH_PASS_TAG     0x5A3E0001u
 #define EV_STATUS_INVALID      0x7fffffffu
 #define EV_STATUS_NOT_FOUND    0x7ffffffeu
 #define EVQ_SZ                 16u
@@ -97,6 +98,9 @@ static volatile int g_ev_real_valid_arr[2];
 static volatile int g_ev_log_pending;
 static volatile a7r3_ext_dismiss_cb g_ext_cb;
 static volatile a7r3_nonnative_cb g_nonnative_cb;
+static volatile a7r3_key_intercept_cb g_key_intercept_cb;
+static volatile a7r3_key_intercept_cb g_panel_cb;
+static volatile a7r3_key_intercept_cb g_shortcut_cb;
 static volatile unsigned g_ext_code;
 static volatile unsigned g_ext_status;
 static volatile int g_ext_pending;
@@ -208,6 +212,41 @@ static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
                     ((unsigned *)msg)[1] = 0u;
                     ((unsigned *)msg)[2] = 0u;
                     a7r3_dsb();
+                    return rc;
+                }
+            }
+            int is_pass = (w[3] == KEY_SYNTH_PASS_TAG);
+            if (is_pass) {
+                ((unsigned *)msg)[3] = 0u;
+                a7r3_dsb();
+            }
+            if (g_key_intercept_cb) {
+                a7r3_key_intercept_cb icb = g_key_intercept_cb;
+                if (icb(w[0], w[2])) {
+                    if (g_osal_free_msg) {
+                        g_osal_free_msg(qid, msg);
+                        continue;
+                    }
+                    return rc;
+                }
+            }
+            if (!is_pass && g_panel_cb) {
+                a7r3_key_intercept_cb pcb = g_panel_cb;
+                if (pcb(w[0], w[2])) {
+                    if (g_osal_free_msg) {
+                        g_osal_free_msg(qid, msg);
+                        continue;
+                    }
+                    return rc;
+                }
+            }
+            if (!is_pass && g_shortcut_cb) {
+                a7r3_key_intercept_cb scb = g_shortcut_cb;
+                if (scb(w[0], w[2])) {
+                    if (g_osal_free_msg) {
+                        g_osal_free_msg(qid, msg);
+                        continue;
+                    }
                     return rc;
                 }
             }
@@ -557,6 +596,9 @@ void a7r3_input_remove(void)
     }
     g_ev_dial_shield = 0;
     g_nonnative_cb = NULL;
+    g_key_intercept_cb = NULL;
+    g_panel_cb = NULL;
+    g_shortcut_cb = NULL;
     a7r3_dsb();
     if (g_get_phy_got) {
         *g_get_phy_got = g_orig_get_phy_got;
@@ -707,6 +749,24 @@ void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb)
     a7r3_dsb();
 }
 
+void a7r3_input_set_key_intercept_cb(a7r3_key_intercept_cb cb)
+{
+    g_key_intercept_cb = cb;
+    a7r3_dsb();
+}
+
+void a7r3_input_set_shortcut_cb(a7r3_key_intercept_cb cb)
+{
+    g_shortcut_cb = cb;
+    a7r3_dsb();
+}
+
+void a7r3_input_set_panel_cb(a7r3_key_intercept_cb cb)
+{
+    g_panel_cb = cb;
+    a7r3_dsb();
+}
+
 int a7r3_input_take_ext_dismiss(unsigned *out_code, unsigned *out_status)
 {
     if (!g_ext_pending)
@@ -833,6 +893,23 @@ int a7r3_input_send_key_click(unsigned key_code, unsigned hold_ms)
     if (send_input_msg4(key_code, 0u, 0u, 0u) != 0)
         return -1;
     return 0;
+}
+
+int a7r3_input_send_key_click_passthrough(unsigned key_code, unsigned hold_ms)
+{
+    if (hold_ms == 0u)
+        hold_ms = 20u;
+    if (send_input_msg4(key_code, 0u, 1u, KEY_SYNTH_PASS_TAG) != 0)
+        return -1;
+    a7r3_nanosleep_ms(hold_ms);
+    if (send_input_msg4(key_code, 0u, 0u, KEY_SYNTH_PASS_TAG) != 0)
+        return -1;
+    return 0;
+}
+
+int a7r3_input_send_key_state(unsigned key_code, unsigned status)
+{
+    return send_input_msg4(key_code, 0u, status ? 1u : 0u, 0u);
 }
 
 void a7r3_input_set_touch_tap_watch(int enable)

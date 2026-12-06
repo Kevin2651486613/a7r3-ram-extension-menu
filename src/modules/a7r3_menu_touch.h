@@ -22,4 +22,16 @@ int  a7r3_menu_touch_take_stats(unsigned *out_taps, unsigned *out_actions);
 /* Context query: 1 = native settings menu is currently open. */
 int  a7r3_menu_touch_menu_open(void);
 
+/* Non-blocking state machine to dismiss Sony's settings menu back to live view
+ * (120ms debounce -> S1 -> REMOTE_S1 -> up to 3x MENU -> 200ms live-view settle). */
+struct a7r3_menu_exit_sm {
+    volatile int state;
+    unsigned ts_ms;
+    int tries;
+};
+void a7r3_menu_exit_begin(struct a7r3_menu_exit_sm *sm);
+void a7r3_menu_exit_cancel(struct a7r3_menu_exit_sm *sm);
+/* Returns 1 once Sony's menu is closed and settled (ready to draw overlay). */
+int  a7r3_menu_exit_step(struct a7r3_menu_exit_sm *sm, unsigned now_ms);
+
 #endif /* A7R3_MENU_TOUCH_H */

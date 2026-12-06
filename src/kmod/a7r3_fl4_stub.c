@@ -16,10 +16,29 @@ extern volatile uint32_t a7r3_obs_preview_native[96];
 extern volatile uint32_t a7r3_obs_preview_nat_ok;
 extern volatile uint32_t a7r3_aspect43_enabled;
 extern volatile uint32_t a7r3_aspect43_bk_hits;
+extern volatile A7r3VideoConfig a7r3_video_cfg;
 extern void a7r3_read_snapshot(A7r3LiveSnapshot *snapshot);
 
 volatile uint32_t a7r3_mat_mul_hits;
 volatile uint32_t a7r3_mat_restore_hits;
+
+volatile uint32_t a7r3_vid_enc_hits;
+volatile uint32_t a7r3_vid_enc_applied;
+volatile uint32_t a7r3_vid_last_stype;
+volatile uint32_t a7r3_vid_last_w;
+volatile uint32_t a7r3_vid_last_h;
+volatile uint32_t a7r3_vid_last_orig_nal;
+volatile uint32_t a7r3_vid_last_new_nal;
+volatile uint32_t a7r3_vid_last_orig_lvl;
+volatile uint32_t a7r3_vid_last_new_lvl;
+volatile uint32_t a7r3_vid_last_orig_gop;
+volatile uint32_t a7r3_vid_last_new_gop;
+volatile uint32_t a7r3_vid_dm_hits;
+volatile uint32_t a7r3_vid_dm_applied;
+volatile uint32_t a7r3_vid_last_dm_kind;
+volatile uint32_t a7r3_vid_last_dm_msize;
+volatile uint32_t a7r3_vid_last_dm_orig;
+volatile uint32_t a7r3_vid_last_dm_new;
 
 typedef struct {
     uint32_t b3;
@@ -357,4 +376,294 @@ int a7r3_backup_read_entry(uint32_t id, void *out_buf)
     if (!fn)
         return -1;
     return ((int (*)(uint32_t, void *))(uintptr_t)fn)(id, out_buf);
+}
+
+/* ---- Hook 6: Imola AVC Encode Start Param (0x639e1a4c) ---- */
+__attribute__((naked, noinline))
+static int video_enc_orig_trampoline(void *enc_obj, void *start_param)
+{
+    __asm__ volatile(
+        "push {r4, r5, r6, r7, r8, lr}\n"
+        "mov  r5, r0\n"
+        "ldrb r3, [r0, #0x804]\n"
+        "sub  sp, sp, #0x20\n"
+        "ldr  r12, =0x639e1a59\n" /* 0x41ba58 | 1 */
+        "bx   r12\n"
+    );
+}
+
+int video_enc_param_entry(uint8_t *enc_obj, uint8_t *start_param)
+{
+    int ret = video_enc_orig_trampoline(enc_obj, start_param);
+    uint32_t flags, mbps, gop_mode, stype;
+
+    if (!ret || !enc_obj || !start_param)
+        return ret;
+
+    stype = *(const volatile uint32_t *)(uintptr_t)(enc_obj + 0x6f8u);
+    a7r3_vid_enc_hits++;
+    a7r3_vid_last_stype = stype;
+    a7r3_vid_last_w = *(const volatile uint16_t *)(uintptr_t)(enc_obj + 0x6ecu);
+    a7r3_vid_last_h = *(const volatile uint16_t *)(uintptr_t)(enc_obj + 0x6eeu);
+    a7r3_vid_last_orig_nal = *(const volatile uint32_t *)(uintptr_t)(start_param + 0xb0u);
+    a7r3_vid_last_orig_lvl = *(const volatile uint8_t *)(uintptr_t)(start_param + 0xa0u);
+    a7r3_vid_last_orig_gop = *(const volatile uint16_t *)(uintptr_t)(start_param + 0x98u);
+    a7r3_vid_last_new_nal = a7r3_vid_last_orig_nal;
+    a7r3_vid_last_new_lvl = a7r3_vid_last_orig_lvl;
+    a7r3_vid_last_new_gop = a7r3_vid_last_orig_gop;
+
+    flags = a7r3_video_cfg.flags;
+    mbps = a7r3_video_cfg.bitrate_mbps;
+    gop_mode = a7r3_video_cfg.gop_mode;
+
+    if ((flags & A7R3_VID_FLAG_ENABLED) && stype == 4u) {
+        int modified = 0;
+
+        if (mbps > 0u) {
+            uint32_t tar_bps, nal_bps, cpb_bits;
+            uint32_t tar_v1, nal_v1, cpb_v1;
+            uint8_t cur_lvl, new_lvl;
+
+            if (mbps < 60u)
+                mbps = 60u;
+            else if (mbps > 260u)
+                mbps = 260u;
+
+            /* Pure shift/mul math (no division on ARMv5TE kernel build). */
+            tar_bps = (mbps - 3u) * 1000000u;
+            tar_v1 = (tar_bps >> 6) - 1u;
+
+            nal_bps = mbps * 1000000u;
+            nal_v1 = (nal_bps >> 13) - 1u;
+
+            cpb_bits = (mbps + 4u) * 1000000u;
+            if (cpb_bits > 192000000u)
+                cpb_bits = 192000000u;
+            cpb_v1 = (cpb_bits >> 9) - 1u;
+
+            *(volatile uint32_t *)(uintptr_t)(start_param + 0xacu) = (tar_v1 << 8) | 0u;
+            *(volatile uint32_t *)(uintptr_t)(start_param + 0xb0u) = (nal_v1 << 8) | 7u;
+            *(volatile uint32_t *)(uintptr_t)(start_param + 0xb4u) = (cpb_v1 << 8) | 5u;
+
+            cur_lvl = *(const volatile uint8_t *)(uintptr_t)(start_param + 0xa0u);
+            new_lvl = cur_lvl;
+            if (mbps > 240u && new_lvl < 52u)
+                new_lvl = 52u;
+            else if (mbps > 62u && new_lvl < 51u)
+                new_lvl = 51u;
+            *(volatile uint8_t *)(uintptr_t)(start_param + 0xa0u) = new_lvl;
+
+            a7r3_vid_last_new_nal = *(const volatile uint32_t *)(uintptr_t)(start_param + 0xb0u);
+            a7r3_vid_last_new_lvl = new_lvl;
+            modified = 1;
+        }
+
+        if (gop_mode == A7R3_VID_GOP_SHORT || gop_mode == A7R3_VID_GOP_ULTRA) {
+            uint16_t orig_n = *(const volatile uint16_t *)(uintptr_t)(start_param + 0x98u);
+            uint16_t orig_m = *(const volatile uint16_t *)(uintptr_t)(start_param + 0x9au);
+            if (orig_n >= 8u) {
+                uint16_t new_n = (gop_mode == A7R3_VID_GOP_ULTRA) ? 6u : (uint16_t)(orig_n >> 1);
+                if (new_n < 6u)
+                    new_n = 6u;
+                *(volatile uint16_t *)(uintptr_t)(start_param + 0x98u) = new_n;
+                if (orig_m >= orig_n) {
+                    *(volatile uint16_t *)(uintptr_t)(start_param + 0x9au) =
+                        (orig_m == orig_n) ? new_n : (uint16_t)(new_n * 2u);
+                }
+                a7r3_vid_last_new_gop = new_n;
+                modified = 1;
+            }
+        }
+
+        if (modified)
+            a7r3_vid_enc_applied++;
+    }
+
+    return ret;
+}
+
+/* ---- Hook 6b: Imola set_config_param (0x639e2608): 4K XAVC S AVC -> HEVC ---- */
+volatile uint32_t a7r3_hevc_active;
+
+__attribute__((naked, noinline))
+static int video_cfg_orig_trampoline(void *enc_obj, const void *cfg_in)
+{
+    __asm__ volatile(
+        "push {r4, r5, r6, r7, r8, r9, lr}\n"
+        "mov  r4, r0\n"
+        "add  r0, r0, #0x6e0\n"
+        "sub  sp, sp, #0x24\n"
+        "ldr  r12, =0x639e2615\n" /* 0x41c614 | 1 */
+        "bx   r12\n"
+    );
+}
+
+int video_cfg_param_entry(uint8_t *enc_obj, const uint8_t *cfg_in)
+{
+    uint8_t local_cfg[0x88] __attribute__((aligned(4)));
+    uint32_t stype, br_idx, flags;
+    uint16_t w, h;
+    unsigned int i;
+    int ret;
+
+    flags = a7r3_video_cfg.flags;
+    if (!enc_obj || !cfg_in ||
+        (flags & (A7R3_VID_FLAG_ENABLED | A7R3_VID_FLAG_HEVC)) !=
+            (A7R3_VID_FLAG_ENABLED | A7R3_VID_FLAG_HEVC)) {
+        a7r3_hevc_active = 0u;
+        return video_cfg_orig_trampoline(enc_obj, cfg_in);
+    }
+
+    stype  = *(const volatile uint32_t *)(uintptr_t)(cfg_in + 0x14u);
+    w      = *(const volatile uint16_t *)(uintptr_t)(cfg_in + 0x08u);
+    h      = *(const volatile uint16_t *)(uintptr_t)(cfg_in + 0x0au);
+    br_idx = *(const volatile uint32_t *)(uintptr_t)(cfg_in + 0x34u);
+
+    /* Only the verified case: 4K XAVC S (stype 4), 100M/60M bitrate rows. */
+    if (stype != 4u || w != 3840u || h != 2160u || (br_idx != 0x0bu && br_idx != 0x0cu)) {
+        a7r3_hevc_active = 0u;
+        return video_cfg_orig_trampoline(enc_obj, cfg_in);
+    }
+
+    for (i = 0u; i < 0x88u; i++)
+        local_cfg[i] = cfg_in[i];
+    *(volatile uint32_t *)(uintptr_t)(local_cfg + 0x14u) = 0x0eu; /* HEVC_MP4 */
+    *(volatile uint32_t *)(uintptr_t)(local_cfg + 0x34u) = 0x0cu; /* 60M row */
+
+    ret = video_cfg_orig_trampoline(enc_obj, local_cfg);
+    if (*(const volatile uint32_t *)(uintptr_t)(enc_obj + 0x7e4u) == 0u) {
+        /* No HEVC config row: fall back to the stock AVC configuration. */
+        a7r3_hevc_active = 0u;
+        return video_cfg_orig_trampoline(enc_obj, cfg_in);
+    }
+    a7r3_hevc_active = 1u;
+    return ret;
+}
+
+/* ---- Hook 7-9: 1080p Sensor Oversampling (FF 4K / S35 5K) ---- */
+__attribute__((naked, noinline))
+static uint32_t video_dm_pal_orig_trampoline(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                                             uint32_t movie_size, uint32_t arg4)
+{
+    __asm__ volatile(
+        "push {r3, r4, r5, r6, r7, lr}\n"
+        "mov  r5, r1\n"
+        "ldr  r4, =0x647274f8\n"
+        "mov  r6, r2\n"
+        "ldr  r7, [sp, #0x18]\n"
+        "ldr  r12, =0x639284b9\n" /* 0x3624b8 | 1 */
+        "bx   r12\n"
+    );
+}
+
+__attribute__((naked, noinline))
+static uint32_t video_dm_ntsc_orig_trampoline(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                                              uint32_t movie_size, uint32_t arg4, uint32_t arg5)
+{
+    __asm__ volatile(
+        "push {r3, r4, r5, r6, r7, lr}\n"
+        "mov  r6, r2\n"
+        "ldr  r4, =0x647274f8\n"
+        "mov  r5, r1\n"
+        "ldr  r7, [sp, #0x18]\n"
+        "ldr  r12, =0x6392858d\n" /* 0x36258c | 1 */
+        "bx   r12\n"
+    );
+}
+
+__attribute__((naked, noinline))
+static uint32_t video_dm_24p_orig_trampoline(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                                             uint32_t movie_size, uint32_t arg4)
+{
+    __asm__ volatile(
+        "push {r3, r4, r5, lr}\n"
+        "mov  r4, r2\n"
+        "ldr  r5, [sp, #0x10]\n"
+        "cmp  r0, #0\n"
+        "ldrne r12, =0x63d2b8db\n" /* 0x7658da | 1 */
+        "bxne r12\n"
+        "cmp  r3, #4\n"
+        "ldrne r12, =0x63d2b8e7\n" /* 0x7658e6 | 1 */
+        "bxne r12\n"
+        "ldr  r12, =0x63d2b897\n"  /* 0x765896 | 1 */
+        "bx   r12\n"
+    );
+}
+
+static uint32_t pick_oversample_apsc(uint32_t orig_is_apsc, uint32_t os_mode)
+{
+    if (os_mode == A7R3_VID_OS_FF4K)
+        return 0u;
+    if (os_mode == A7R3_VID_OS_S35_5K)
+        return 1u;
+    return orig_is_apsc ? 1u : 0u;
+}
+
+uint32_t video_dm_pal_entry(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                            uint32_t movie_size, uint32_t arg4)
+{
+    uint32_t orig_dm = video_dm_pal_orig_trampoline(is_apsc, r1, r2, movie_size, arg4);
+    uint32_t flags = a7r3_video_cfg.flags;
+    uint32_t os = a7r3_video_cfg.oversample;
+    uint32_t new_dm = orig_dm;
+
+    a7r3_vid_dm_hits++;
+    a7r3_vid_last_dm_kind = 1u;
+    a7r3_vid_last_dm_msize = movie_size;
+    a7r3_vid_last_dm_orig = orig_dm;
+
+    if ((flags & A7R3_VID_FLAG_ENABLED) && os != A7R3_VID_OS_OFF && movie_size != 4u) {
+        uint32_t eff_apsc = pick_oversample_apsc(is_apsc, os);
+        new_dm = video_dm_pal_orig_trampoline(eff_apsc, r1, r2, 4u, arg4);
+        a7r3_vid_dm_applied++;
+    }
+    a7r3_vid_last_dm_new = new_dm;
+    return new_dm;
+}
+
+uint32_t video_dm_ntsc_entry(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                             uint32_t movie_size, uint32_t arg4, uint32_t arg5)
+{
+    uint32_t orig_dm = video_dm_ntsc_orig_trampoline(is_apsc, r1, r2, movie_size, arg4, arg5);
+    uint32_t flags = a7r3_video_cfg.flags;
+    uint32_t os = a7r3_video_cfg.oversample;
+    uint32_t new_dm = orig_dm;
+
+    a7r3_vid_dm_hits++;
+    a7r3_vid_last_dm_kind = 2u;
+    a7r3_vid_last_dm_msize = movie_size;
+    a7r3_vid_last_dm_orig = orig_dm;
+
+    if ((flags & A7R3_VID_FLAG_ENABLED) && os != A7R3_VID_OS_OFF && movie_size != 4u) {
+        uint32_t eff_apsc = pick_oversample_apsc(is_apsc, os);
+        new_dm = video_dm_ntsc_orig_trampoline(eff_apsc, r1, r2, 4u, arg4, arg5);
+        a7r3_vid_dm_applied++;
+    }
+    a7r3_vid_last_dm_new = new_dm;
+    return new_dm;
+}
+
+uint32_t video_dm_24p_entry(uint32_t is_apsc, uint32_t r1, uint32_t r2,
+                            uint32_t movie_size, uint32_t arg4)
+{
+    uint32_t orig_dm = video_dm_24p_orig_trampoline(is_apsc, r1, r2, movie_size, arg4);
+    uint32_t flags = a7r3_video_cfg.flags;
+    uint32_t os = a7r3_video_cfg.oversample;
+    uint32_t new_dm = orig_dm;
+
+    a7r3_vid_dm_hits++;
+    a7r3_vid_last_dm_kind = 3u;
+    a7r3_vid_last_dm_msize = movie_size;
+    a7r3_vid_last_dm_orig = orig_dm;
+
+    if ((flags & A7R3_VID_FLAG_ENABLED) && os != A7R3_VID_OS_OFF && movie_size != 4u) {
+        uint32_t eff_apsc = pick_oversample_apsc(is_apsc, os);
+        if (eff_apsc == 0u)
+            new_dm = video_dm_24p_orig_trampoline(0u, r1, r2, 4u, arg4);
+        else
+            new_dm = video_dm_ntsc_orig_trampoline(1u, r1, r2, 4u, arg4, 0u);
+        a7r3_vid_dm_applied++;
+    }
+    a7r3_vid_last_dm_new = new_dm;
+    return new_dm;
 }

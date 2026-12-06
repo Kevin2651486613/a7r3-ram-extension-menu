@@ -10,41 +10,55 @@ void a7r3_draw_clear(uint16_t *canvas, uint16_t color)
         canvas[i] = color;
 }
 
-static void clip_rect(int *x, int *y, int *w, int *h)
+static void clip_rect_bounds(int cw, int ch, int *x, int *y, int *w, int *h)
 {
     int x0 = *x, y0 = *y;
     int x1 = x0 + *w, y1 = y0 + *h;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
-    if (x1 > (int)A7R3_FB_W) x1 = (int)A7R3_FB_W;
-    if (y1 > (int)A7R3_FB_H) y1 = (int)A7R3_FB_H;
+    if (x1 > cw) x1 = cw;
+    if (y1 > ch) y1 = ch;
     *x = x0;
     *y = y0;
     *w = (x1 > x0) ? (x1 - x0) : 0;
     *h = (y1 > y0) ? (y1 - y0) : 0;
 }
 
-void a7r3_draw_fill_rect(uint16_t *canvas, int x, int y, int w, int h, uint16_t color)
+void a7r3_draw_fill_rect_s(uint16_t *buf, int stride, int cw, int ch,
+                           int x, int y, int w, int h, uint16_t color)
 {
     int px, py;
-    if (!canvas)
+    if (!buf || stride <= 0 || cw <= 0 || ch <= 0)
         return;
-    clip_rect(&x, &y, &w, &h);
+    clip_rect_bounds(cw, ch, &x, &y, &w, &h);
     for (py = y; py < y + h; py++) {
-        uint16_t *row = canvas + (unsigned)py * A7R3_FB_W + (unsigned)x;
+        uint16_t *row = buf + (unsigned)py * (unsigned)stride + (unsigned)x;
         for (px = 0; px < w; px++)
             row[px] = color;
     }
 }
 
+void a7r3_draw_fill_rect(uint16_t *canvas, int x, int y, int w, int h, uint16_t color)
+{
+    a7r3_draw_fill_rect_s(canvas, (int)A7R3_FB_W, (int)A7R3_FB_W, (int)A7R3_FB_H,
+                          x, y, w, h, color);
+}
+
+void a7r3_draw_stroke_rect_s(uint16_t *buf, int stride, int cw, int ch,
+                             int x, int y, int w, int h, int thickness, uint16_t color)
+{
+    if (!buf || w <= 0 || h <= 0 || thickness <= 0)
+        return;
+    a7r3_draw_fill_rect_s(buf, stride, cw, ch, x, y, w, thickness, color);
+    a7r3_draw_fill_rect_s(buf, stride, cw, ch, x, y + h - thickness, w, thickness, color);
+    a7r3_draw_fill_rect_s(buf, stride, cw, ch, x, y, thickness, h, color);
+    a7r3_draw_fill_rect_s(buf, stride, cw, ch, x + w - thickness, y, thickness, h, color);
+}
+
 void a7r3_draw_stroke_rect(uint16_t *canvas, int x, int y, int w, int h, int thickness, uint16_t color)
 {
-    if (!canvas || w <= 0 || h <= 0 || thickness <= 0)
-        return;
-    a7r3_draw_fill_rect(canvas, x, y, w, thickness, color);
-    a7r3_draw_fill_rect(canvas, x, y + h - thickness, w, thickness, color);
-    a7r3_draw_fill_rect(canvas, x, y, thickness, h, color);
-    a7r3_draw_fill_rect(canvas, x + w - thickness, y, thickness, h, color);
+    a7r3_draw_stroke_rect_s(canvas, (int)A7R3_FB_W, (int)A7R3_FB_W, (int)A7R3_FB_H,
+                            x, y, w, h, thickness, color);
 }
 
 void a7r3_draw_dim_rect(uint16_t *canvas, int x, int y, int w, int h)
@@ -52,7 +66,7 @@ void a7r3_draw_dim_rect(uint16_t *canvas, int x, int y, int w, int h)
     int px, py;
     if (!canvas)
         return;
-    clip_rect(&x, &y, &w, &h);
+    clip_rect_bounds((int)A7R3_FB_W, (int)A7R3_FB_H, &x, &y, &w, &h);
     for (py = y; py < y + h; py++) {
         uint16_t *row = canvas + (unsigned)py * A7R3_FB_W + (unsigned)x;
         for (px = 0; px < w; px++)
@@ -93,40 +107,47 @@ void a7r3_draw_blit_sprite(uint16_t *canvas, int dx, int dy, int w, int h, const
     }
 }
 
-void a7r3_draw_alpha4(uint16_t *canvas, int dx, int dy, int w, int h,
-                      const uint8_t *alpha4, uint16_t fg)
+void a7r3_draw_alpha4_s(uint16_t *buf, int stride, int cw, int ch,
+                        int dx, int dy, int w, int h, const uint8_t *alpha4, uint16_t fg)
 {
     unsigned fr = (fg >> 12) & 0xfu;
     unsigned fg_c = (fg >> 8) & 0xfu;
     unsigned fb = (fg >> 4) & 0xfu;
     int x, y;
 
-    if (!canvas || !alpha4 || w <= 0 || h <= 0)
+    if (!buf || !alpha4 || stride <= 0 || cw <= 0 || ch <= 0 || w <= 0 || h <= 0)
         return;
     for (y = 0; y < h; y++) {
         int cy = dy + y;
-        if (cy < 0 || cy >= (int)A7R3_FB_H)
+        if (cy < 0 || cy >= ch)
             continue;
         for (x = 0; x < w; x++) {
             int cx = dx + x;
             unsigned a;
-            if (cx < 0 || cx >= (int)A7R3_FB_W)
+            if (cx < 0 || cx >= cw)
                 continue;
             a = alpha4[y * w + x] & 0xfu;
             if (a == 0u)
                 continue;
             if (a == 0xfu) {
-                canvas[(unsigned)cy * A7R3_FB_W + (unsigned)cx] = fg | 0x000fu;
+                buf[(unsigned)cy * (unsigned)stride + (unsigned)cx] = fg | 0x000fu;
             } else {
-                uint16_t bg = canvas[(unsigned)cy * A7R3_FB_W + (unsigned)cx];
+                uint16_t bg = buf[(unsigned)cy * (unsigned)stride + (unsigned)cx];
                 unsigned inv = 15u - a;
                 unsigned r = (fr * a + ((bg >> 12) & 0xfu) * inv + 7u) / 15u;
                 unsigned g = (fg_c * a + ((bg >> 8) & 0xfu) * inv + 7u) / 15u;
                 unsigned b = (fb * a + ((bg >> 4) & 0xfu) * inv + 7u) / 15u;
-                canvas[(unsigned)cy * A7R3_FB_W + (unsigned)cx] = A7R3_RGBA4444(r, g, b, 0xfu);
+                buf[(unsigned)cy * (unsigned)stride + (unsigned)cx] = A7R3_RGBA4444(r, g, b, 0xfu);
             }
         }
     }
+}
+
+void a7r3_draw_alpha4(uint16_t *canvas, int dx, int dy, int w, int h,
+                      const uint8_t *alpha4, uint16_t fg)
+{
+    a7r3_draw_alpha4_s(canvas, (int)A7R3_FB_W, (int)A7R3_FB_W, (int)A7R3_FB_H,
+                       dx, dy, w, h, alpha4, fg);
 }
 
 /* Compact 5x7 column-major ASCII font for printable chars 0x20..0x7E */
@@ -228,28 +249,36 @@ static const uint8_t g_font5x7[95][5] = {
     {0x10,0x08,0x08,0x10,0x08}, /* '~' */
 };
 
-void a7r3_draw_text_ascii(uint16_t *canvas, int x, int y, const char *s,
-                          uint16_t color, int scale)
+void a7r3_draw_text_ascii_s(uint16_t *buf, int stride, int cw, int ch,
+                            int x, int y, const char *s, uint16_t color, int scale)
 {
     int cx = x;
     int col, row;
-    if (!canvas || !s)
+    if (!buf || !s || stride <= 0 || cw <= 0 || ch <= 0)
         return;
     if (scale < 1)
         scale = 1;
     while (*s) {
-        unsigned ch = (unsigned char)*s++;
-        if (ch < 0x20u || ch > 0x7eu)
-            ch = '?';
-        const uint8_t *g = g_font5x7[ch - 0x20u];
+        unsigned ch_c = (unsigned char)*s++;
+        if (ch_c < 0x20u || ch_c > 0x7eu)
+            ch_c = '?';
+        const uint8_t *g = g_font5x7[ch_c - 0x20u];
         for (col = 0; col < 5; col++) {
             uint8_t bits = g[col];
             for (row = 0; row < 7; row++) {
                 if (bits & (1u << row))
-                    a7r3_draw_fill_rect(canvas, cx + col * scale, y + row * scale,
-                                        scale, scale, color);
+                    a7r3_draw_fill_rect_s(buf, stride, cw, ch,
+                                          cx + col * scale, y + row * scale,
+                                          scale, scale, color);
             }
         }
         cx += 6 * scale;
     }
+}
+
+void a7r3_draw_text_ascii(uint16_t *canvas, int x, int y, const char *s,
+                          uint16_t color, int scale)
+{
+    a7r3_draw_text_ascii_s(canvas, (int)A7R3_FB_W, (int)A7R3_FB_W, (int)A7R3_FB_H,
+                           x, y, s, color, scale);
 }

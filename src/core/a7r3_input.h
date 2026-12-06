@@ -9,8 +9,19 @@
 #define A7R3_KEY_ENTER 0x1acu
 #define A7R3_KEY_MENU  0x1abu
 #define A7R3_KEY_FN    0x7095u
+#define A7R3_KEY_C1    0x0066u /* KEY_TACT_CUSTOM */
+#define A7R3_KEY_C2    0x70e7u /* KEY_TACT_CUSTOM2 */
+#define A7R3_KEY_C3    0x70ecu /* KEY_TACT_CUSTOM3 */
+#define A7R3_KEY_C4    0x01f8u /* KEY_TACT_DELETE (C4 / trash button) */
+#define A7R3_KEY_VG_C1 0x70ddu /* KEY_OTHER_VER_GRIP_CUSTOM1 */
+#define A7R3_KEY_VG_C2 0x70edu /* KEY_OTHER_VER_GRIP_CUSTOM2 */
+#define A7R3_KEY_VG_C3 0x70eeu /* KEY_OTHER_VER_GRIP_CUSTOM3 */
 #define A7R3_KEY_TELE  0x01f5u /* KEY_TACT_TELE -> 0x15010222 -> 0x150a0532 (enter enlarge / zoom in) */
 #define A7R3_KEY_WIDE  0x01f3u /* KEY_TACT_WIDE -> 0x15010232 -> 0x150a0542 (zoom out / exit at min) */
+#define A7R3_KEY_S1        0x01f1u     /* KEY_TACT_LOCK (half-press shutter) */
+#define A7R3_KEY_S2        0x00a7u     /* KEY_TACT_CAP (full-press shutter) */
+#define A7R3_KEY_REMOTE_S1 0x1a00000du /* KEY_REMOTE_S1 (InfraRemoteControlNet S1) */
+#define A7R3_KEY_REMOTE_S2 0x1a00000eu /* KEY_REMOTE_S2 (InfraRemoteControlNet S2) */
 
 /* Non-dismissing display / EVF / LCD-tilt events on QID_INPUT_MAIN */
 #define A7R3_KEY_EYE_CONTACT  0x708bu /* KEY_OTHER_EYE_CONTACT (EVF eye sensor) */
@@ -62,6 +73,27 @@ int  a7r3_input_take_disp_switch(unsigned *out_code, unsigned *out_status);
 typedef void (*a7r3_nonnative_cb)(unsigned code);
 void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb);
 
+/* Optional synchronous physical-key interceptor (return 1 to consume/drop event). */
+typedef int (*a7r3_key_intercept_cb)(unsigned code, unsigned status);
+void a7r3_input_set_key_intercept_cb(a7r3_key_intercept_cb cb);
+void a7r3_input_set_shortcut_cb(a7r3_key_intercept_cb cb);
+void a7r3_input_set_panel_cb(a7r3_key_intercept_cb cb);
+
+/* Match physical key code against shared shortcut modes:
+ * 0=Off, 1=Fn, 2=MENU, 3=C1, 4=C2, 5=C3, 6=C4. */
+static inline int a7r3_input_match_shortcut(int mode, unsigned code)
+{
+    switch (mode) {
+    case 1: return code == A7R3_KEY_FN;
+    case 2: return code == A7R3_KEY_MENU;
+    case 3: return code == A7R3_KEY_C1 || code == A7R3_KEY_VG_C1;
+    case 4: return code == A7R3_KEY_C2 || code == A7R3_KEY_VG_C2;
+    case 5: return code == A7R3_KEY_C3 || code == A7R3_KEY_VG_C3;
+    case 6: return code == A7R3_KEY_C4;
+    default: return 0;
+    }
+}
+
 /* Shield physical EV compensation dial (0x70d2/0x70d3) so firmware always sees 0. */
 void a7r3_input_set_ev_dial_shield(int enable);
 int  a7r3_input_get_ev_dial_shield(void);
@@ -73,6 +105,8 @@ unsigned a7r3_input_native_activity_seq(void);
 
 /* Inject native key press/release via OSAL input queue and snoop touch taps. */
 int  a7r3_input_send_key_click(unsigned key_code, unsigned hold_ms);
+int  a7r3_input_send_key_click_passthrough(unsigned key_code, unsigned hold_ms);
+int  a7r3_input_send_key_state(unsigned key_code, unsigned status);
 void a7r3_input_set_touch_tap_watch(int enable);
 int  a7r3_input_poll_touch_tap(int *out_x, int *out_y);
 

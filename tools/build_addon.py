@@ -40,9 +40,15 @@ MODULE_SRCS = [
     MODULES_DIR / "a7r3_frame_mask.c",
     MODULES_DIR / "a7r3_kmod.c",
     MODULES_DIR / "a7r3_lut.c",
+    MODULES_DIR / "a7r3_lut_view.c",
     MODULES_DIR / "a7r3_bulb14.c",
     MODULES_DIR / "a7r3_aspect43.c",
     MODULES_DIR / "a7r3_wifi5g.c",
+    MODULES_DIR / "a7r3_focus_bracket.c",
+    MODULES_DIR / "a7r3_video_mod.c",
+    MODULES_DIR / "a7r3_hevc_mux.c",
+    MODULES_DIR / "a7r3_display_cal.c",
+    MODULES_DIR / "a7r3_perf_fix.c",
     MODULES_DIR / "a7r3_native_tab7.c",
 ]
 

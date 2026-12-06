@@ -22,6 +22,7 @@
 #define A7R3_LUT_FD_BULB14      0x7E5Fu
 #define A7R3_LUT_FD_ASPECT43    0x7E60u
 #define A7R3_LUT_FD_BANK        0x7E61u
+#define A7R3_LUT_FD_VIDEO       0x7E62u
 
 #define A7R3_LUT_FLAG_MATRIX_MUL (1u << 1)
 
@@ -32,6 +33,33 @@
 #define A7R3_ASPECT43_CMD_OFF   0u
 #define A7R3_ASPECT43_CMD_ON    1u
 #define A7R3_ASPECT43_CMD_QUERY 2u
+
+#define A7R3_VID_CMD_QUERY      0u
+#define A7R3_VID_CMD_SET        1u
+#define A7R3_VID_CMD_UNHOOK     2u
+#define A7R3_VID_CMD_HEVC_STATE 3u /* query: 1 if last encoder config was converted to HEVC */
+
+#define A7R3_VID_MAGIC          0x56494431u /* 'VID1' */
+#define A7R3_VID_FLAG_ENABLED   (1u << 0)
+#define A7R3_VID_FLAG_HEVC      (1u << 1) /* 4K H.264 -> H.265 (needs ENABLED hooks) */
+
+#define A7R3_VID_OS_OFF         0u
+#define A7R3_VID_OS_AUTO        1u /* FF->4K, S35->5K */
+#define A7R3_VID_OS_FF4K        2u
+#define A7R3_VID_OS_S35_5K      3u
+
+#define A7R3_VID_GOP_STOCK      0u
+#define A7R3_VID_GOP_SHORT      1u
+#define A7R3_VID_GOP_ULTRA      2u
+
+typedef struct {
+    uint32_t magic;        /* A7R3_VID_MAGIC */
+    uint32_t flags;        /* bit0: A7R3_VID_FLAG_ENABLED */
+    uint16_t bitrate_mbps; /* 0 = stock, else 60..260 */
+    uint8_t  oversample;   /* A7R3_VID_OS_* */
+    uint8_t  gop_mode;     /* A7R3_VID_GOP_* */
+    uint32_t reserved;
+} A7r3VideoConfig;
 
 #define A7R3_LUT_CATALOG_COMMIT    0x100u
 #define A7R3_LUT_CATALOG_ABORT     0x101u
@@ -150,5 +178,6 @@ _Static_assert(offsetof(A7r3LookSlotPacket, coef) == 26, "slot coef offset");
 _Static_assert(offsetof(A7r3LookSlotPacket, gamma96) == 44, "slot gamma offset");
 _Static_assert(offsetof(A7r3LookSlotPacket, grid1620) == 428, "slot grid offset");
 _Static_assert(sizeof(A7r3LookAdjust) == 6, "adjust layout");
+_Static_assert(sizeof(A7r3VideoConfig) == 16, "video config size");
 
 #endif /* A7R3_FL4_ABI_H */

@@ -193,6 +193,26 @@ def main() -> int:
         BUILD_DIR / "a7r3_bulb14.ko",
         need_cleanup=True,
     )
+    build_ko(
+        clang,
+        lld,
+        objcopy,
+        readelf,
+        [KMOD_DIR / "a7r3_hevc_probe.c"],
+        [KMOD_DIR / "meta_hevc_probe.S"],
+        BUILD_DIR / "a7r3_hevc_probe.ko",
+        need_cleanup=True,
+    )
+    build_ko(
+        clang,
+        lld,
+        objcopy,
+        readelf,
+        [KMOD_DIR / "a7r3_hevc_pb_probe.c"],
+        [KMOD_DIR / "meta_hevc_pb_probe.S"],
+        BUILD_DIR / "a7r3_hevc_pb_probe.ko",
+        need_cleanup=True,
+    )
     return 0
 
 
