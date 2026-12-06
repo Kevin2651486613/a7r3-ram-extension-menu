@@ -713,6 +713,19 @@ def cmd_bulb14_stat(sh) -> int:
     return 0
 
 
+GLYPH_MODES = ("auto", "jis", "gb")
+GLYPH_FLAG_FILES = {"jis": "/tmp_bt/addon_glyph_jis", "gb": "/tmp_bt/addon_glyph_gb"}
+
+
+def set_glyph_flag(sh, glyphs: str) -> None:
+    """Tell the add-on which menu glyph set to use; it reads the flag once at load (a7r3_glyph.c)."""
+    if glyphs not in GLYPH_MODES:
+        raise ValueError(f"未知的 --glyphs 取值: {glyphs!r} (可选: {', '.join(GLYPH_MODES)})")
+    sh("rm -f " + " ".join(GLYPH_FLAG_FILES.values()))
+    if glyphs in GLYPH_FLAG_FILES:
+        sh(f": > {GLYPH_FLAG_FILES[glyphs]}")
+
+
 def cmd_deploy(
     backend,
     sh,
@@ -722,6 +735,7 @@ def cmd_deploy(
     with_lut: bool = False,
     lut_ko: Path | None = None,
     lut_bundle: Path | None = None,
+    glyphs: str = "auto",
 ) -> int:
     require_usb_runtime()
     from ram_loader.build_ram_tools import (
@@ -766,6 +780,7 @@ def cmd_deploy(
     svc_addr = libc_base + LIBC_SVC_OFF
 
     sh("rm -f /tmp_bt/addon_quit /tmp_bt/addon_off; : > /tmp_bt/addon_arm")
+    set_glyph_flag(sh, glyphs)
     if open_now:
         sh(": > /tmp_bt/addon_open")
     else:
@@ -838,6 +853,12 @@ def main() -> int:
     ap.add_argument("--with-lut", action="store_true", help="insmod a7r3_fl4.ko in /tmp_bt before deploying .so")
     ap.add_argument("--lut-ko", type=Path, default=SDK_DIR / "build" / "a7r3_fl4.ko")
     ap.add_argument("--lut-bundle", type=Path, default=None, help="Optional ZVLOOK01 .bin bundle to upload to /tmp_bt/a7r3_looks.bin")
+    ap.add_argument(
+        "--glyphs",
+        choices=GLYPH_MODES,
+        default="auto",
+        help="Menu glyph set: jis = Japanese-font bodies (fold Simplified-only chars to JIS forms); gb/auto = unchanged",
+    )
     ap.add_argument("--probe-ko", type=Path, default=SDK_DIR / "build" / "a7r3_lut_probe.ko")
     ap.add_argument("--bulb14-ko", type=Path, default=SDK_DIR / "build" / "a7r3_bulb14.ko")
     args = ap.parse_args()
@@ -886,6 +907,7 @@ def main() -> int:
                 with_lut=args.with_lut,
                 lut_ko=args.lut_ko,
                 lut_bundle=args.lut_bundle,
+                glyphs=args.glyphs,
             )
         if args.action == "probe-lut":
             return cmd_probe_lut(backend, sh, args.probe_ko)
