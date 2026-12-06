@@ -10,7 +10,9 @@
 | --- | --- | --- |
 | 交叉编译 & 链接 | **LLVM/Clang 18.1.8 + LLD** (`clang`, `ld.lld`, `llvm-readelf`, `llvm-objdump`, `llvm-nm`) | 编译 freestanding ARMv7-A `.so` 与无 libc 静态助手 ELF，并进行 ELF 符号/重定位段自动化检查 |
 | 脚本与控制台 | **Python 3.10+** | 运行编译脚本、字模生成器、纯 RAM 注入器及交互式控制台（依赖见根目录 [requirements.txt](../requirements.txt)） |
-| 中文点阵生成 | **Pillow** (`PIL`) + 系统字体 | `tools/gen_md3_assets.py` 生成 4-bit 抗锯齿中文标签表 `src/md3_demo_labels.h`（Windows/macOS/Linux 自动探测） |
+| 中文点阵生成 | **Pillow** (`PIL`) + 系统字体 | `tools/gen_lut_view_font.py` / `tools/gen_dcal_font.py` 生成 LUT 浮窗与屏幕校色浮窗的 4-bit CJK 字模头文件（`src/modules/a7r3_lut_view_font.h` / `a7r3_display_cal_font.h`，仅改字面文案时需重跑）；归档路线 `tools/gen_md3_assets.py` 生成 `src/md3_demo_labels.h`（Windows/macOS/Linux 自动探测） |
+| 内核模块构建 | `tools/build_lut_kmod.py`（clang + `ld.lld -r`） | freestanding 构建 `a7r3_fl4.ko`（LUT / B门14bit / 原生4:3 / 视频控制）与 `a7r3_lut_probe.ko` 只读探针，并校验重定位与未定义符号 |
+| SD 卡拷卡包 | `tools/export_sd_pack.py` | 一键生成 `sd_card/`（`A7R3EXT/` + `LUT/`），供固化入口 SD 自加载使用 |
 | 远程注入与跳板 | **Keystone Engine** (`keystone-engine`) + **内置 `tools/ram_loader/`（GPL-3.0）** | 自包含生成 ARM `dlopen` 跳板、`/proc/<pid>/mem` (`ptrace` 自动回退) 写入器、流式十六进制读取器与终端命令封装 |
 | USB 通信层 | **内置精简版 `tools/vendor/pmca/`**（源自 [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE), MIT）+ `pyusb` / `pycryptodomex` | 通过 USB Service Mode 与相机建立 BusyBox 终端并传输文件至 `/tmp_bt`（已内置最小闭环，无需用户单独克隆） |
 | 音频转码 | **FFmpeg** (`ffmpeg`) | 将任意音乐/快门声转为机内兼容的 24 kHz 单声道 16-bit 未压缩 PCM `.wav` |
@@ -75,7 +77,7 @@ cp .env.example .env.local
    - `-nostdlib -ffreestanding -fno-builtin -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fvisibility=hidden`
    - `-Wall -Wextra -Werror -Wno-unused-parameter`（强制零警告编译）
 2. **关键链接参数（防 `ld.so` 崩溃）**：
-   - `-fuse-ld=ld.lld -Wl,-z,now -Wl,-Bsymbolic -Wl,-z,nocombreloc -Wl,--no-as-needed`
+   - `--ld-path=<ld.lld 绝对路径>`（由 `build_addon.py` 自动传入，不再使用 `-fuse-ld=`）`-Wl,-z,now -Wl,-Bsymbolic -Wl,-z,nocombreloc -Wl,--no-as-needed`
    - **必须加 `-Wl,-z,nocombreloc`**：`ld.lld` 默认合并重定位并生成 `DT_RELCOUNT`，而 A7R3 固件的 glibc 2.11.2 动态链接器在处理带 `DT_RELCOUNT` 的 `BIND_NOW` 共享库时会直接崩溃。`build_addon.py` 在链接后会自动检查 `llvm-readelf -d` 是否误输出 `(RELCOUNT)`。
 3. **禁止引入隐式运行时/除法辅助符号**：
    - 由于启用了 `-nostdlib` 且未链接 `libgcc`，所有 32/64 位整数除法不得在高频/可避开路径产生 `__aeabi_uidiv` / `__aeabi_idiv` / `__aeabi_uldivmod` 等未解析符号（例如 [a7r3_shutter_sfx.c](../src/modules/a7r3_shutter_sfx.c) 与 [a7r3_pb_focus.c](../src/modules/a7r3_pb_focus.c) 中专门实现了按位整型除法 `u64_div_u32` 和 `udiv32`）。
@@ -86,6 +88,16 @@ cp .env.example .env.local
 ```powershell
 # 编译原生第 7 大类 + 纯内存菜单触摸版（Route A1，当前主线推荐）
 python tools/build_addon.py --src src/entries/demo_native_tab7.c --out build/demo_native_tab7_ram.so
+
+# 构建内核模块（build/a7r3_fl4.ko、build/a7r3_lut_probe.ko 等）
+python tools/build_lut_kmod.py
+
+# 生成 SD 卡固化入口拷卡包 sd_card/（A7R3EXT/PLUGIN.SO、FL4.KO、LUT_PRB.KO、DUALHUD.BIN、README.txt、LUT/default-18.bin；已 gitignore）
+python tools/export_sd_pack.py --clean
+
+# 仅在修改浮窗中文文案时重新生成字模头文件
+python tools/gen_lut_view_font.py
+python tools/gen_dcal_font.py
 
 # （已暂停开发的归档路线，仅供参考）编译 MD3 自绘菜单：需额外 `pip install Pillow`，并运行 python tools/gen_md3_assets.py
 # python tools/build_addon.py --src src/legacy/demo_cert_entry.c --out build/demo_cert_entry_ram.so
@@ -119,7 +131,9 @@ python tools/a7r3_addon_console.py gen-payload --from-camera  # 从已连接相�
 python tools/a7r3_addon_console.py init-camera                # 一次性从相机只读初始化 /lib 三件套 + Dual-HUD 载荷
 ```
 
-部署成功时，日志与自检输出应全部显示 `[OK]`：
+此外还有 `lut-stat`（查询机内 LUT 内核态命中与校准状态）与 `one-click --no-lut` / `--lut-bundle <path>` 等子选项，详见 README 与 `--help`。
+
+部署成功时，日志与自检输出应全部显示 `[OK]`（另可见 `SDK_LUT_READY`、`SDK_BULB14_READY`、`SDK_ASPECT43_READY`、`SDK_WIFI5G_READY`、`SDK_MASK_INSTALLED` 等模块就绪标记，对应各自 `*_RESTORED` 为卸载还原标记）：
 - `SDK_TAB7_ALIVE`（后台工作线程存活）
 - `SDK_TAB7_TEXT_HOOK=0x1`（原生 `TextSprite` UTF-8 渲染钩子）
 - `SDK_TAB7_MGR_HOOK=0x1`（`CmnViewProcessDataMgr` 纯内存虚表钩子）
@@ -148,4 +162,13 @@ python tools/a7r3_addon_console.py init-camera                # 一次性从相�
 ffmpeg -i source_sound.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_01.wav
 ```
 
-5. 在相机上打开「拓展菜单」→ 第 4 行「自定义快门音效」→ 点击「刷新SD」即可动态加载并试听。
+5. 在相机上打开「拓展菜单」→ 第 3 页「快门音效设置」二级菜单 → 点击「刷新SD卡音效列表」即可动态加载，并可用「试听当前快门音效」试听。
+
+---
+
+## 6. 固化入口 SD 卡部署与屏幕校色配置
+
+1. 运行 `python tools/build_lut_kmod.py`、`python tools/build_addon.py` 后执行 `python tools/export_sd_pack.py --clean`，将生成的 `sd_card/` 内 `A7R3EXT/` 与 `LUT/` 目录拷贝到存储卡根目录。
+2. 固化入口由用户**开机后手动触发注入**，不会开机自动执行；`FL4.KO` 与 `LUT_PRB.KO` 缺失或探针校验未通过时 LUT 相关页保持置灰（Fail-Closed）。
+3. 机背屏幕校色保存后会在卡上写入 `A7R3EXT\DCAL.CFG`，启动后自动读取；删除该文件即恢复默认。
+4. `sd_card/`、`build/` 均已被 `.gitignore` 忽略，**不要提交**；对外发布版本使用 `prebuilt/` 内的产物，并在 `prebuilt/README.md` 与 `README.md` 中同步字节数与 SHA-256。

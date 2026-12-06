@@ -195,7 +195,7 @@ inject                      # 插上相机后，一条命令完成注入
 
 ## SD 卡自定义快门音效（可选）
 
-在相机存储卡根目录创建 `/SHUTTER_SFX/` 文件夹，放入**未压缩 PCM `.wav`** 音频（推荐 `24 kHz`、单声道、`16-bit PCM`，时长建议 `<= 0.65 s`），即可在菜单第 2 页选择并试听：
+在相机存储卡根目录创建 `/SHUTTER_SFX/` 文件夹，放入**未压缩 PCM `.wav`** 音频（推荐 `24 kHz`、单声道、`16-bit PCM`，时长建议 `<= 0.65 s`），即可在菜单第 3 页「快门音效设置」二级菜单中选择并试听：
 
 ```powershell
 ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
@@ -212,7 +212,7 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
    python tools/deploy_ram.py probe-lut
    ```
 2. **自定义包或仅纯用户态模式**：
-   - 使用自定义 `ZVLOOK01` `.bin` 包：`python tools/a7r3_addon_console.py one-click --lut-bundle <path/to/bundle.bin>`（也可将 `.bin` 放入相机存储卡 `/LUT/` 或 `/ZVC/` 目录，并在菜单第 3 页点 **刷新SD卡LUT包** 热加载，支持 FAT32 与 exFAT）。
+   - 使用自定义 `ZVLOOK01` `.bin` 包：`python tools/a7r3_addon_console.py one-click --lut-bundle <path/to/bundle.bin>`（也可将 `.bin` 放入相机存储卡 `/LUT/` 或 `/ZVC/` 目录，并在菜单第 2 页点 **刷新SD卡LUT包** 热加载，支持 FAT32 与 exFAT）。
    - 跳过 LUT 内核模块（仅部署纯用户态插件，可通过 `quit` 无重启完整卸载）：`python tools/a7r3_addon_console.py one-click --no-lut`。
 3. **查询机内内核态命中与校准状态**：
    ```powershell
@@ -220,6 +220,26 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
    ```
    - **PP（S-Log / HLG）自动旁路保护**：检测到非标准创意风格 Gamma 分段轴（S-Log2/3、HLG 等）时自动旁路 4 条 LUT 管线，防止 Log 灰片被误套风格。
    - **断电清除边界**：`a7r3_fl4.ko` 为避免 `rmmod` 瞬间图像线程滞留跳板而标记为 `[permanent]`；菜单切回「关闭」可即时直通原厂，彻底清除该内核模块需完全断电冷重启（关机后拔电池）。
+
+---
+
+## 固化入口 SD 卡部署（可选）
+
+除 USB 注入外，同一份 `demo_native_tab7_ram.so` 还支持固化入口 SD 自加载（由你**开机后手动触发注入**，不会开机自动执行）。运行以下命令生成拷卡目录 `sd_card/`（已 gitignore），并拷贝到存储卡根目录：
+
+```powershell
+python tools/build_lut_kmod.py
+python tools/build_addon.py
+python tools/export_sd_pack.py --clean
+```
+
+| 卡上路径 | 说明 |
+| --- | --- |
+| `A7R3EXT/PLUGIN.SO` | 主插件 |
+| `A7R3EXT/FL4.KO` / `A7R3EXT/LUT_PRB.KO` | LUT / B门 / 4:3 / 视频控制内核模块与只读探针（探针校验通过才加载） |
+| `A7R3EXT/DUALHUD.BIN` | 水平仪与直方图同显运行时载荷 |
+| `LUT/default-18.bin` | 默认 18 组 LUT 风格包 |
+| `A7R3EXT/DCAL.CFG` | （运行后生成）机背屏幕校色保存的参数 |
 
 ---
 
@@ -238,7 +258,8 @@ a7r3-ram-extension-menu/
 ├── .github/                           # Issue 表单模板与 PR 模板
 ├── 一键注入拓展菜单.bat                # Windows 一键全自动闭环入口（自动 UAC / 换驱 / 注入 / 还原，CRLF）
 ├── 启动拓展菜单工具.bat                # Windows 交互式控制台入口（CRLF）
-├── prebuilt/                          # 随仓库内置纯原创预编译 .so（开箱即用，零专有固件字节）
+├── prebuilt/                          # 随仓库内置纯原创预编译 .so / .ko / default-18.bin（开箱即用，零专有固件字节）
+├── sd_card/                           # （gitignore，由 export_sd_pack.py 生成）固化入口拷卡目录 A7R3EXT/ + LUT/
 ├── src/
 │   ├── core/                          # 核心 SDK：系统调用、显存读取、绘制、输入与按键钩子
 │   ├── modules/                       # 功能模块：第 7 大类、LUT 与实时浮窗、屏幕校色、包围对焦、视频/HEVC、UI 60fps、触摸、遮罩、双显、音效

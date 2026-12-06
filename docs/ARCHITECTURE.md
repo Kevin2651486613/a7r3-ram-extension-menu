@@ -1,6 +1,6 @@
 # 架构设计与实现思路 (Architecture & Design)
 
-本文档系统整理 Sony ILCE-7RM3（α7R III，固件版本 **v3.10 / `CX62001_CN2`**）纯内存拓展菜单（`a7r3-ram-extension-menu`）的整体架构、注入流程、显存管线以及五大核心功能模块的实现思路。
+本文档系统整理 Sony ILCE-7RM3（α7R III，固件版本 **v3.10 / `CX62001_CN2`**）纯内存拓展菜单（`a7r3-ram-extension-menu`）的整体架构、注入流程、显存管线以及各核心功能模块（原生第 7 大类、触摸、双显、回放对焦、快门音效、LUT 与浮窗、屏幕校色、包围对焦、视频/H.265、UI 60fps 等）的实现思路。
 
 ---
 
@@ -20,6 +20,9 @@ flowchart TD
     UI --> HUD["水平仪+直方图同显\n(a7r3_dual_hud.c)\ngetResID + UserGetLayoutMode"]
     UI --> PB["相册对焦点显示\n(a7r3_pb_focus.c)\nFeaCore + PlayStillSingle + ViewSinglePb"]
     UI --> SFX["电子快门自定义音效\n(a7r3_shutter_sfx.c)\nObjStillRecorder + PrFILE2 + ADF 异步发声"]
+    UI --> LUT["自定义 LUT 与 1/4 屏浮窗\n(a7r3_lut.c + a7r3_lut_view.c + a7r3_kmod.c)\nZPLOOK01/ZVLOOK01 + a7r3_fl4.ko 双 Bank Ping-Pong ABI v2"]
+    UI --> DCAL["机背屏幕校色\n(a7r3_display_cal.c)\nVPH 输出 3x3 CCM + 实时浮窗 + SD 持久化"]
+    UI --> MISC["拍摄/视频增强\n(a7r3_focus_bracket.c / a7r3_video_mod.c / a7r3_hevc_mux.c)\n(a7r3_perf_fix.c / a7r3_bulb14.c / a7r3_aspect43.c / a7r3_wifi5g.c)"]
     UI -.->|"可选 v1.0-md3 路线"| FB["显存管线与 MD3 卡片\n(a7r3_fb.c + a7r3_entry_cert.c)"]
 ```
 
@@ -155,19 +158,19 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 
 与自绘 MD3 叠层不同，Route A1 直接将拓展功能融入索尼原厂 `ViewSettingMenu` + `PAS_MenuListTab` 管线，全程由原厂 GPU 与系统字库渲染，彻底避免全屏显存拷贝和 `ioctl` 重绘冲突：
 
-1. **`CmnViewSettingNode` 树扩展 (`0x00a51c60`)**：在内存中构造精确的 40 字节 `cmn_setting_node` 节点树（1 个 Tab 根节点 `g_tab7_node` → 2 个 Page 节点 → 第 1 页 6 项 + 第 2 页 4 项共 10 个 SettingItem 节点与选项子节点），保持 `parent = NULL` 交由原厂 `CmnViewSettingNode::init()` 自动建立父子索引；复制 `root->children[0..5]` 到 `g_root_children7[0..5]` 并追加 `&g_tab7_node`，原子修改 `root->children` 与 `root->count = 7`。
+1. **`CmnViewSettingNode` 树扩展 (`0x00a51c60`)**：在内存中构造精确的 40 字节 `cmn_setting_node` 节点树（1 个 Tab 根节点 `g_tab7_node` → 4 个 Page 节点 → 第 1 页 6 项、第 2 页 6 项、第 3 页 6 项（含 5 个原生二级菜单入口）、第 4 页恢复默认；二级菜单为 `PAS_MenuListCategorizedItem`，其下的 SettingItem 与选项子节点同样在内存中构造），保持 `parent = NULL` 交由原厂 `CmnViewSettingNode::init()` 自动建立父子索引；复制 `root->children[0..5]` 到 `g_root_children7[0..5]` 并追加 `&g_tab7_node`，原子修改 `root->children` 与 `root->count = 7`。
 2. **`PAS_MenuListTab` 预留第 7 槽排版、顶栏底框与图标校准 (`0x008bcb7c`)**：
    - A7R3 的 `PAS_MenuListTab` 为 `0..6` 分配了 7 份图标（`this+0x1840`）与前景叠层（`this+0x2720`）子控件，但 `.rodata` 坐标表第 `[6]` 项为全 0，且 7 大类时会将顶栏底框 `this+0x960` 切换到旧机型带 5 条错位竖线的 `0x0205cb44`。
    - 钩住 `PAS_MenuListTab` 虚表更新函数（`+0x1ac`），在原函数返回后调用 `place_wgt (0x0056d71b)` 与 `GEN_Icon::setImage (vtable +0x104)` 将顶栏底框重设为 `0x020cc146`；同时调用 `PAS_MenuListTab::getCurPageRowCount (0x0056d5c3)` 同步当前页有效行数给触摸模块。
    - **双层 105×66 资源适配 `91×66` 槽位**：底色 `0x0205d9b5/b7/b4` 与前景白图标 `0x0205cb79` 均来自旧系 `105×66` 资源表。通过对 `w_icon` 调用 `GEN_Icon::setScalingFlag(1)` + `setImageFilter(1)` 将背景无截断缩放入 `{ 533, 0, 91, 66 }`，再以 `ResourceManager::getImageSize (0x005c63e5)` 在运行时查出前景图真实像素宽高后按中心 `533 + (91 - w)/2` 放置 `w_bar`。
-3. **`CmnViewProcessDataMgr` 纯内存状态托管 (`0x00a48b10`)**：复制原厂单例虚表并拦截 `getValue (+0x0c)`、`isGrayout (+0x24/+0x2c)`、`isDisable (+0x34/+0x38)`、`setValue (+0x44)`、`exec (+0x54)`。凡自定义 `proc_id ∈ [0x7f01..0x7f0a]` 均在 RAM 中路由到对应 SDK 开关或动态 SD 音效索引（其中 `0x7f07` 通过 `isDisableByVal` 实时隐藏超出 `a7r3_shutter_sfx_count()` 的空槽位），不触碰机身 `Backup` 存储。
+3. **`CmnViewProcessDataMgr` 纯内存状态托管 (`0x00a48b10`)**：复制原厂单例虚表并拦截 `getValue (+0x0c)`、`isGrayout (+0x24/+0x2c)`、`isDisable (+0x34/+0x38)`、`setValue (+0x44)`、`exec (+0x54)`。凡自定义 `proc_id ∈ [0x7f01..0x7f3c]`（含各二级菜单内的子项）均在 RAM 中路由到对应 SDK 开关或动态 SD 音效索引（其中 `0x7f07` 通过 `isDisableByVal` 实时隐藏超出 `a7r3_shutter_sfx_count()` 的空槽位），不触碰机身 `Backup` 存储。
 4. **原厂字体 UTF-8 动态解析 (`TextSprite::SetString`)**：为新树节点分配合成资源 ID `0x7f010001..0x7f0100ff`，在 `TextSprite::SetString(res_id)` GOT 钩子中实时转向 `TextSprite::SetString(const char *utf8)`，直接使用原厂抗锯齿中文字体渲染标题、说明及 SD 卡 WAV 文件名。
 
 ---
 
 ## 10. 原生菜单纯内存触摸控制 (`a7r3_menu_touch.c`)
 
-在第 7 大类第 1 页第 4 项提供「菜单触摸控制」实时开关，开启后可在不修改任何 `.text` 指令、不扫描堆内存的前提下，直接触摸操作索尼原生菜单：
+在第 7 大类第 1 页提供「菜单触摸控制」实时开关，开启后可在不修改任何 `.text` 指令、不扫描堆内存的前提下，直接触摸操作索尼原生菜单：
 
 1. **非吞噬式触控释放监听 + OSAL 队列注入 (`a7r3_input.c`)**：
    - 在 `osal_rcv_msg_tmo` 的 `QID_TP_MAIN` 分支开启只读旁路监听（`g_tp_tap_watch`），依据 `w[2]` 按下/抬起状态（不硬编码过滤 `w[0]`）提取最新坐标并经 `InfraTp` 校准为 `0..639 × 0..479` 填入 `g_tap_ring`，**绝不吞噬触控消息**，保证实时取景触摸对焦与相册触控完全原生工作。
@@ -191,3 +194,53 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 
 > 同时内置 350 ms 同点抖动过滤，并在每次动作执行完成后立即清空 `g_tap_ring`，防止单次点击穿透进入新打开的子页面或弹窗。
 
+
+---
+
+## 11. 自定义 LUT 管线与 SD 卡内核模块自加载 (`a7r3_lut.c` / `a7r3_kmod.c` / `src/kmod/`)
+
+1. **内核侧 `a7r3_fl4.ko`**：freestanding 构建（`tools/build_lut_kmod.py`），纯 RAM 加载，不写 Flash。接管 BIONZ X 4 条图像管线的色彩矩阵 / 系数 / 3D 网格 / Gamma，采用**双 Bank Ping-Pong ABI v2**（`src/kmod/a7r3_fl4_abi.h`）切换参数，运行期生效，断电即恢复。同一模块还承载 B 门 14-bit RAW、原生 4:3 画幅与视频/H.265 编码参数控制。`a7r3_fl4` 为 `[permanent]` 模块（避免 `rmmod` 时图像线程滞留跳板），菜单切回「关闭」即可直通原厂，彻底清除需完全断电冷启动。
+2. **只读探针 `a7r3_lut_probe.ko`**：`a7r3_kmod_ensure_fl4()` 先加载探针并读取内核日志，必须出现 `verified X/X sites`（`X >= 6` 且无 `MISMATCH` / 不可读行）才继续卸载探针并加载 `a7r3_fl4.ko`；任一检查失败即 **Fail-Closed**（LUT 页置灰）。模块镜像从 SD 卡 `A7R3EXT\LUT_PRB.KO` / `A7R3EXT\FL4.KO` 读入 RAM 后经 `init_module` / `delete_module` 系统调用装载，不落地 `/tmp_bt` 或 Flash。该路径同时是固化入口 SD 自加载的核心。
+3. **用户态 `a7r3_lut.c`**：解析 `ZPLOOK01`（`.zplook`，最多 64 组）与 `ZVLOOK01`（`.bin`）风格包，最多 16 个包，内置 `prebuilt/default-18.bin`；SD 卡 `/LUT/`、`/ZVC/` 目录通过底层 `libInfraFsys` 接口扫描（FAT32 / exFAT）。参数 `强度`（`10%~200%`）、`对比度`、`饱和度`、`高光`、`阴影`、`褪色` 在用户态合成后写入 `a7r3_fl4` 的备用 Bank 并原子翻转；检测到 S-Log / HLG 等非标准 Gamma 轴时自动旁路。
+
+## 12. 1/4 屏实时浮窗 (`a7r3_lut_view.c` + `a7r3_fb_panel_*`)
+
+- **不透明侧边栏**：`168×416`（`y = 32..448`）的 RGBA4444 离屏舞台，由 `a7r3_fb_panel_set/hide/is_active`（`src/core/a7r3_fb.{h,c}`，最大 `176×424`）合成到 `flipA` / `flipB` / `render` 三块显存，保持实时取景 75% 区域不被遮挡；不依赖原生 `@V020` 叠层，也无需透明混合。
+- **绘制**：`a7r3_draw_*_s`（`src/core/a7r3_draw.{h,c}`）为带 stride 的绘制原语，字模由 `tools/gen_lut_view_font.py` 预渲染为 4-bit CJK 掩码头文件 `a7r3_lut_view_font.h`。
+- **触发与输入**：取景页长按 `Fn / MENU / C1 / C2 / C3 / C4`（`A7R3_KEY_C1..C4`，`a7r3_input_set_panel_cb`）唤出；浮窗打开期间由 `a7r3_input.c` 在 `osal_rcv_msg_tmo` 分流方向键（上下选项、左右调值），支持左右停靠与「半按快门退出」开关。
+- **菜单内唤出**：二级菜单「打开实时 LUT 浮窗」通过 `a7r3_menu_touch.c` 的退出状态机 `a7r3_menu_exit_begin/cancel/step` 轮询菜单关闭并稳定 200ms 后弹出浮窗（该路径实机仍有异常，见 [TODO.md](TODO.md) 已知问题）。
+
+## 13. 机背屏幕校色 (`a7r3_display_cal.c`)
+
+- 写入 CXD90045 **VPH 输出端 3×3 CCM** MMIO（机背 LCD 与 OLED EVF 共用），**仅作用于机背屏**：通过读取 RTOS RAM 中当前活动显示设备编号，`dev >= 3`（EVF）一律跳过。
+- **7 轴手动调节**：`色温 / 色调 / 饱和度 / 色相 / R / G / B` 各 `-10..+10`，在用户态合成为 Q2.9 定点 CCM；另有 6 档预设（原厂 / 去绿 / 暖 / 冷 / 鲜艳 / 手动自定义）。
+- **实时浮窗与对比**：复用 `a7r3_fb_panel_*` 的 1/4 屏侧边栏，`Fn` 一键对比原厂（恢复单位矩阵），字模来自 `tools/gen_dcal_font.py`。
+- **SD 持久化**：`a7r3_shutter_sfx_write_sd_file` 在 `/dev/mmc` 守卫下写 `A7R3EXT\DCAL.CFG`（FAT32 `pf2_*` / exFAT `mcmn_drv_tntfs_*`），启动时自动读取。仅写 SD 卡，不写机内 Flash。
+
+## 14. 包围对焦 (`a7r3_focus_bracket.c`)
+
+在取景页由快门触发，按设定的张数（`3~99`）、步幅（`1~10` 步）与方向自动切入 MF 并经 `viewUnified2.so` 的 `CmnViewModelWrpCameraWPHFocusDrive` 对焦驱动步进、连拍，可选「拍完回原点」与「照片以组显示」（钩 `libObj.so` / `libmpr.so` 连拍组接口）；偏移均为 v3.10 `viewUnified2.so` Thumb-2 / `libObj.so` GOT 已验证地址。
+
+## 15. 视频增强与实验性 H.265 (`a7r3_video_mod.c` / `a7r3_hevc_mux.c`)
+
+- `a7r3_video_mod.c`：钩 `CautionConfig.so` 与「记录设置」菜单，追加 `150M / 200M / 250M` 码率档、`1080p` 超采（全幅 4K / S35 5.2K）与短 / 超短 GOP；`a7r3_fl4.ko` 在内核侧改写编码器配置。
+- `a7r3_hevc_mux.c`：钩 `libmpr.so` `M4MainRec` / `M4Rec` 的 MP4 封装，仅在内核报告当前编码配置已转为 HEVC 时把 codec 属性切为 `hvc1` / `hvcC`，其余时间原样透传。
+- **已知限制**：H.265 录制片段目前**机内无法回放**（见 [TODO.md](TODO.md)）；`src/kmod/a7r3_hevc_probe.c` / `a7r3_hevc_pb_probe.c` 与 `src/entries/probe_hevc_*.c` 为调查回放路径的实验探针，不参与默认构建。
+
+## 16. UI 60fps 加速 (`a7r3_perf_fix.c`)
+
+仅用 GOT 原子替换（`libObj.so` / `viewUnified2.so` 已验证槽位）解除菜单 30fps 帧步长锁定，并缩短过场动画帧数与按键连发延迟；关闭开关或 `quit` 时还原。
+
+## 17. 5GHz Wi-Fi、B 门 14-bit RAW 与原生 4:3
+
+- `a7r3_wifi5g.c`：在 `libbackup.so` 的 NVRAM / 频段 / 信道 `Backup` 查询 GOT 与 `libNetService.so` `NsP2PStartGroupOwner` 频段点位处虚拟化 Backup ID（纯 RAM，零 Flash 写入），提供 `关闭 / 自动 / 信道 36 / 44 / 149 / 161`。
+- `a7r3_bulb14.c`：通过 `a7r3_fl4.ko` 解锁 B 门 14-bit RAW，开启长曝降噪时自动回落 12-bit。
+- `a7r3_aspect43.c`：通过 `a7r3_fl4.ko` 与 `viewUnified2.so` `StillImageSize` 元素虚表挂接原生 4:3 画幅及 JPEG 尺寸。
+
+## 18. 固化入口与 SD 卡部署 (`tools/export_sd_pack.py`)
+
+`export_sd_pack.py --clean` 生成可直接拷贝到卡根目录的 `sd_card/`（已 gitignore）：`A7R3EXT/PLUGIN.SO`、`A7R3EXT/FL4.KO`、`A7R3EXT/LUT_PRB.KO`、`A7R3EXT/DUALHUD.BIN`、`A7R3EXT/README.txt`、`LUT/default-18.bin`。固化入口由用户**开机后手动触发注入**，不会开机自动执行，因此无开机死循环风险。同一 `demo_native_tab7_ram.so` 同时支持 USB 注入与 SD 自加载（成功时弹出 `"EXT LOADED"` 提示）。
+
+## 19. 主循环与初始化顺序 (`src/entries/demo_native_tab7.c`)
+
+`demo_native_tab7_ram.so` 构造函数拉起 `native_tab7_worker`，安装顺序：`input → pb_focus → shutter_sfx → dual_hud → menu_touch → gesture → frame_mask → kmod_ensure_fl4（必须在 shutter_sfx 之后、lut 之前）→ lut → bulb14 → aspect43 → wifi5g → focus_bracket → video_mod → display_cal → perf_fix → lut_view → native_tab7`。主循环按周期调用各模块 `tick`（`display_cal` / `gesture` / `menu_touch` / `pb_focus` / `frame_mask` / `lut_view` / `display_cal_view`）。卸载按相反顺序还原全部 GOT / `vptr` 与显存。

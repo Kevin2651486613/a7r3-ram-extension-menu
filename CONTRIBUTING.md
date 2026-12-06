@@ -19,7 +19,7 @@
 4. **不得削弱或绕过 fail-closed 安全检查**：
    - `tools/deploy_ram.py` 的 `check_camera_model()`：读取机型失败或机型不是 ILCE-7RM3 时必须拒绝继续，**不得把 `--force` 设为默认**；
    - `tools/gen_dual_hud_payload.py` 的 `patch_viewstlrec()`：SHA-256 指纹校验不匹配必须报错退出，**不得添加绕过开关**。
-5. **零专有资产**：**不得提交** Sony 固件、原厂 `.so` 库、固件提取物、`src/*.local.h`、`src/md3_demo_labels.h`、`.env.local`、`firmware/` 目录内容，或含个人绝对路径、序列号、账号信息的日志与截图（`prebuilt/demo_native_tab7_ram.so` 为本仓库开源源码编译产物，`.gitignore` 已隔离其余 `*.so` 与 `build/`）。
+5. **零专有资产**：**不得提交** Sony 固件、原厂 `.so` 库、固件提取物、`src/*.local.h`、`src/md3_demo_labels.h`、`.env.local`、`firmware/` 目录内容，或含个人绝对路径、序列号、账号信息的日志与截图（`prebuilt/demo_native_tab7_ram.so`、`prebuilt/a7r3_fl4.ko`、`prebuilt/a7r3_lut_probe.ko` 为本仓库开源源码编译产物，`.gitignore` 已隔离其余 `*.so` 与 `build/`、`sd_card/`）。
 
 ### 1.2 真机测试建议
 
@@ -38,7 +38,8 @@
 a7r3-ram-extension-menu/
 ├── src/
 │   ├── core/            # 核心 SDK：系统调用、显存、绘制、输入钩子
-│   ├── modules/         # 功能模块：第 7 大类、菜单触摸、双显、回放对焦、快门音效
+│   ├── modules/         # 功能模块：第 7 大类、菜单触摸、双显、回放对焦、快门音效、LUT 与实时浮窗、屏幕校色、包围对焦、视频/H.265、UI 60fps、B门/4:3/5GHz
+│   ├── kmod/            # 纯 RAM 内核模块：a7r3_fl4.ko（LUT/B门/4:3/视频控制）、a7r3_lut_probe.ko 只读探针及实验探针（tools/build_lut_kmod.py 构建）
 │   ├── entries/         # 入口文件：demo_native_tab7.c（Tab7 主线）
 │   ├── legacy/          # 已暂停开发的 MD3 / 早期示例归档（默认不参与编译，勿在此新增功能）
 │   └── *.local.h        # 本地生成的头文件（已被 .gitignore 忽略，勿提交）
@@ -102,9 +103,10 @@ Bug 反馈必须提供：
 ### 4.2 提交前必须在本地运行
 
 ```powershell
-python -I -m py_compile tools/a7r3_addon_console.py tools/win_usb_driver.py tools/build_addon.py tools/deploy_ram.py tools/gen_dual_hud_payload.py
+python -I -m py_compile tools/a7r3_addon_console.py tools/win_usb_driver.py tools/build_addon.py tools/build_lut_kmod.py tools/export_sd_pack.py tools/deploy_ram.py tools/gen_dual_hud_payload.py
 python tools/a7r3_addon_console.py check
 python tools/build_addon.py        # 默认：src/entries/demo_native_tab7.c
+python tools/build_lut_kmod.py     # 若改动了 src/kmod/
 ```
 
 凡改动 `src/core/` 或 `src/modules/`，必须确认 Tab7 入口编译通过且无未解析符号。
