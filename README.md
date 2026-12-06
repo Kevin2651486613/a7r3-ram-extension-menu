@@ -1,5 +1,14 @@
 # Sony α7R III (ILCE-7RM3 v3.10) 原生拓展菜单（Pure-RAM）
 
+> [!IMPORTANT]
+> **使用或修改本分支（`feat/persistent-entry-flash`，固化入口分支）之前，必须先完整阅读 [`docs/`](docs/) 目录下的文件，其中最重要的是给 Agent 的两份文档：**
+>
+> 1. **[`docs/AGENT_PERSISTENT_ENTRY.md`](docs/AGENT_PERSISTENT_ENTRY.md)**（**必读**）：固化入口与 SD 卡部署的接手手册，含当前状态与校验值、构建产物、写入与回读步骤。
+> 2. **[`docs/AGENT_PROMPT.md`](docs/AGENT_PROMPT.md)**（**必读**）：环境准备与离线自检提示词。
+> 3. 其余按需通读：[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)、[`docs/TOOLS_AND_BUILD.md`](docs/TOOLS_AND_BUILD.md)、[`docs/FIRMWARE_OFFSETS_V310.md`](docs/FIRMWARE_OFFSETS_V310.md)、[`docs/LESSONS_LEARNED.md`](docs/LESSONS_LEARNED.md)。
+>
+> 固化入口会写入相机机内分区，跳过这些文档直接操作有变砖风险；AI Agent 尤其不得在未读 `docs/AGENT_PERSISTENT_ENTRY.md` 的情况下执行任何写入。
+
 [![Target](https://img.shields.io/badge/Target-ILCE--7RM3%20v3.10-blue.svg)]()
 [![Release](https://img.shields.io/github/v/release/Kevin2651486613/a7r3-ram-extension-menu?label=Release)](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)
 [![Mode](https://img.shields.io/badge/Mode-Pure--RAM%20(%2Ftmp__bt)-brightgreen.svg)]()
