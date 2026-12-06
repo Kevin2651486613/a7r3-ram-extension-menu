@@ -4,8 +4,8 @@
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 3 主页 + 2 原生二级菜单、5GHz Wi-Fi、14-bit B门、原生 4:3、ZPLOOK01 多包 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `201,568 bytes` | `19efe853acc882fb478a3dca43174fc98686ae46a2bc899ec53ff845883d6e1f` |
-| `a7r3_fl4.ko` | 纯 RAM 4 管线 Ping-Pong ABI v2 内核模块（`av-cam.bin` 色彩矩阵/系数/3D 网格/Gamma + B 门 14-bit RAW + 原生 4:3 画幅控制，仅运行期生效） | `19,772 bytes` | `74b0ee4d7e070090e8507e5dc4e466c812c501d3686b680d23419b317c20bea0` |
+| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 4 主页 + 5 原生二级菜单、机背屏幕校色、1/4 屏 LUT/校色实时浮窗、包围对焦、视频/H.265 增强、UI 60fps 加速、5GHz Wi-Fi、14-bit B门、原生 4:3、ZPLOOK01 多包 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `332,016 bytes` | `23ea6b208a6255b954d33a8574f456ff8975f8ae6bfd186fc0c60f6569472103` |
+| `a7r3_fl4.ko` | 纯 RAM 4 管线 Ping-Pong ABI v2 内核模块（`av-cam.bin` 色彩矩阵/系数/3D 网格/Gamma + B 门 14-bit RAW + 原生 4:3 画幅 + 视频/H.265 编码参数控制，仅运行期生效） | `26,524 bytes` | `3a5fb0f3a7622c7ed896fbe35d47c0093412a5f270864d3cdc3e373aca29a9af` |
 | `a7r3_lut_probe.ko` | Stage 1 只读内核地址/指令指纹校验探针（全点位匹配校验后自动 `rmmod`） | `6,380 bytes` | `3346b620f554524ea9ef9adfb043af97f35864dbac1bc8c9dea3b79461c4f147` |
 | `default-18.bin` | 默认 18 组胶片/创意 LUT 风格包（`ZVLOOK01` 格式，来自 `dino2048/ZV-E10-Custom-LUT`，MIT 许可详见 [`LICENSE-default-18-MIT.txt`](LICENSE-default-18-MIT.txt)） | `38,832 bytes` | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |
 

@@ -28,10 +28,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.0`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.0)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 当前内置稳定版 V3，源码主线已包含下表新增的屏幕校色、1/4 屏浮窗、包围对焦、视频/H.265 增强与 UI 60fps 加速，执行 `--rebuild` 或 `build` 即可体验） |
-| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`201,568 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
-| `.so` SHA-256 | `19efe853acc882fb478a3dca43174fc98686ae46a2bc899ec53ff845883d6e1f` |
-| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`19,772 bytes`，`74b0ee4d...ea0`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
+| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步内置 v3.1 最新固件构建，包含屏幕校色、1/4 屏实时浮窗、包围对焦、视频/H.265 增强与 UI 60fps 加速） |
+| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`332,016 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
+| `.so` SHA-256 | `23ea6b208a6255b954d33a8574f456ff8975f8ae6bfd186fc0c60f6569472103` |
+| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`26,524 bytes`，`3a5fb0f3...9af`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
 | 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，SHA-256 `10324993...13484f`，MIT） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 
