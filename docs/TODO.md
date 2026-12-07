@@ -49,3 +49,11 @@
 6. **[待开始] Tab 7 声明式菜单注册表重构与部署安全增强**
    - 将 `src/modules/a7r3_native_tab7.c` 中不断膨胀的手写 `PROC_ID_EXT_*` 路由与静态节点表抽离为数据驱动的声明式注册表，降低新增功能模块的胶水代码维护成本。
    - 评估在 `tools/deploy_ram.py` 注入链路加入全线程 `PC` 窗口校验（避开正在目标代码页执行中的线程）及按库重定位辅助以更好兼容 QEMU/多布局测试。
+
+---
+
+## 预研备忘（已 Mark，暂未排期）
+
+- **LA-EA5 螺丝刀 AF 支持**（高可行性 ~70–80%，详情见 [`FIRMWARE_OFFSETS_V310.md`](FIRMWARE_OFFSETS_V310.md) 第 12 节）：A7R3 `av-cam.bin` 已具备 `Command 0x5A`、`[lens_info + 0x1e8]` 解析与同构 `Camera::LC / R1_LC_1` 状态机；待后续有 LA-EA5 与螺丝刀镜头后，先做机内 `/system/lif_app.bin` 对比及实机 `0x5A / +0x1e8` 握手验证。
+- **人眼 `EDTSA` 小脸门限下调实验**（见 [`FIRMWARE_OFFSETS_V310.md`](FIRMWARE_OFFSETS_V310.md) 第 10 节）：纯 RAM 同时下调 `0x63d9627e` 与 `0x6377949c` 的 `cmp r3, #0x27`（如降至 `#0x17` = 24 px @ QVGA），实测 Core3 眼部检测 SA 固件是否放行。
+- **动物识别模式下动态让渡 STAPLE / 锁定 AF**（中可行性 ~50–60%，见 [`FIRMWARE_OFFSETS_V310.md`](FIRMWARE_OFFSETS_V310.md) 第 10 节）：解锁 `libObj.so` 互斥矩阵 + RTOS `0x63bb5792 / 0x63bb57e4` + `0x63b03bd0 / SequenceMonAnimal` 单槽 STAPLE 动态让渡（注：动物眼与实时追踪同时融合则 `<15%`，不建议实施）。

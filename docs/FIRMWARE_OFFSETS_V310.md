@@ -330,6 +330,7 @@ VPS/SPS/PPS 三个槽保持原函数，只参与安装前虚表校验。页保�
    - `0x63daed78`（`isAnimalDetectionTargetMode()`，读 `[0x645f7ff0 + 2160]`）；被 `0x63bb5792`、`0x63bb57e4` 调用拦截追踪。
    - `0x63b0486a..0x63b04886`：`fc_top` 总调度在动物模式下直接启动 `StartMonObject_STAPLE` + `StartMonAnimal` 并 `b 0x63b048d2` 跳过锁定 AF 分支——因为动物眼识别（`sa_aed.bin`，1.08 MB）占用了唯一 1 个 `SequencePool<Staple::SequenceMonObject, 1>` 实例及 ZIMA 资源掩码 `0x80 | 0x200`（与 BT 冲突）。
    - `0x635ceca2`：`Scanless NG because of Animal AF`。
+- **Mark / 后续可行性评估**：A7R3 原厂在动物模式下即已通过 `0x63b0486a..0x63b04886` 启动 `StartMonObject_STAPLE` + `FeatureMonObjForAnimal` 独占唯一 STAPLE 槽位。若要实现「动物眼 + 实时追踪同时融合」（ZV-E10/A7M4 级）可行性极低（<15%，连 A7R4 v1.20 亦缺少 `fc_alg_transfer_to_animal.cpp` / `search_region_resolver.cpp`）；若仅做「动物模式下允许解锁锁定 AF，锁定期间暂停动物眼并动态把 STAPLE 槽让渡给通用追踪，取消后恢复动物眼」，纯 RAM 可行性中等（~50–60%），需打通 `libObj.so` 互斥矩阵、`0x63bb5792 / 0x63bb57e4`、以及 `0x63b03bd0` / `SequenceMonAnimal` 单槽动态仲裁并实测 ZIMA 资源无冲突。
 
 ### 人眼识别流水线 & 跨机型对比（A7R3 v3.10 vs ZV-E10 v2.03）
 
@@ -361,4 +362,19 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
 | `BolAsyncLV_Write/ReadCcInfo()` | `0x63ac69be`、`0x63ac6a4e` | 异步实时取景色彩信息（`ratioR`、`ratioB`、`area`、`class`）及闪光灯 `StrbPre` 前后比值补偿 |
 | `SACC`（`Stage_SACC.cpp`） | `0x63ac52a8`（`SetSACCSaEndParam`） | ZIMA DSP 局部色彩/WB 后处理阶段 |
 | `LIRO SET_WB_MODE` | 字符串 `0x63f76da6`（`SET_WB_MODE[%d: %d: %d: %d: %d]`） | 接收菜单白平衡模式、微调与色温参数下发 |
+
+---
+
+## 12. LA-EA5 螺丝刀 AF 支持预研（Mark，对照 A7R4 v1.10 → v1.20）
+
+- **跨代对照结论**（A7R4 v1.10 → v1.20 解包 Diff）：`lif_app.bin`、`ldr_drv.bin`、`dfe_*.bin`、全部 57 个 `VX*_lensfile.bin` 与 `lensbin_lensproperty` 均为 **0 改动**；LA-EA5 螺丝刀马达控制完全由转接环 MCU 封装在既有 E 口协议中。实际改动集中在 `av-cam.bin`（`Camera::Lens` 识别谓词 + `Camera::LC` 5 个功能簇 / 34 处调用 `isLAEA5_ScrewdriverLens` + 1 处 `bit 4` + 4 处 `0x63d4ea08`）与 `libObj.so`（`VALUEID_LENS_AF_AREA_CENTER_ONLY_EXC_CONF_LENS_CHANGEABLE_EMOUNT = 0x3000`）。
+- **A7R3 v3.10 已验证基础**（与 A7R4 v1.10 高度同构，纯 RAM 可行性约 **70~80%**）：
+  - `supports_cmd`：`0x6388722c`（`cmp r0, #0x5c`，已覆盖 `Command 0x5A`，运行期表基址 `0x64659029`）。
+  - `[lens_info + 0x1e8]` / `[+0x1cc]` 已在位解析：`0x6385c4b4` 与 `0x6385c4e4`（直接 `movs r0, #0x5a; bl #0x63d05cdc; ldrb.w r0, [r3, #0x1e8]`，与 A7R4 v1.10 `0x6384ebc4` / v1.20 `0x63850884` 逐行一致）。
+  - `focus_actuator_type`：`0x6389228c`（`[lens_info + 0x4e] & 0x0f`，11 处调用），已有 `isLAEA_MotorLens`（`0x63d03408`）与 `isLAEA_ScrewdriverLens`（`0x63d03426`）。
+  - `Camera::LC` `MarioAfcState`（10 类）与 `R1_LC_1`（如 `0x6380e71a / 0x6380ea46 / 0x6380ea6c` 间距 `0x26`，与 A7R4 v1.10 完全一致）。
+  - `libObj.so` 已有 `PARAMID_LENS_AF_AREA_CENTER_ONLY` / `VALUEID_LENS_AF_AREA_CENTER_ONLY`。
+- **待实机第 0 步前置验证（暂缺 LA-EA5 硬件，已 Mark）**：
+  - 拿到 LA-EA5 + 螺丝刀 A 口镜头后，先拉取 A7R3 机内 `/system/lif_app.bin` 与 `/system/ldr_drv.bin` 对比 A7R4 v1.20，并实机读出 `[lens_info + 0x1e8]` 的 `bit 3 / bit 4` 与 `supports_cmd(0x5A)`，确认底层透传与供电后再分阶段在纯 RAM 中实现（「AF-S 单次 + 机械限位」→「AF-C `R1_LC_1` 收敛状态机」；其中 A7R4 镜头能力结构体 `[0x643bfd10 + 0x13]` 在纯 RAM 中改为独立内核变量 + 读者 Hook，避免撑大原厂结构体）。
+
 
