@@ -1,4 +1,5 @@
 #include "a7r3_menu_touch.h"
+#include "a7r3_fn_touch.h"
 #include "a7r3_gesture.h"
 #include "a7r3_input.h"
 #include "a7r3_sys.h"
@@ -738,6 +739,20 @@ static void process_one_tap(int x, int y)
     int acted = 0;
     unsigned dbg = 0u;
 
+    /* Fn grid / child overlay: handled entirely by read-only view state +
+     * synthetic key clicks; never touches firmware storage or .text. */
+    if (!caution_active()) {
+        int fn = a7r3_fn_touch_tap(x, y);
+        if (fn >= 0) {
+            a7r3_log_hex("SDK_FN_TAP=", (unsigned long)fn);
+            if (fn) {
+                g_mt_actions++;
+                drain_taps();
+            }
+            return;
+        }
+    }
+
     if (setting_view_valid(&vsm)) {
         int state = *(const int *)(vsm + 0x04u);
         int level = *(const int *)(vsm + 0x130u);
@@ -900,6 +915,7 @@ void a7r3_menu_touch_set_enabled(int enable)
     if (on == g_menu_touch_enabled)
         return;
     g_menu_touch_enabled = on;
+    a7r3_fn_touch_reset();
     a7r3_input_set_touch_tap_watch(on);
     a7r3_gesture_set_enabled(on);
     drain_taps();
@@ -930,6 +946,7 @@ void a7r3_menu_touch_tick(void)
     if (!g_mt_installed || !g_menu_touch_enabled)
         return;
 
+    a7r3_fn_touch_refresh();
     now = a7r3_now_ms();
     if (!g_wb_hooked && (unsigned)(now - last_wb_probe_ms) >= 500u) {
         last_wb_probe_ms = now;
