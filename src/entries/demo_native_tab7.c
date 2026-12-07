@@ -12,6 +12,7 @@
 #include "a7r3_kmod.h"
 #include "a7r3_bulb14.h"
 #include "a7r3_aspect43.h"
+#include "a7r3_staple_track.h"
 #include "a7r3_wifi5g.h"
 #include "a7r3_focus_bracket.h"
 #include "a7r3_video_mod.h"
@@ -65,6 +66,7 @@ static void *native_tab7_worker(void *arg)
     a7r3_lut_install();
     a7r3_bulb14_install();
     a7r3_aspect43_install();
+    a7r3_staple_track_install();
     a7r3_wifi5g_install();
     a7r3_focus_bracket_install();
     a7r3_video_mod_install();
@@ -114,6 +116,7 @@ static void *native_tab7_worker(void *arg)
                 a7r3_wifi5g_remove();
                 a7r3_aspect43_set_enabled(0);
                 a7r3_aspect43_remove();
+                a7r3_staple_track_remove();
                 a7r3_bulb14_remove();
                 a7r3_lut_remove();
                 a7r3_frame_mask_remove();

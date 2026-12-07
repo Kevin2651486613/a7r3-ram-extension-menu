@@ -23,6 +23,7 @@
 #define A7R3_LUT_FD_ASPECT43    0x7E60u
 #define A7R3_LUT_FD_BANK        0x7E61u
 #define A7R3_LUT_FD_VIDEO       0x7E62u
+#define A7R3_LUT_FD_STAPLE      0x7E63u
 
 #define A7R3_LUT_FLAG_MATRIX_MUL (1u << 1)
 
@@ -33,6 +34,11 @@
 #define A7R3_ASPECT43_CMD_OFF   0u
 #define A7R3_ASPECT43_CMD_ON    1u
 #define A7R3_ASPECT43_CMD_QUERY 2u
+
+#define A7R3_STAPLE_CMD_OFF     0u
+#define A7R3_STAPLE_CMD_ON      1u
+#define A7R3_STAPLE_CMD_QUERY   2u
+#define A7R3_STAPLE_CMD_HITS    3u
 
 #define A7R3_VID_CMD_QUERY      0u
 #define A7R3_VID_CMD_SET        1u

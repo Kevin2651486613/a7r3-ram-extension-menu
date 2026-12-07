@@ -3,6 +3,7 @@
 #include "a7r3_fl4_abi.h"
 #include "a7r3_fl4_data.h"
 #include "a7r3_aspect43_data.h"
+#include "a7r3_staple_data.h"
 
 extern volatile uint32_t a7r3_last_sampled[A7R3_HOOK_COUNT];
 extern volatile uint32_t a7r3_obs_preview_seg[9];
@@ -39,6 +40,8 @@ volatile uint32_t a7r3_vid_last_dm_kind;
 volatile uint32_t a7r3_vid_last_dm_msize;
 volatile uint32_t a7r3_vid_last_dm_orig;
 volatile uint32_t a7r3_vid_last_dm_new;
+volatile uint32_t a7r3_staple_human_hits;
+volatile uint32_t a7r3_staple_animal_hits;
 
 typedef struct {
     uint32_t b3;
@@ -666,4 +669,25 @@ uint32_t video_dm_24p_entry(uint32_t is_apsc, uint32_t r1, uint32_t r2,
     }
     a7r3_vid_last_dm_new = new_dm;
     return new_dm;
+}
+
+/* ---- Hook 11: STAPLE Feature Binding (Human Face vs Animal) at 0x63b03bd0 ---- */
+void a7r3_staple_feat_c(uint32_t fc_top, uint32_t msg)
+{
+    a7r3_staple_bind_feature_c(fc_top, msg, &a7r3_staple_human_hits, &a7r3_staple_animal_hits);
+}
+
+__attribute__((naked, noinline)) void a7r3_staple_feat_entry(void)
+{
+    __asm__ volatile(
+        "push {r0-r3, r12, lr}\n"
+        "mov  r0, r5\n"
+        "mov  r1, r4\n"
+        "bl   a7r3_staple_feat_c\n"
+        "pop  {r0-r3, r12, lr}\n"
+        "mov  r0, sp\n"
+        "ldr  r12, =0x63b03be1\n"   /* StartMonObject_STAPLE next instr: 0x63b03be0 | 1 */
+        "bx   r12\n"
+        ".ltorg\n"
+    );
 }

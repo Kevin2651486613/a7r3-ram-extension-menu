@@ -9,6 +9,7 @@
 #include "a7r3_lut_view.h"
 #include "a7r3_bulb14.h"
 #include "a7r3_aspect43.h"
+#include "a7r3_staple_track.h"
 #include "a7r3_wifi5g.h"
 #include "a7r3_focus_bracket.h"
 #include "a7r3_video_mod.h"
@@ -120,7 +121,8 @@
 #define PROC_ID_EXT_DCAL_SHORTCUT    0x7f3a
 #define PROC_ID_EXT_DCAL_SIDE        0x7f3b
 #define PROC_ID_EXT_DCAL_S1_EXIT     0x7f3c
-#define PROC_ID_EXT_MAX              0x7f3c
+#define PROC_ID_EXT_STAPLE           0x7f3d
+#define PROC_ID_EXT_MAX              0x7f3d
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -282,6 +284,8 @@
 #define STR_SYN_DCAL_S1_T         0x7f01041au
 #define STR_SYN_DCAL_S1_G         0x7f01041bu
 #define STR_SYN_DCAL_LVL_BASE     0x7f010420u /* 21 items: -10..0..+10 */
+#define STR_SYN_STAPLE_T          0x7f010440u
+#define STR_SYN_STAPLE_G          0x7f010441u
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
 struct cmn_setting_prop_rec {
@@ -486,6 +490,7 @@ DECL_TOGGLE_ITEM(g_p3_lut_fade, STR_SYN_LUT_FADE_T, STR_SYN_LUT_FADE_G, PROC_ID_
 DECL_TOGGLE_ITEM(g_p3_lut_scan, STR_SYN_LUT_SCAN_T, STR_SYN_LUT_SCAN_G, PROC_ID_EXT_LUT_RESCAN)
 DECL_TOGGLE_ITEM(g_p4_bulb14,   STR_SYN_BULB14_T,   STR_SYN_BULB14_G,   PROC_ID_EXT_BULB14)
 DECL_TOGGLE_ITEM(g_p4_aspect43, STR_SYN_ASPECT43_T, STR_SYN_ASPECT43_G, PROC_ID_EXT_ASPECT43)
+DECL_TOGGLE_ITEM(g_p4_staple,   STR_SYN_STAPLE_T,   STR_SYN_STAPLE_G,   PROC_ID_EXT_STAPLE)
 DECL_TOGGLE_ITEM(g_p4_wifi5g,   STR_SYN_WIFI5G_T,   STR_SYN_WIFI5G_G,   PROC_ID_EXT_WIFI5G)
 DECL_TOGGLE_ITEM(g_p4_lut_hl,   STR_SYN_LUT_HL_T,   STR_SYN_LUT_HL_G,   PROC_ID_EXT_LUT_HIGHLIGHTS)
 DECL_TOGGLE_ITEM(g_p4_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_EXT_LUT_SHADOWS)
@@ -558,6 +563,8 @@ DECL_OPT_REC(g_opt_on_lut_s1,   SONY_STR_ON,  STR_SYN_LUTVIEW_S1_G, SONY_ICON_ON
 DECL_OPT_REC(g_opt_off_lut_s1,  SONY_STR_OFF, STR_SYN_LUTVIEW_S1_G, SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_dcal_s1,  SONY_STR_ON,  STR_SYN_DCAL_S1_G,    SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_dcal_s1, SONY_STR_OFF, STR_SYN_DCAL_S1_G,    SONY_ICON_OFF, SONY_STAT_OFF, 1u)
+DECL_OPT_REC(g_opt_on_staple,   SONY_STR_ON,  STR_SYN_STAPLE_G,     SONY_ICON_ON,  SONY_STAT_ON,  0u)
+DECL_OPT_REC(g_opt_off_staple,  SONY_STR_OFF, STR_SYN_STAPLE_G,     SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 
 /* Focus bracket direction options (0=Near->Far, 1=Far->Near) */
 DECL_OPT_REC(g_opt_fb_dir_far,  STR_SYN_FB_DIR_FAR,  STR_SYN_FB_DIR_G, 0u, 0u, 0u)
@@ -716,7 +723,7 @@ static struct cmn_setting_props g_dcal_side_opt_props[A7R3_DCAL_SIDE_COUNT];
 static struct cmn_setting_node g_dcal_side_nodes[A7R3_DCAL_SIDE_COUNT];
 static void *g_dcal_side_ptrs[A7R3_DCAL_SIDE_COUNT];
 
-static struct cmn_setting_node g_opt_nodes_onoff[22];
+static struct cmn_setting_node g_opt_nodes_onoff[24];
 static void *g_ev_opt_ptrs[2]         = { &g_opt_nodes_onoff[0],  &g_opt_nodes_onoff[1] };
 static void *g_dh_opt_ptrs[2]         = { &g_opt_nodes_onoff[2],  &g_opt_nodes_onoff[3] };
 static void *g_tch_opt_ptrs[2]        = { &g_opt_nodes_onoff[4],  &g_opt_nodes_onoff[5] };
@@ -728,6 +735,7 @@ static void *g_vid_en_opt_ptrs[2]     = { &g_opt_nodes_onoff[14], &g_opt_nodes_o
 static void *g_perf_opt_ptrs[2]       = { &g_opt_nodes_onoff[16], &g_opt_nodes_onoff[17] };
 static void *g_lutview_s1_opt_ptrs[2] = { &g_opt_nodes_onoff[18], &g_opt_nodes_onoff[19] };
 static void *g_dcal_s1_opt_ptrs[2]    = { &g_opt_nodes_onoff[20], &g_opt_nodes_onoff[21] };
+static void *g_staple_opt_ptrs[2]     = { &g_opt_nodes_onoff[22], &g_opt_nodes_onoff[23] };
 
 static struct cmn_setting_node g_pb_mode_nodes[3];
 static void *g_pb_mode_ptrs[3]   = {
@@ -778,8 +786,8 @@ static void *g_p3_ptrs[6] = {
     &g_p3_nodes[3], &g_p3_nodes[4], &g_p3_nodes[5]
 };
 
-static struct cmn_setting_node g_p4_nodes[1];
-static void *g_p4_ptrs[1] = { &g_p4_nodes[0] };
+static struct cmn_setting_node g_p4_nodes[2];
+static void *g_p4_ptrs[2] = { &g_p4_nodes[0], &g_p4_nodes[1] };
 
 static struct cmn_setting_node g_sub_vid_nodes[5];
 static void *g_sub_vid_ptrs[5] = {
@@ -896,7 +904,7 @@ static void init_seq_opt_table(unsigned node_vptr,
 static void build_native_tree_nodes(unsigned node_vptr)
 {
     unsigned i;
-    static const struct cmn_setting_props *const onoff_props[22] = {
+    static const struct cmn_setting_props *const onoff_props[24] = {
         &g_opt_on_ev_props,       &g_opt_off_ev_props,
         &g_opt_on_dh_props,       &g_opt_off_dh_props,
         &g_opt_on_tch_props,      &g_opt_off_tch_props,
@@ -908,9 +916,10 @@ static void build_native_tree_nodes(unsigned node_vptr)
         &g_opt_on_perf_props,     &g_opt_off_perf_props,
         &g_opt_on_lut_s1_props,   &g_opt_off_lut_s1_props,
         &g_opt_on_dcal_s1_props,  &g_opt_off_dcal_s1_props,
+        &g_opt_on_staple_props,   &g_opt_off_staple_props,
     };
 
-    for (i = 0u; i < 22u; i++)
+    for (i = 0u; i < 24u; i++)
         zero_node(&g_opt_nodes_onoff[i], node_vptr, NULL, 0, onoff_props[i]);
 
     zero_node(&g_fb_dir_nodes[0], node_vptr, NULL, 0, &g_opt_fb_dir_far_props);
@@ -1043,8 +1052,9 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p3_nodes[4], node_vptr, g_sub_dcal_page_ptrs, 3, &g_sub_dcal_root_props);
     zero_node(&g_p3_nodes[5], node_vptr, g_perf_opt_ptrs,      2, &g_p3_perf_props);
 
-    /* Page 4: Reset all */
-    zero_node(&g_p4_nodes[0], node_vptr, NULL, 0, &g_p2_rst_props);
+    /* Page 4: Tracking AF enhancement + Reset all */
+    zero_node(&g_p4_nodes[0], node_vptr, g_staple_opt_ptrs, 2, &g_p4_staple_props);
+    zero_node(&g_p4_nodes[1], node_vptr, NULL, 0, &g_p2_rst_props);
 
     /* Sub-menu 4: Video high-bitrate & 1080p oversampling settings */
     zero_node(&g_sub_vid_nodes[0], node_vptr, g_vid_en_opt_ptrs,  2,                       &g_vid_en_props);
@@ -1111,7 +1121,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
     zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
     zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
-    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 1, &g_page4_props);
+    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 2, &g_page4_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 4, &g_tab7_props);
 }
@@ -1536,6 +1546,11 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return (a7r3_lut_is_ready() && a7r3_lut_view_is_ready())
             ? "开启时半按快门(S1)对焦并确认退出浮窗；关闭时保持浮窗常驻边调边拍"
             : "需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用";
+    case STR_SYN_STAPLE_T:     return "STAPLE 追踪增强";
+    case STR_SYN_STAPLE_G:
+        return a7r3_staple_track_is_ready()
+            ? "用相关滤波+颜色直方图替换原厂 BT 追踪（提升复杂背景/遮挡防跟丢，纯内存可随时还原）"
+            : "未加载支持 STAPLE 的 a7r3_fl4.ko 内核模块，当前不可用";
     default:                  return NULL;
     }
 }
@@ -1802,6 +1817,9 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
         case PROC_ID_EXT_DCAL_S1_EXIT:
             *out_val = a7r3_display_cal_get_s1_exit() ? 0 : 1;
             return 1;
+        case PROC_ID_EXT_STAPLE:
+            *out_val = a7r3_staple_track_get_enabled() ? 0 : 1;
+            return 1;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 *out_val = a7r3_display_cal_get_param(proc_id - PROC_ID_EXT_DCAL_TEMP) + 10;
@@ -1957,6 +1975,9 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         case PROC_ID_EXT_DCAL_S1_EXIT:
             a7r3_display_cal_set_s1_exit(val == 0 ? 1 : 0);
             return 1;
+        case PROC_ID_EXT_STAPLE:
+            a7r3_staple_track_set_enabled(val == 0 ? 1 : 0);
+            return 1;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 a7r3_display_cal_set_param(proc_id - PROC_ID_EXT_DCAL_TEMP, val - 10);
@@ -1993,6 +2014,8 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
         return 1;
     if (proc_id == PROC_ID_EXT_ASPECT43 && !a7r3_aspect43_is_ready())
         return 1;
+    if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
+        return 1;
     if (proc_id == PROC_ID_EXT_WIFI5G && !a7r3_wifi5g_is_ready())
         return 1;
     if (is_fb_proc(proc_id) && !a7r3_focus_bracket_is_ready())
@@ -2023,6 +2046,8 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
     if (proc_id == PROC_ID_EXT_BULB14 && !a7r3_bulb14_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_ASPECT43 && !a7r3_aspect43_is_ready())
+        return 1;
+    if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_WIFI5G && !a7r3_wifi5g_is_ready())
         return 1;
@@ -2129,6 +2154,7 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_display_cal_set_side(A7R3_DCAL_SIDE_LEFT);
             a7r3_display_cal_set_s1_exit(1);
             a7r3_perf_fix_reset();
+            a7r3_staple_track_reset();
             return 1;
         default:
             return 1;

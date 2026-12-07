@@ -713,6 +713,36 @@ def cmd_bulb14_stat(sh) -> int:
     return 0
 
 
+def cmd_staple_on(backend, sh, staple_ko: Path) -> int:
+    mods = sh("/bin/busybox cat /proc/modules 2>/dev/null || true")
+    if "a7r3_staple " in mods:
+        print("[*] a7r3_staple 已加载，跳过重复 insmod")
+    else:
+        ko_bytes = validate_arm32_kmod_elf(staple_ko)
+        check_tmpbt_space(sh, len(ko_bytes) + 4096)
+        upload_tmpbt(backend, sh, "/tmp_bt/a7r3_staple.ko", ko_bytes)
+        _run_insmod(sh, "/tmp_bt/a7r3_staple.ko", "a7r3_staple")
+        print(f"[+] insmod /tmp_bt/a7r3_staple.ko 成功 ({len(ko_bytes)} bytes)")
+    print(sh("/bin/busybox dmesg | /bin/busybox grep a7r3_staple | /bin/busybox tail -n 10 || true"))
+    return 0
+
+
+def cmd_staple_off(sh) -> int:
+    rm_out = sh(
+        "/bin/busybox rmmod a7r3_staple 2>&1; echo RMMOD_RC_$?; "
+        "/bin/busybox rm -f /tmp_bt/a7r3_staple.ko"
+    )
+    print(rm_out)
+    print(sh("/bin/busybox dmesg | /bin/busybox grep a7r3_staple | /bin/busybox tail -n 10 || true"))
+    return 0
+
+
+def cmd_staple_stat(sh) -> int:
+    print(sh("/bin/busybox grep -E 'a7r3_staple|a7r3_fl4' /proc/modules 2>/dev/null || echo '(no staple/fl4 module loaded)'"))
+    print(sh("/bin/busybox dmesg | /bin/busybox grep -E 'a7r3_staple|staple' | /bin/busybox tail -n 20 || true"))
+    return 0
+
+
 def cmd_deploy(
     backend,
     sh,
@@ -830,7 +860,7 @@ def main() -> int:
         "action",
         nargs="?",
         default="deploy",
-        choices=("deploy", "open", "status", "quit", "probe-lut", "lut-stat", "bulb14-on", "bulb14-off", "bulb14-stat"),
+        choices=("deploy", "open", "status", "quit", "probe-lut", "lut-stat", "bulb14-on", "bulb14-off", "bulb14-stat", "staple-on", "staple-off", "staple-stat"),
     )
     ap.add_argument("--so", type=Path, default=SDK_DIR / "build" / "demo_native_tab7_ram.so")
     ap.add_argument("--open", action="store_true", help="Open add-on card immediately after deploy")
@@ -840,6 +870,7 @@ def main() -> int:
     ap.add_argument("--lut-bundle", type=Path, default=None, help="Optional ZVLOOK01 .bin bundle to upload to /tmp_bt/a7r3_looks.bin")
     ap.add_argument("--probe-ko", type=Path, default=SDK_DIR / "build" / "a7r3_lut_probe.ko")
     ap.add_argument("--bulb14-ko", type=Path, default=SDK_DIR / "build" / "a7r3_bulb14.ko")
+    ap.add_argument("--staple-ko", type=Path, default=SDK_DIR / "build" / "a7r3_staple.ko")
     args = ap.parse_args()
 
     require_usb_runtime()
@@ -870,6 +901,8 @@ def main() -> int:
         if not args.bulb14_ko.is_file() and args.bulb14_ko == default_bulb14_ko and prebuilt_bulb14_ko.is_file():
             args.bulb14_ko = prebuilt_bulb14_ko
         validate_arm32_kmod_elf(args.bulb14_ko)
+    elif args.action == "staple-on":
+        validate_arm32_kmod_elf(args.staple_ko)
 
     with open_usb_drivers() as driver:
         dev = ensure_service_terminal(driver, force=args.force)
@@ -897,6 +930,12 @@ def main() -> int:
             return cmd_bulb14_off(sh)
         if args.action == "bulb14-stat":
             return cmd_bulb14_stat(sh)
+        if args.action == "staple-on":
+            return cmd_staple_on(backend, sh, args.staple_ko)
+        if args.action == "staple-off":
+            return cmd_staple_off(sh)
+        if args.action == "staple-stat":
+            return cmd_staple_stat(sh)
         if args.action == "open":
             sh(": > /tmp_bt/addon_open")
             time.sleep(0.3)

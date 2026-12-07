@@ -269,3 +269,96 @@ VPS/SPS/PPS 三个槽保持原函数，只参与安装前虚表校验。页保�
 - 机内回放「无法显示」，电脑播放正常。回放期 `dec_start` 参数里没有宽高，怀疑 VPS/SPS/PPS 未从 `hvcC` 取到，**尚未定位**。
 - 播放 proxy 曾出现黑屏卡死，未复现定位。
 - 只覆盖原厂 4K XAVC S 100M/60M 两档；其他分辨率或档位不满足转换条件，保持原厂 H.264。
+
+---
+
+## 10. 追焦引擎（BT → STAPLE）、动物模式互斥与跨机型对比
+
+### BT → STAPLE 纯内存追焦替换（拍照 + 视频均已实机验证）
+
+- 内核控制字：`A7R3_LUT_FD_STAPLE = 0x7E63`（见 `src/kmod/a7r3_staple_data.h`、`a7r3_fl4.ko`、`a7r3_staple.ko`）。
+- 菜单开关：拓展菜单 第 4 页第 1 项「STAPLE 追踪增强」，`PROC_ID_EXT_STAPLE = 0x7f3d`，字符串 `0x7f010440 / 0x7f010441`（`PROC_ID_EXT_MAX` 抬至 `0x7f3d`）。
+- 实机验证记录：拍照实时取景（`human_hits=32906`，环状轨迹实时跟随移动、`err=0`）与视频模式触屏追踪（修复前因 `err=11` 绿框静止、修复后流畅追焦）均已实测通过。
+- RTOS 端（`av-cam.bin`，基址 `0x635c6000`）14 处热补丁位（`A7R3_STAPLE_SITES` 13 处 + `0x63b03bd0` 特征回调蹦床 1 处）：
+  - `0x63b04904`：`StartMonObject_BT` 调用点 `bl 0x63b036c4` → `bl 0x63b03960`（`StartMonObject_STAPLE`）
+  - `0x63b03bd0`：`StartMonObject_STAPLE` 特征回调绑定蹦床；按 `fc_top + 258`（`is_animal`）分流，人像/通用模式继续绑定 `FeatureMonObjForFace`（`0x643aee50`）与 `SequenceMonFace`，动物模式保留 `FeatureMonObjForAnimal`（`0x643aee5c`）与 `SequenceMonAnimal`
+  - `0x646f980c`：API 表 `ExecApiStartTrackInit_BT (0x63b0710d)` → `ExecApiStartTrackInit_STAPLE (0x63b0702d)`
+  - `0x63b0685e`：`CancelTracking`（消息事件 `7 → 10`，目标 `#234 → #236`）
+  - 触摸追踪：`0x63b07334`（`#234 → #236`）、`0x63b0ce18`（ev `4 → 6`）、`0x63b0ce7a`（ev `5 → 7`）
+  - 人脸交接与重初始化：`0x63b0451a`（`#234 → #236`）、`0x63b0c70e`（ev `6 → 8`）、`0x63b076b6`（`#234 → #236`）、`0x63b0d734`（ev `4 → 6`）
+  - 视频模式 `StapleWork` 修复（原版在 `[FCTop + 0x18c] != 1` 即视频 LV 下写 `work_buf_select = 0`，导致 `0x6378937e` 调 `GetStapleWorkE()` 取到 `NULL` / 未打开的 SA 槽 `0x3c` 并返回 `err=11`；强制改为 `r2 = 1` 复用 `CAM INIT` 已打开的 `StapleWork` `0x641fd1e0` / SA 槽 `0x3b`）：
+    - `0x63d91a62`（2B）：`movne r2, #0`（`00 22`）→ `movne r2, #1`（`01 22`）
+    - `0x63d91bd0`（2B）：`movs r2, #0`（`00 22`）→ `movs r2, #1`（`01 22`）
+    - `0x63d9250a`（2B）：`movs r2, #0`（`00 22`）→ `movs r2, #1`（`01 22`）
+
+### 拍照点触实时追踪（实验研究备忘，未合入 Tab 7 主线）
+
+> 状态说明：本节对应未合入主线的实验原型代码（暂存于未追踪文件 `a7r3_touch_track.*` / `a7r3_ttrack*`），尚未接线至 `a7r3_fl4.ko` 与 Tab 7。另已查明拍照闭「中心锁定 AF」时失败的已知关键原因：`cam_ctx + 0x85d`（`SET_OBJECT_TRACKING_MODE` / `PID 0x40a6`）为 `0`，以及 `getObjectTrackingStatus()` 关闭态返回 `3` 而非 `0`。
+
+- RTOS 端（`av-cam.bin`，基址 `0x635c6000`）5 处触摸追踪热补丁位（内核控制字 `A7R3_LUT_FD_TTRACK = 0x7E64`，见 `src/kmod/a7r3_ttrack_data.h`、`a7r3_fl4.ko` 及独立可卸载 `a7r3_ttrack.ko`）：
+  - `0x63917ff4`（4B）：`bl #0x6391a29c`（`02 f0 52 f9`）→ `movs r0, #0; nop`（`00 20 00 bf`）；跳过 ScanAF 分流，使拍照实时取景下收到的 LIRO `0x3019` 也走 `0x6391a914 -> ExecApiNotifyStartTouch`（`[fc+0x434]=1`）并透传至 `SequenceMonObject_STAPLE`。
+  - `0x63b0489a`（2B）：`b #0x63b048d2`（`1a e0`）→ `b #0x63b048a4`（`03 e0`）；`FCTop_Start` 在未开原厂「锁定 AF」且 `o=t=b=0` 时不跳过主体追踪准备分支。
+  - `0x63b048bc`（2B）：`cbz r3, #0x63b048d2`（`4b b1`）→ `nop`（`00 bf`）；即使 `sa_smod` 活跃且 `o=t=b=0`，仍继续检查 `[r4+0xf7]` 路径。
+  - `0x63b048c4`（2B）：`cbnz r3, #0x63b04900`（`e3 b9`）→ `b #0x63b04900`（`1c e0`）；无条件启动 `StartMonObject_STAPLE`（保留上方 `0x63b04870..0x63b04886` 动物模式直通分支不动）。
+  - `0x63d99e2c`（2B）：`cbnz r3, #0x63d99e44`（`53 b9`）→ `nop`（`00 bf`）；`FeatureTouch1::run` 在开启人脸/人眼优先 AF（`PARAMID_FACE_AF_MODE_ACT != 0` 导致 `[FeatureTouch1+0x1c]=1`）时不跳过 `0x63b0d704`（`SetInitMeta`）、`0x63b0d760`（`ExecApiStartTrackInit_STAPLE`）与 `0x63b0d810`（`Send No Face`）。
+- 菜单开关：拓展菜单 第 4 页第 2 项「触摸实时追踪」，`PROC_ID_EXT_TOUCH_TRACK = 0x7f3e`，字符串 `0x7f010442 / 0x7f010443`（`PROC_ID_EXT_MAX` 抬至 `0x7f3e`）。启用时同时自动开启「STAPLE 追踪增强」与 `A7R3_LUT_FD_TTRACK`（`0x7E64`）5 处 RTOS 补丁。
+- 触发链路（同时挂钩静态照片 `viewUnified2.so` `ViewStlRec` 与视频 `viewUnified4.so` 两条 `.got.plt`）：
+  - `viewUnified2.so`（静态照片取景 `ViewStlRec` 主视图，开机常驻，`PT_LOAD #2` `0x0083a528..0x00ab78dc` 为 RW，`.plt[0]` = `0x00152c38`）：
+    - `0x008cd39c` / `0x008cb21c`（`.got.plt`）：`doTouchFlexSpotOn` / `doTouchFlexSpotOff`
+    - `0x008cb794`（`.got.plt`）：`requestModelExecuteSetAfAreaModeFlex`（触摸返回点 LR：`0x001c3894 / 0x001c57d0 / 0x001c5cbe / 0x001c5fd6 / 0x001c655c / 0x001c72f2 / 0x001c98f0 / 0x001c9d52 / 0x005e6570 / 0x005e6694 / 0x005e6d26 / 0x005e7350`）
+    - `0x008cbd40`（`.got.plt`）：`requestModelExecuteSetAfAreaModeExpandedFlex`（触摸返回点 LR：`0x001c5848 / 0x001c5e8a / 0x001c5f58 / 0x001c65b8 / 0x001c7344 / 0x001c9952 / 0x001c9dc0 / 0x005e6474 / 0x005e662a / 0x005e6cbc / 0x005e737a`）
+    - `0x008ccb30` / `0x008cd310`（`.got.plt`）：`resetFlexPoints` / `resetExpFlexPoints`
+  - `viewUnified4.so`（视频/S&Q 视图，`PT_LOAD #2` `0x002801f4..0x002ab6cc` 为 RW，无 `PT_GNU_RELRO`；懒加载后由 `try_hook_vu4` 通过 `/proc/self/maps` 原子挂钩，`.plt[0]` = `0x0005deec`）：
+    - `0x0029f7c4`（`.got.plt`）：`_ZN28CmnViewModelWrpCameraTouchAf17doTouchFlexSpotOnEii`（广域/区/中间触摸对焦入口 `0x000eecca`，在 `getFocusMode()==2` 与 `doAdjustAtBoundaryForSpot` 之后调用，`0x000eed68`）
+    - `0x0029ecc8`（`.got.plt`）：`_ZN28CmnViewModelWrpCameraTouchAf18doTouchFlexSpotOffEv`（4 处取消路径：`0x001983ec / 0x00198570 / 0x001a21e2 / 0x001a2292`）
+    - `0x0029e804`（`.got.plt`）：`_ZN12CmnViewFocus36requestModelExecuteSetAfAreaModeFlexEiib`（自由点触摸调用返回点 LR `0x000c5b64 / 0x000c648a`，区分摇杆/方向键 `0x000c7748`）
+    - `0x0029f054`（`.got.plt`）：`_ZN12CmnViewFocus44requestModelExecuteSetAfAreaModeExpandedFlexEiib`（扩展自由点触摸调用返回点 LR `0x000c59ea / 0x000c62ce`，区分摇杆/方向键 `0x000c789e`）
+    - `0x0029f7a8` / `0x0029ee68`（`.got.plt`）：`CmnViewFocus::resetFlexPoints` / `resetExpFlexPoints`（自由点/扩展自由点取消时同步调用 `setTouchModeoff()`）
+  - 重定向至 `viewUnified2.so`（与 `A7R4 v1.20` `viewUnified2.so::doTrackingOn` `+0x00578a23` 同构且共用同一 `doAdjustAtBoundaryForSpot` OSD 坐标空间）：
+    - `0x00389fb5`（Thumb）：`CmnViewModelWrpCamTracking::doTrackingOn(int x, int y)`（内部调 `CmnViewFocus::doConvertCoordOsdtoYuv` `+0x003dc281` 并 `(v+5)/10`，随后向 `"model/CAMERA"` 下发 `exec 0xb`，含 `0x468=1, 0x319=Point(x,y), 0x1cc=0` → `libObj.so` `MSGID_TOUCH_SCAN_CMD` `0x752c` → `SequenceTouchScanLockOn` → RTOS `0x3019` → `fc_feature_touch` STAPLE）
+    - `0x00389e71`（Thumb）：`CmnViewModelWrpCamTracking::getObjectTrackingStatus()`
+    - `0x002c4271`（Thumb）：`CmnViewModelWrpCameraTouchMode::setTouchModeoff()`（发送 `"model/CAMERA"` `exec 0xd` → `libObj.so` `MSGID_TOUCH_OFF_CMD` `0x752e`；当追踪激活时随取消路径同步清除）
+    - `0x002ce97d` / `0x002ceaa9`（Thumb）：`doTouchFlexSpotOn` / `doTouchFlexSpotOff` 原目标
+    - `0x003df325` / `0x003de6e5` / `0x003dfa49` / `0x003de879`（Thumb）：`requestModelExecuteSetAfAreaModeFlex` / `ExpandedFlex` / `resetFlexPoints` / `resetExpFlexPoints` 原目标
+
+### 动物识别模式禁用锁定 AF / 触摸追踪的两层限制
+
+1. **Linux 用户态互斥矩阵（`libObj.so`）**：
+   - `+0x00bf28ac..+0x00bf2be0`：当 `VALUEID_DETECTION_TARGET_MODE_ANIMAL_COMMON`（`#2948 = 0x0b84`）生效时，对全部 12 项锁定 AF 参数（`AF_AREA_DEFINITION_TRACKING_*` / `REGISTERED_AF_*` / `ALT_*`）及 `VALUEID_OBJECT_TRACKING_OFF`（`#745`）返回抑制码 `58 (0x3a)` 强迫置 OFF 并变灰。
+   - `+0x00bb76e4`、`+0x00bb7804`、`+0x00bbb3ea`、`+0x00bbf0f0`：反向互斥。
+2. **RTOS 底层拦截（`av-cam.bin`）**：
+   - `0x63daed78`（`isAnimalDetectionTargetMode()`，读 `[0x645f7ff0 + 2160]`）；被 `0x63bb5792`、`0x63bb57e4` 调用拦截追踪。
+   - `0x63b0486a..0x63b04886`：`fc_top` 总调度在动物模式下直接启动 `StartMonObject_STAPLE` + `StartMonAnimal` 并 `b 0x63b048d2` 跳过锁定 AF 分支——因为动物眼识别（`sa_aed.bin`，1.08 MB）占用了唯一 1 个 `SequencePool<Staple::SequenceMonObject, 1>` 实例及 ZIMA 资源掩码 `0x80 | 0x200`（与 BT 冲突）。
+   - `0x635ceca2`：`Scanless NG because of Animal AF`。
+
+### 人眼识别流水线 & 跨机型对比（A7R3 v3.10 vs ZV-E10 v2.03）
+
+- **人眼 / 人脸识别（`SequenceMonFace`）**：`FDT/IRO2G` 硬件初检 + `sa_drt.bin` + `sa_udrt.bin` + `drt_dic.bin` + `EDT` 瞳孔定位 + `sa_dtcf.bin`（眼部相关滤波）+ `sa_smod.bin` + `sa_seg.bin`，完全不占用 STAPLE 槽位。
+- **对比 ZV-E10 v2.03（同代 BIONZ X 实时追踪架构，与 A7R4 同源）**：
+  - `/usr/sabin/` 下 `sa_staple.bin`、`sa_drt.bin`、`sa_udrt.bin`、`sa_dtcf.bin`、`sa_bayes_tracker.bin`、`sa_bayes_tracker_edge.bin`、`sa_smod.bin` **SHA256 与 A7R3 完全逐字节一致**。
+  - ZV-E10 新增 `udrt_dic1.bin`、`udrt_dic2.bin`，以及 `av-cam.bin` 上层交接胶水：`FC/Alg/fc_alg_transfer_to_animal.cpp`、`FC/Alg/judge_tracking_face/fc_alg_judge_tracking_face.cpp`、`FC/aed/search_region_resolver.cpp`、`FC/common/fc_common_tracking_sender.cpp`（`StapleAdjust`）。
+- **Mark / 待后续实测：小脸与人眼门限对比（A7R3 v3.10 vs A7R4 v1.20）**：
+  - **`EDTSA` 两道硬编码小脸门限**（`<= 39 px @ QVGA 320×240` 直接拒绝，即要求人脸宽 `>= 40 px @ QVGA / 80 px @ VGA`，占画幅宽 12.5%，A7R3 与 A7R4 完全一致）：
+    - 上层准入 `DrvEdt::CanStart`：A7R3 `0x63d9627e` / A7R4 `0x63df0144` 均为 `cmp r3, #0x27`（另有节点置信度门限 A7R3 `0x63d9628c` / A7R4 `0x63df0152`: `cmp r2, #2`）；
+    - 底层驱动 `EDTSA / idt_edt_start`：A7R3 `0x6377949c` / A7R4 `0x63773e0c` 均为 `cmp r3, #0x27`（报 `[TRK]: [EDTSA] Face size is too small : %d`）；内部按 `40~79` / `80~159` / `>=160 px` 分三档选用 VGA / QVGA / 160 图层。留待后续纯 RAM 同时将两处 `#0x27` 下调（如 `#0x17` = `24 px @ QVGA / 48 px @ VGA`），实测 Core3 眼部检测 SA 固件是否放行或拦截。
+  - **`Backup.bin` 调优表对比（`0x00050302`~`0x00050305`，256 B/块）**：
+    - `0x00050302`（加载至 A7R3 RAM `0x64631f98`，FDT 金字塔与检测阈值主表）：已开启 VGA `640×480` 双条带切分（`+0xf0 = 1`，`0x63ccaaa2` 硬上限 `640×480`）与全 22 层金字塔（`+0x02 = 0, +0x03 = 22`，最细底窗口 `24 px @ VGA`）；A7R3 与 A7R4 的 FDT 检测阈值区逐字节完全相同，整块仅 `+0xe0` 差 1 字节（A7R3=`8` vs A7R4=`3`，在 `0x63b00338` / `0x63b00504` 控制人脸与追踪框衔接等待帧数）。
+    - `0x00050303`（加载至 A7R3 RAM `0x643ab344`）仅差 10 字节（`+0x27, +0x2d, +0x37..0x3a, +0xad, +0xbc..0xbe`，属追踪/融合策略参数）；`0x00050304` 与 `0x00050305` 为 0 差异。
+
+---
+
+## 11. 白平衡（AWB / CC / IE / SACC）算法入口定位
+
+A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-cam.bin`（`0x635c6000`）RTOS 侧，核心代码集中在 **`0x63ac5000..0x63af8000`** 与下游矩阵/增益输出区 **`0x63d7b000..0x63d85000`**：
+
+| 模块 / 函数 / 任务 | `av-cam.bin` 定位地址 | 职责说明 |
+| --- | --- | --- |
+| `CAM_AWB` RTOS 任务 | `0x63ac5cec`（`SetAffinity_CAM_AWB`）、任务名 `0x63f5f30e` | 独立高优相机白平衡计算任务 |
+| `CC miniRaw` + `OPD` + `FaceInfo` | `0x63ad899a`、`0x63f5ec2f`、`0x63f5e3e2` | 白平衡输入：缩略 Raw 网格统计（miniRaw）、OPD 光测统计、人脸肤色/位置信息 |
+| `IE`（Illuminant Estimation）光源估计 | `0x63ad619a`（Get）、`0x63ad734c` / `0x63ad7590`（Set） | `[LightNum][MapNum]` 多光源置信度与色温/偏色权重图计算 |
+| `CalAwbAim()` 白平衡目标增益 | `0x63ad61be`、`0x63ae5468`（字符串 `0x63f5fdf9 / 0x63f5fe16`） | 结合场景与曝光 ID 算得 `AwbRawAim`，写入 `[r3, #672/#674]`（R/B Gain，如 `0x63ae5432..0x63ae543e`） |
+| `PreReview_*DevelopParam()` / `CalLpfBuf` | `0x63ac678c`、`0x63ac6884`、`0x63ac6d00` | 管理 `AimR/AimB`、`EfctR/EfctB`、`ContR/ContB` 与时间域低通滤波平滑（LV/连拍防闪烁） |
+| `BolAsyncLV_Write/ReadCcInfo()` | `0x63ac69be`、`0x63ac6a4e` | 异步实时取景色彩信息（`ratioR`、`ratioB`、`area`、`class`）及闪光灯 `StrbPre` 前后比值补偿 |
+| `SACC`（`Stage_SACC.cpp`） | `0x63ac52a8`（`SetSACCSaEndParam`） | ZIMA DSP 局部色彩/WB 后处理阶段 |
+| `LIRO SET_WB_MODE` | 字符串 `0x63f76da6`（`SET_WB_MODE[%d: %d: %d: %d: %d]`） | 接收菜单白平衡模式、微调与色温参数下发 |
+

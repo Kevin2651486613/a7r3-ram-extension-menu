@@ -198,6 +198,16 @@ def main() -> int:
         lld,
         objcopy,
         readelf,
+        [KMOD_DIR / "a7r3_staple.c"],
+        [KMOD_DIR / "meta_staple.S"],
+        BUILD_DIR / "a7r3_staple.ko",
+        need_cleanup=True,
+    )
+    build_ko(
+        clang,
+        lld,
+        objcopy,
+        readelf,
         [KMOD_DIR / "a7r3_hevc_probe.c"],
         [KMOD_DIR / "meta_hevc_probe.S"],
         BUILD_DIR / "a7r3_hevc_probe.ko",
