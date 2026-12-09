@@ -17,7 +17,9 @@
 #include "a7r3_focus_bracket.h"
 #include "a7r3_video_mod.h"
 #include "a7r3_display_cal.h"
+#include "a7r3_long_exp.h"
 #include "a7r3_perf_fix.h"
+#include "a7r3_config.h"
 #include "a7r3_native_tab7.h"
 
 #define GATE_ARM  "/tmp_bt/addon_arm"
@@ -73,10 +75,12 @@ static void *native_tab7_worker(void *arg)
     a7r3_display_cal_install();
     a7r3_perf_fix_install();
     a7r3_lut_view_install();
+    a7r3_long_exp_install();
 
     if (a7r3_native_tab7_install() != 0) {
         a7r3_log_str("SDK_TAB7_INSTALL_ERR\n");
     } else {
+        (void)a7r3_config_load_and_apply();
         /* Success feedback for EXEC / RAM load: the add-on is installed and menu hooks are live. */
         a7r3_fb_toast_show("EXT LOADED", 2500u);
         a7r3_log_str("SDK_TOAST_SHOWN\n");
@@ -94,6 +98,7 @@ static void *native_tab7_worker(void *arg)
         if ((unsigned)(now - last_gate_ms) >= 200u) {
             last_gate_ms = now;
             if (a7r3_file_exists(GATE_QUIT)) {
+                a7r3_config_shutdown();
                 a7r3_input_set_ev_dial_shield(0);
                 a7r3_dual_hud_set_enabled(0);
                 a7r3_pb_focus_set_enabled(0);
@@ -104,6 +109,7 @@ static void *native_tab7_worker(void *arg)
                 a7r3_lut_select(0);
 
                 a7r3_native_tab7_remove();
+                a7r3_long_exp_remove();
                 a7r3_lut_view_remove();
                 a7r3_perf_fix_set_enabled(0);
                 a7r3_perf_fix_remove();
@@ -141,6 +147,7 @@ static void *native_tab7_worker(void *arg)
         if ((unsigned)(now - last_dcal_ms) >= 150u) {
             last_dcal_ms = now;
             a7r3_display_cal_tick();
+            a7r3_config_tick();
         }
 
         a7r3_gesture_tick();
@@ -149,6 +156,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_frame_mask_tick();
         a7r3_lut_view_tick();
         a7r3_display_cal_view_tick();
+        a7r3_long_exp_tick();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

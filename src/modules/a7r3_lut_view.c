@@ -1,5 +1,6 @@
 #include "a7r3_lut_view.h"
 #include "a7r3_lut_view_font.h"
+#include "a7r3_config.h"
 #include "a7r3_lut.h"
 #include "a7r3_menu_touch.h"
 #include "a7r3_display_cal.h"
@@ -494,6 +495,7 @@ static void close_panel(int commit)
         restore_lut_snapshot();
         a7r3_log_hex("SDK_LUTVIEW_CANCEL=", (unsigned long)g_snap_lut);
     } else {
+        a7r3_config_mark_dirty();
         a7r3_log_hex("SDK_LUTVIEW_OK=", (unsigned long)g_cur_lut);
     }
 

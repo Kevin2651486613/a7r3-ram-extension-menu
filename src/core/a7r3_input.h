@@ -76,6 +76,7 @@ void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb);
 /* Optional synchronous physical-key interceptor (return 1 to consume/drop event). */
 typedef int (*a7r3_key_intercept_cb)(unsigned code, unsigned status);
 void a7r3_input_set_key_intercept_cb(a7r3_key_intercept_cb cb);
+void a7r3_input_set_long_exp_cb(a7r3_key_intercept_cb cb);
 void a7r3_input_set_shortcut_cb(a7r3_key_intercept_cb cb);
 void a7r3_input_set_panel_cb(a7r3_key_intercept_cb cb);
 
@@ -107,6 +108,7 @@ unsigned a7r3_input_native_activity_seq(void);
 int  a7r3_input_send_key_click(unsigned key_code, unsigned hold_ms);
 int  a7r3_input_send_key_click_passthrough(unsigned key_code, unsigned hold_ms);
 int  a7r3_input_send_key_state(unsigned key_code, unsigned status);
+int  a7r3_input_send_osal_raw(unsigned qid, const void *data, unsigned size);
 void a7r3_input_set_touch_tap_watch(int enable);
 int  a7r3_input_poll_touch_tap(int *out_x, int *out_y);
 

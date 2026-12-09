@@ -1,6 +1,6 @@
 #include "a7r3_display_cal.h"
 #include "a7r3_display_cal_font.h"
-#include "a7r3_shutter_sfx.h"
+#include "a7r3_config.h"
 #include "a7r3_lut_view.h"
 #include "a7r3_menu_touch.h"
 #include "a7r3_fb.h"
@@ -20,9 +20,6 @@
 
 #define VPH_SNAP_PATH       "/tmp_bt/vph_lcd_stock.bin"
 #define VPH_SNAP_MAGIC      0x56504832u /* "VPH2" */
-
-#define DCAL_SD_DIR         "A7R3EXT"
-#define DCAL_SD_REL_PATH    "A7R3EXT\\DCAL.CFG"
 
 /* Sidebar geometry & timing */
 #define DC_PANEL_W          168
@@ -108,7 +105,6 @@ static volatile int g_hold_fired;
 static volatile unsigned g_hold_start_ms;
 static volatile unsigned g_hold_key;
 static volatile unsigned g_short_reinject_key;
-static volatile int g_req_save_sd;
 static volatile int g_req_s1_close;
 static volatile unsigned g_nav_ring[NAV_RING_SZ];
 static volatile unsigned g_nav_head;
@@ -456,203 +452,6 @@ static int apply_current_locked(void)
 }
 
 /* =========================================================================
- * SD Card Persistence (A7R3EXT\DCAL.CFG)
- * ========================================================================= */
-
-static const char *const k_cfg_keys[A7R3_DCAL_PARAM_COUNT] = {
-    "temp", "tint", "sat", "hue", "r_gain", "g_gain", "b_gain"
-};
-
-static char *cfg_append_str(char *dst, const char *end, const char *s)
-{
-    while (*s && dst < end)
-        *dst++ = *s++;
-    return dst;
-}
-
-static char *cfg_append_sint(char *dst, const char *end, int v)
-{
-    int tens = 0;
-    if (dst >= end)
-        return dst;
-    if (v < 0) {
-        *dst++ = '-';
-        v = -v;
-    }
-    while (v >= 10) {
-        tens++;
-        v -= 10;
-    }
-    if (tens > 0 && dst < end)
-        *dst++ = (char)('0' + tens);
-    if (dst < end)
-        *dst++ = (char)('0' + v);
-    return dst;
-}
-
-static unsigned format_sd_cfg(char *buf, unsigned cap)
-{
-    char *p = buf;
-    char *end = buf + cap;
-    int i;
-
-    p = cfg_append_str(p, end, "# A7R3 Display Calibration\n");
-    p = cfg_append_str(p, end, "preset=");
-    p = cfg_append_sint(p, end, g_preset);
-    if (p < end) *p++ = '\n';
-    p = cfg_append_str(p, end, "side=");
-    p = cfg_append_sint(p, end, g_side);
-    if (p < end) *p++ = '\n';
-    p = cfg_append_str(p, end, "s1_exit=");
-    p = cfg_append_sint(p, end, g_s1_exit);
-    if (p < end) *p++ = '\n';
-    p = cfg_append_str(p, end, "shortcut=");
-    p = cfg_append_sint(p, end, g_shortcut_mode);
-    if (p < end) *p++ = '\n';
-
-    for (i = 0; i < A7R3_DCAL_PARAM_COUNT; i++) {
-        p = cfg_append_str(p, end, k_cfg_keys[i]);
-        if (p < end) *p++ = '=';
-        p = cfg_append_sint(p, end, g_params[i]);
-        if (p < end) *p++ = '\n';
-    }
-    return (unsigned)(p - buf);
-}
-
-static int str_eq_len(const char *a, unsigned alen, const char *b)
-{
-    unsigned i = 0u;
-    while (i < alen && b[i]) {
-        if (a[i] != b[i])
-            return 0;
-        i++;
-    }
-    return (i == alen && b[i] == '\0');
-}
-
-static int parse_sint(const char *s, unsigned len, int *out_val)
-{
-    unsigned i = 0u;
-    int sign = 1;
-    int v = 0;
-    int digits = 0;
-
-    while (i < len && (s[i] == ' ' || s[i] == '\t'))
-        i++;
-    if (i < len && (s[i] == '+' || s[i] == '-')) {
-        if (s[i] == '-')
-            sign = -1;
-        i++;
-    }
-    while (i < len && s[i] >= '0' && s[i] <= '9') {
-        if (v < 100)
-            v = v * 10 + (int)(s[i] - '0');
-        digits++;
-        i++;
-    }
-    if (digits == 0)
-        return 0;
-    *out_val = v * sign;
-    return 1;
-}
-
-static void parse_sd_cfg(const char *buf, int len)
-{
-    int pos = 0;
-
-    while (pos < len) {
-        int ls = pos;
-        int le;
-        int eq = -1;
-        int k;
-
-        while (pos < len && buf[pos] != '\n' && buf[pos] != '\r') {
-            if (eq < 0 && buf[pos] == '=')
-                eq = pos;
-            pos++;
-        }
-        le = pos;
-        while (pos < len && (buf[pos] == '\n' || buf[pos] == '\r'))
-            pos++;
-
-        if (ls >= le || buf[ls] == '#' || eq <= ls)
-            continue;
-
-        {
-            const char *key = buf + ls;
-            unsigned klen = (unsigned)(eq - ls);
-            const char *val_s = buf + eq + 1;
-            unsigned vlen = (unsigned)(le - (eq + 1));
-            int val = 0;
-
-            if (!parse_sint(val_s, vlen, &val))
-                continue;
-
-            if (str_eq_len(key, klen, "preset")) {
-                g_preset = clamp_int(val, 0, A7R3_DCAL_PRESET_COUNT - 1);
-                continue;
-            }
-            if (str_eq_len(key, klen, "side")) {
-                g_side = clamp_int(val, 0, A7R3_DCAL_SIDE_COUNT - 1);
-                continue;
-            }
-            if (str_eq_len(key, klen, "s1_exit")) {
-                g_s1_exit = val ? 1 : 0;
-                continue;
-            }
-            if (str_eq_len(key, klen, "shortcut")) {
-                g_shortcut_mode = clamp_int(val, 0, A7R3_DCAL_SHORTCUT_COUNT - 1);
-                continue;
-            }
-            for (k = 0; k < A7R3_DCAL_PARAM_COUNT; k++) {
-                if (str_eq_len(key, klen, k_cfg_keys[k])) {
-                    g_params[k] = clamp_int(val, A7R3_DCAL_SLIDER_MIN, A7R3_DCAL_SLIDER_MAX);
-                    break;
-                }
-            }
-        }
-    }
-}
-
-static void load_sd_config_on_boot(void)
-{
-    uint8_t buf[512];
-    int n = a7r3_shutter_sfx_read_sd_file(DCAL_SD_REL_PATH, buf, sizeof(buf) - 1u);
-    if (n <= 0)
-        return;
-    buf[n] = '\0';
-
-    dcal_lock_acquire();
-    parse_sd_cfg((const char *)buf, n);
-    if (g_preset > A7R3_DCAL_PRESET_STOCK)
-        (void)apply_current_locked();
-    dcal_lock_release();
-
-    a7r3_log_hex("SDK_DCAL_SD_LOAD=", (unsigned long)g_preset);
-}
-
-static void execute_save_sd(void)
-{
-    char buf[256];
-    unsigned len;
-    int rc;
-
-    dcal_lock_acquire();
-    len = format_sd_cfg(buf, sizeof(buf));
-    dcal_lock_release();
-
-    rc = a7r3_shutter_sfx_write_sd_file(DCAL_SD_DIR, DCAL_SD_REL_PATH,
-                                        (const uint8_t *)buf, len);
-    if (rc >= 0) {
-        a7r3_log_hex("SDK_DCAL_SD_SAVE=", 1UL);
-        a7r3_fb_toast_show("DCAL SAVED", 1800u);
-    } else {
-        a7r3_log_hex("SDK_DCAL_SD_SAVE=", 0UL);
-        a7r3_fb_toast_show("DCAL SAVE ERR", 1800u);
-    }
-}
-
-/* =========================================================================
  * 1/4-Screen Live Calibration Sidebar (168x416 @ Left x=0 / Right x=472)
  * ========================================================================= */
 
@@ -941,6 +740,9 @@ static void close_view(int commit)
     (void)apply_current_locked();
     dcal_lock_release();
 
+    if (commit)
+        a7r3_config_mark_dirty();
+
     a7r3_log_hex(commit ? "SDK_DCAL_VIEW_OK=" : "SDK_DCAL_VIEW_CANCEL=",
                  (unsigned long)g_preset);
 }
@@ -1018,7 +820,6 @@ int a7r3_display_cal_install(void)
     g_hold_down = 0;
     g_hold_fired = 0;
     g_short_reinject_key = 0u;
-    g_req_save_sd = 0;
     g_req_s1_close = 0;
     g_rep_down = 0;
     g_rep_key = 0u;
@@ -1071,7 +872,6 @@ int a7r3_display_cal_install(void)
     g_dcal_ready = 1;
     dcal_lock_release();
 
-    load_sd_config_on_boot();
     a7r3_input_set_panel_cb(dcal_panel_cb);
 
     a7r3_log_hex("SDK_DCAL_READY=", 1UL);
@@ -1090,7 +890,6 @@ void a7r3_display_cal_remove(void)
     g_hold_down = 0;
     g_hold_fired = 0;
     g_short_reinject_key = 0u;
-    g_req_save_sd = 0;
     g_req_s1_close = 0;
     g_rep_down = 0;
     g_rep_key = 0u;
@@ -1172,6 +971,17 @@ void a7r3_display_cal_set_param(int param, int val)
         a7r3_log_hex("SDK_DCAL_PERR=", (unsigned long)(-rc));
 }
 
+void a7r3_display_cal_set_param_noapply(int param, int val)
+{
+    if (!g_dcal_ready || param < 0 || param >= A7R3_DCAL_PARAM_COUNT)
+        return;
+    val = clamp_int(val, A7R3_DCAL_SLIDER_MIN, A7R3_DCAL_SLIDER_MAX);
+
+    dcal_lock_acquire();
+    g_params[param] = val;
+    dcal_lock_release();
+}
+
 int a7r3_display_cal_get_shortcut(void)
 {
     return g_shortcut_mode;
@@ -1225,10 +1035,7 @@ void a7r3_display_cal_request_open_from_menu(void)
 
 void a7r3_display_cal_request_save_sd(void)
 {
-    if (!g_dcal_ready)
-        return;
-    g_req_save_sd = 1;
-    a7r3_dsb();
+    a7r3_config_request_save_now();
 }
 
 int a7r3_display_cal_is_view_open(void)
@@ -1309,12 +1116,6 @@ void a7r3_display_cal_view_tick(void)
 
     if (!g_dcal_ready)
         return;
-
-    if (g_req_save_sd) {
-        g_req_save_sd = 0;
-        a7r3_dsb();
-        execute_save_sd();
-    }
 
     now = a7r3_now_ms();
 

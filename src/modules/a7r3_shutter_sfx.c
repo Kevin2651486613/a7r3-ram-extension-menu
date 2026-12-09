@@ -1545,6 +1545,33 @@ int a7r3_shutter_sfx_write_sd_file(const char *dir_name, const char *rel_path,
         }
     }
 
+    /* Pass 1b: if writing into A7R3EXT, prefer the card that already hosts extension assets */
+    if (dir_name && str_len(dir_name) == 7u && a7r3_bytes_eq(dir_name, "A7R3EXT", 7u)) {
+        static const char *const anchors[3] = {
+            "A7R3EXT\\PLUGIN.SO",
+            "A7R3EXT\\FL4.KO",
+            "A7R3EXT\\DUALHUD.BIN",
+        };
+        for (i = 0; i < 26; i++) {
+            uint8_t probe[1];
+            unsigned a;
+            int has_anchor = 0;
+            if (!(drives & (1u << (unsigned)i)))
+                continue;
+            for (a = 0u; a < 3u; a++) {
+                if (sfx_read_sd_file_on_drive((char)('A' + i), anchors[a], probe, 1u) > 0) {
+                    has_anchor = 1;
+                    break;
+                }
+            }
+            if (has_anchor) {
+                int n = sfx_write_sd_file_on_drive((char)('A' + i), dir_name, rel_path, buf, len);
+                if (n >= 0)
+                    return n;
+            }
+        }
+    }
+
     /* Pass 2: create on the first writable mmc SD card */
     for (i = 0; i < 26; i++) {
         int n;

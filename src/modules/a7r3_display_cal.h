@@ -42,6 +42,7 @@ int  a7r3_display_cal_get_preset(void);
 void a7r3_display_cal_set_preset(int preset);
 int  a7r3_display_cal_get_param(int param);
 void a7r3_display_cal_set_param(int param, int val);
+void a7r3_display_cal_set_param_noapply(int param, int val);
 int  a7r3_display_cal_get_shortcut(void);
 void a7r3_display_cal_set_shortcut(int mode);
 int  a7r3_display_cal_get_side(void);

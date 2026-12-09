@@ -14,7 +14,9 @@
 #include "a7r3_focus_bracket.h"
 #include "a7r3_video_mod.h"
 #include "a7r3_display_cal.h"
+#include "a7r3_long_exp.h"
 #include "a7r3_perf_fix.h"
+#include "a7r3_config.h"
 #include "a7r3_sys.h"
 
 /* Verified A7R3 v3.10 viewUnified2.so & libObj.so offsets */
@@ -122,7 +124,10 @@
 #define PROC_ID_EXT_DCAL_SIDE        0x7f3b
 #define PROC_ID_EXT_DCAL_S1_EXIT     0x7f3c
 #define PROC_ID_EXT_STAPLE           0x7f3d
-#define PROC_ID_EXT_MAX              0x7f3d
+#define PROC_ID_EXT_CFG_AUTOSAVE     0x7f3e
+#define PROC_ID_EXT_CFG_SAVE         0x7f3f
+#define PROC_ID_EXT_LONG_EXP         0x7f40
+#define PROC_ID_EXT_MAX              0x7f40
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -286,6 +291,13 @@
 #define STR_SYN_DCAL_LVL_BASE     0x7f010420u /* 21 items: -10..0..+10 */
 #define STR_SYN_STAPLE_T          0x7f010440u
 #define STR_SYN_STAPLE_G          0x7f010441u
+#define STR_SYN_CFG_AUTO_T        0x7f010442u
+#define STR_SYN_CFG_AUTO_G        0x7f010443u
+#define STR_SYN_CFG_SAVE_T        0x7f010444u
+#define STR_SYN_CFG_SAVE_G        0x7f010445u
+#define STR_SYN_LEXP_T            0x7f010446u
+#define STR_SYN_LEXP_G            0x7f010447u
+#define STR_SYN_LEXP_OPT_BASE     0x7f010450u /* 4 items */
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
 struct cmn_setting_prop_rec {
@@ -491,6 +503,9 @@ DECL_TOGGLE_ITEM(g_p3_lut_scan, STR_SYN_LUT_SCAN_T, STR_SYN_LUT_SCAN_G, PROC_ID_
 DECL_TOGGLE_ITEM(g_p4_bulb14,   STR_SYN_BULB14_T,   STR_SYN_BULB14_G,   PROC_ID_EXT_BULB14)
 DECL_TOGGLE_ITEM(g_p4_aspect43, STR_SYN_ASPECT43_T, STR_SYN_ASPECT43_G, PROC_ID_EXT_ASPECT43)
 DECL_TOGGLE_ITEM(g_p4_staple,   STR_SYN_STAPLE_T,   STR_SYN_STAPLE_G,   PROC_ID_EXT_STAPLE)
+DECL_TOGGLE_ITEM(g_p4_cfg_auto, STR_SYN_CFG_AUTO_T, STR_SYN_CFG_AUTO_G, PROC_ID_EXT_CFG_AUTOSAVE)
+DECL_EXEC_ITEM  (g_p4_cfg_save, STR_SYN_CFG_SAVE_T, STR_SYN_CFG_SAVE_G, PROC_ID_EXT_CFG_SAVE)
+DECL_TOGGLE_ITEM(g_p4_lexp,     STR_SYN_LEXP_T,     STR_SYN_LEXP_G,     PROC_ID_EXT_LONG_EXP)
 DECL_TOGGLE_ITEM(g_p4_wifi5g,   STR_SYN_WIFI5G_T,   STR_SYN_WIFI5G_G,   PROC_ID_EXT_WIFI5G)
 DECL_TOGGLE_ITEM(g_p4_lut_hl,   STR_SYN_LUT_HL_T,   STR_SYN_LUT_HL_G,   PROC_ID_EXT_LUT_HIGHLIGHTS)
 DECL_TOGGLE_ITEM(g_p4_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_EXT_LUT_SHADOWS)
@@ -565,6 +580,8 @@ DECL_OPT_REC(g_opt_on_dcal_s1,  SONY_STR_ON,  STR_SYN_DCAL_S1_G,    SONY_ICON_ON
 DECL_OPT_REC(g_opt_off_dcal_s1, SONY_STR_OFF, STR_SYN_DCAL_S1_G,    SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_staple,   SONY_STR_ON,  STR_SYN_STAPLE_G,     SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_staple,  SONY_STR_OFF, STR_SYN_STAPLE_G,     SONY_ICON_OFF, SONY_STAT_OFF, 1u)
+DECL_OPT_REC(g_opt_on_cfg_auto, SONY_STR_ON,  STR_SYN_CFG_AUTO_G,   SONY_ICON_ON,  SONY_STAT_ON,  0u)
+DECL_OPT_REC(g_opt_off_cfg_auto,SONY_STR_OFF, STR_SYN_CFG_AUTO_G,   SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 
 /* Focus bracket direction options (0=Near->Far, 1=Far->Near) */
 DECL_OPT_REC(g_opt_fb_dir_far,  STR_SYN_FB_DIR_FAR,  STR_SYN_FB_DIR_G, 0u, 0u, 0u)
@@ -723,7 +740,7 @@ static struct cmn_setting_props g_dcal_side_opt_props[A7R3_DCAL_SIDE_COUNT];
 static struct cmn_setting_node g_dcal_side_nodes[A7R3_DCAL_SIDE_COUNT];
 static void *g_dcal_side_ptrs[A7R3_DCAL_SIDE_COUNT];
 
-static struct cmn_setting_node g_opt_nodes_onoff[24];
+static struct cmn_setting_node g_opt_nodes_onoff[26];
 static void *g_ev_opt_ptrs[2]         = { &g_opt_nodes_onoff[0],  &g_opt_nodes_onoff[1] };
 static void *g_dh_opt_ptrs[2]         = { &g_opt_nodes_onoff[2],  &g_opt_nodes_onoff[3] };
 static void *g_tch_opt_ptrs[2]        = { &g_opt_nodes_onoff[4],  &g_opt_nodes_onoff[5] };
@@ -736,6 +753,7 @@ static void *g_perf_opt_ptrs[2]       = { &g_opt_nodes_onoff[16], &g_opt_nodes_o
 static void *g_lutview_s1_opt_ptrs[2] = { &g_opt_nodes_onoff[18], &g_opt_nodes_onoff[19] };
 static void *g_dcal_s1_opt_ptrs[2]    = { &g_opt_nodes_onoff[20], &g_opt_nodes_onoff[21] };
 static void *g_staple_opt_ptrs[2]     = { &g_opt_nodes_onoff[22], &g_opt_nodes_onoff[23] };
+static void *g_cfg_auto_opt_ptrs[2]   = { &g_opt_nodes_onoff[24], &g_opt_nodes_onoff[25] };
 
 static struct cmn_setting_node g_pb_mode_nodes[3];
 static void *g_pb_mode_ptrs[3]   = {
@@ -786,8 +804,15 @@ static void *g_p3_ptrs[6] = {
     &g_p3_nodes[3], &g_p3_nodes[4], &g_p3_nodes[5]
 };
 
-static struct cmn_setting_node g_p4_nodes[2];
-static void *g_p4_ptrs[2] = { &g_p4_nodes[0], &g_p4_nodes[1] };
+static struct cmn_setting_prop_rec g_lexp_opt_recs[A7R3_LEXP_PRESET_COUNT][8];
+static struct cmn_setting_props g_lexp_opt_props[A7R3_LEXP_PRESET_COUNT];
+static struct cmn_setting_node g_lexp_opt_nodes[A7R3_LEXP_PRESET_COUNT];
+static void *g_lexp_opt_ptrs[A7R3_LEXP_PRESET_COUNT];
+
+static struct cmn_setting_node g_p4_nodes[5];
+static void *g_p4_ptrs[5] = {
+    &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4]
+};
 
 static struct cmn_setting_node g_sub_vid_nodes[5];
 static void *g_sub_vid_ptrs[5] = {
@@ -904,7 +929,7 @@ static void init_seq_opt_table(unsigned node_vptr,
 static void build_native_tree_nodes(unsigned node_vptr)
 {
     unsigned i;
-    static const struct cmn_setting_props *const onoff_props[24] = {
+    static const struct cmn_setting_props *const onoff_props[26] = {
         &g_opt_on_ev_props,       &g_opt_off_ev_props,
         &g_opt_on_dh_props,       &g_opt_off_dh_props,
         &g_opt_on_tch_props,      &g_opt_off_tch_props,
@@ -917,9 +942,10 @@ static void build_native_tree_nodes(unsigned node_vptr)
         &g_opt_on_lut_s1_props,   &g_opt_off_lut_s1_props,
         &g_opt_on_dcal_s1_props,  &g_opt_off_dcal_s1_props,
         &g_opt_on_staple_props,   &g_opt_off_staple_props,
+        &g_opt_on_cfg_auto_props, &g_opt_off_cfg_auto_props,
     };
 
-    for (i = 0u; i < 24u; i++)
+    for (i = 0u; i < 26u; i++)
         zero_node(&g_opt_nodes_onoff[i], node_vptr, NULL, 0, onoff_props[i]);
 
     zero_node(&g_fb_dir_nodes[0], node_vptr, NULL, 0, &g_opt_fb_dir_far_props);
@@ -1027,6 +1053,9 @@ static void build_native_tree_nodes(unsigned node_vptr)
     init_seq_opt_table(node_vptr, g_dcal_side_opt_recs, g_dcal_side_opt_props,
                        g_dcal_side_nodes, g_dcal_side_ptrs,
                        A7R3_DCAL_SIDE_COUNT, STR_SYN_LUTVIEW_SIDE_BASE, STR_SYN_DCAL_SIDE_G);
+    init_seq_opt_table(node_vptr, g_lexp_opt_recs, g_lexp_opt_props,
+                       g_lexp_opt_nodes, g_lexp_opt_ptrs,
+                       A7R3_LEXP_PRESET_COUNT, STR_SYN_LEXP_OPT_BASE, STR_SYN_LEXP_G);
 
     /* Page 1: Live-view, playback, and input enhancements */
     zero_node(&g_p1_nodes[0], node_vptr, g_dh_opt_ptrs,       2,                  &g_p1_dual_props);
@@ -1052,9 +1081,12 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p3_nodes[4], node_vptr, g_sub_dcal_page_ptrs, 3, &g_sub_dcal_root_props);
     zero_node(&g_p3_nodes[5], node_vptr, g_perf_opt_ptrs,      2, &g_p3_perf_props);
 
-    /* Page 4: Tracking AF enhancement + Reset all */
-    zero_node(&g_p4_nodes[0], node_vptr, g_staple_opt_ptrs, 2, &g_p4_staple_props);
-    zero_node(&g_p4_nodes[1], node_vptr, NULL, 0, &g_p2_rst_props);
+    /* Page 4: Extended long exposure + Tracking AF + SD config persistence + Reset all */
+    zero_node(&g_p4_nodes[0], node_vptr, g_lexp_opt_ptrs,     A7R3_LEXP_PRESET_COUNT, &g_p4_lexp_props);
+    zero_node(&g_p4_nodes[1], node_vptr, g_staple_opt_ptrs,   2,                      &g_p4_staple_props);
+    zero_node(&g_p4_nodes[2], node_vptr, g_cfg_auto_opt_ptrs, 2,                      &g_p4_cfg_auto_props);
+    zero_node(&g_p4_nodes[3], node_vptr, NULL,                0,                      &g_p4_cfg_save_props);
+    zero_node(&g_p4_nodes[4], node_vptr, NULL,                0,                      &g_p2_rst_props);
 
     /* Sub-menu 4: Video high-bitrate & 1080p oversampling settings */
     zero_node(&g_sub_vid_nodes[0], node_vptr, g_vid_en_opt_ptrs,  2,                       &g_vid_en_props);
@@ -1121,7 +1153,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
     zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
     zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
-    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 2, &g_page4_props);
+    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 5, &g_page4_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 4, &g_tab7_props);
 }
@@ -1266,6 +1298,9 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     static const char *const lutview_side_labels[A7R3_LUTVIEW_SIDE_COUNT] = {
         "左侧", "右侧"
     };
+    static const char *const lexp_preset_labels[A7R3_LEXP_PRESET_COUNT] = {
+        "关", "实用 (45\"-300\")", "1/3档 (40\"-120\")", "整档 (60\"-480\")"
+    };
 
     if (res_id >= STR_SYN_SFX_ITEM_BASE &&
         res_id < STR_SYN_SFX_ITEM_BASE + A7R3_SFX_MAX_TOTAL) {
@@ -1323,6 +1358,9 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     if (res_id >= STR_SYN_LUTVIEW_SIDE_BASE &&
         res_id < STR_SYN_LUTVIEW_SIDE_BASE + (unsigned)A7R3_LUTVIEW_SIDE_COUNT)
         return lutview_side_labels[res_id - STR_SYN_LUTVIEW_SIDE_BASE];
+    if (res_id >= STR_SYN_LEXP_OPT_BASE &&
+        res_id < STR_SYN_LEXP_OPT_BASE + (unsigned)A7R3_LEXP_PRESET_COUNT)
+        return lexp_preset_labels[res_id - STR_SYN_LEXP_OPT_BASE];
     if (res_id >= STR_SYN_VID_PRESET_BASE && res_id <= 0x7f0103ffu)
         return a7r3_video_mod_lookup_utf8(res_id);
 
@@ -1503,7 +1541,7 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_DCAL_BGAIN_T: return "蓝通道增益 (B)";
     case STR_SYN_DCAL_BGAIN_G: return "独立微调蓝色通道增益 (-10 至 +10)";
     case STR_SYN_DCAL_SAVE_T:  return "保存到 SD 卡";
-    case STR_SYN_DCAL_SAVE_G:  return "将当前屏幕校色参数写入 SD 卡 A7R3EXT\\DCAL.CFG，下次启动自动加载";
+    case STR_SYN_DCAL_SAVE_G:  return "将拓展菜单与屏幕校色参数写入 SD 卡 A7R3EXT\\CONFIG.CFG，下次启动自动加载";
     case STR_SYN_DCAL_RESET_T: return "重置屏幕校色";
     case STR_SYN_DCAL_RESET_G: return "将屏幕校色预设与全部手动微调清零并恢复原厂屏幕色彩";
     case STR_SYN_DCAL_KEY_T:   return "实时浮窗快捷键";
@@ -1551,6 +1589,15 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return a7r3_staple_track_is_ready()
             ? "用相关滤波+颜色直方图替换原厂 BT 追踪（提升复杂背景/遮挡防跟丢，纯内存可随时还原）"
             : "未加载支持 STAPLE 的 a7r3_fl4.ko 内核模块，当前不可用";
+    case STR_SYN_CFG_AUTO_T:   return "自动保存设置到卡";
+    case STR_SYN_CFG_AUTO_G:   return "修改拓展菜单任意参数约 1.5 秒后自动写入 SD 卡 A7R3EXT\\CONFIG.CFG";
+    case STR_SYN_CFG_SAVE_T:   return "立即保存全部设置";
+    case STR_SYN_CFG_SAVE_G:   return "立刻将拓展菜单全部当前设置保存到 SD 卡 A7R3EXT\\CONFIG.CFG";
+    case STR_SYN_LEXP_T:       return "扩展长曝档位";
+    case STR_SYN_LEXP_G:
+        return a7r3_long_exp_is_ready()
+            ? "M档在30\"与BULB间插入定时长曝档位，单按快门自动定时结束B门（再按可取消）"
+            : "未找到 viewUnified2 快门控制符号，当前不可用";
     default:                  return NULL;
     }
 }
@@ -1820,6 +1867,12 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
         case PROC_ID_EXT_STAPLE:
             *out_val = a7r3_staple_track_get_enabled() ? 0 : 1;
             return 1;
+        case PROC_ID_EXT_CFG_AUTOSAVE:
+            *out_val = a7r3_config_get_auto_save() ? 0 : 1;
+            return 1;
+        case PROC_ID_EXT_LONG_EXP:
+            *out_val = a7r3_long_exp_get_preset();
+            return 1;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 *out_val = a7r3_display_cal_get_param(proc_id - PROC_ID_EXT_DCAL_TEMP) + 10;
@@ -1843,22 +1896,22 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         switch (proc_id) {
         case PROC_ID_EXT_EV_SHIELD:
             a7r3_input_set_ev_dial_shield(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_DUAL_HUD:
             a7r3_dual_hud_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_PB_FOCUS:
             a7r3_pb_focus_set_mode(val);
-            return 1;
+            break;
         case PROC_ID_EXT_MENU_TOUCH:
             a7r3_menu_touch_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_SFX_ENABLE:
             a7r3_shutter_sfx_set_mode(val);
-            return 1;
+            break;
         case PROC_ID_EXT_SFX_VOL:
             a7r3_shutter_sfx_set_volume(val);
-            return 1;
+            break;
         case PROC_ID_EXT_SFX_SELECT:
             if (val >= a7r3_shutter_sfx_count()) {
                 int cnt = a7r3_shutter_sfx_rescan_sd_sync();
@@ -1867,15 +1920,15 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
             } else {
                 a7r3_shutter_sfx_select(val);
             }
-            return 1;
+            break;
         case PROC_ID_EXT_SFX_RESCAN:
             return 1;
         case PROC_ID_EXT_FRAME_MASK:
             a7r3_frame_mask_set_ratio(val);
-            return 1;
+            break;
         case PROC_ID_EXT_FRAME_MASK_STYLE:
             a7r3_frame_mask_set_style(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_SELECT:
             if (val >= a7r3_lut_count()) {
                 int cnt = a7r3_lut_rescan_sd_sync();
@@ -1884,107 +1937,116 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
             } else {
                 a7r3_lut_select(val);
             }
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_STRENGTH:
             a7r3_lut_set_strength(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_CONTRAST:
             a7r3_lut_set_contrast(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_SAT:
             a7r3_lut_set_sat(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_FADE:
             a7r3_lut_set_fade(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_RESCAN:
             return 1;
         case PROC_ID_EXT_BULB14:
             a7r3_bulb14_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_ASPECT43:
             a7r3_aspect43_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_WIFI5G:
             a7r3_wifi5g_set_mode(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_HIGHLIGHTS:
             a7r3_lut_set_highlights(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_SHADOWS:
             a7r3_lut_set_shadows(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_PACK:
             a7r3_lut_pack_select(val);
-            return 1;
+            break;
         case PROC_ID_EXT_FB_SHOTS:
             a7r3_focus_bracket_set_shots_idx(val);
-            return 1;
+            break;
         case PROC_ID_EXT_FB_STEP:
             a7r3_focus_bracket_set_step_idx(val);
-            return 1;
+            break;
         case PROC_ID_EXT_FB_DIR:
             a7r3_focus_bracket_set_dir(val);
-            return 1;
+            break;
         case PROC_ID_EXT_FB_RETURN:
             a7r3_focus_bracket_set_auto_return(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_FB_GROUP:
             a7r3_focus_bracket_set_group_photos(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_VID_ENABLE:
             a7r3_video_mod_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_VID_OS_MODE:
             a7r3_video_mod_set_os_mode(val);
-            return 1;
+            break;
         case PROC_ID_EXT_VID_GOP_MODE:
             a7r3_video_mod_set_gop_mode(val);
-            return 1;
+            break;
         case PROC_ID_EXT_VID_MAX_TIER:
             a7r3_video_mod_set_max_tier(val);
-            return 1;
+            break;
         case PROC_ID_EXT_VID_CODEC:
             a7r3_video_mod_set_codec(val);
-            return 1;
+            break;
         case PROC_ID_EXT_DISPLAY_CAL:
             a7r3_display_cal_set_preset(val);
-            return 1;
+            break;
         case PROC_ID_EXT_PERF_FIX:
             a7r3_perf_fix_set_enabled(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_SHORTCUT:
             if (val != 0 && a7r3_display_cal_get_shortcut() == val)
                 a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
             a7r3_lut_view_set_shortcut(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_SIDE:
             a7r3_lut_view_set_side(val);
-            return 1;
+            break;
         case PROC_ID_EXT_LUT_S1_EXIT:
             a7r3_lut_view_set_s1_exit(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_DCAL_SHORTCUT:
             if (val != 0 && a7r3_lut_view_get_shortcut() == val)
                 a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
             a7r3_display_cal_set_shortcut(val);
-            return 1;
+            break;
         case PROC_ID_EXT_DCAL_SIDE:
             a7r3_display_cal_set_side(val);
-            return 1;
+            break;
         case PROC_ID_EXT_DCAL_S1_EXIT:
             a7r3_display_cal_set_s1_exit(val == 0 ? 1 : 0);
-            return 1;
+            break;
         case PROC_ID_EXT_STAPLE:
             a7r3_staple_track_set_enabled(val == 0 ? 1 : 0);
+            break;
+        case PROC_ID_EXT_CFG_AUTOSAVE:
+            a7r3_config_set_auto_save(val == 0 ? 1 : 0);
+            a7r3_config_mark_dirty_force();
             return 1;
+        case PROC_ID_EXT_LONG_EXP:
+            a7r3_long_exp_set_preset(val);
+            break;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 a7r3_display_cal_set_param(proc_id - PROC_ID_EXT_DCAL_TEMP, val - 10);
-                return 1;
+                break;
             }
             return 1;
         }
+        a7r3_config_mark_dirty();
+        return 1;
     }
     return g_real_set_value(mgr, proc_id, val);
 }
@@ -2026,6 +2088,8 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
         return 1;
     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
         return 1;
+    if (proc_id == PROC_ID_EXT_LONG_EXP && !a7r3_long_exp_is_ready())
+        return 1;
     if (is_lutview_proc(proc_id) &&
         (!a7r3_lut_is_ready() || !a7r3_lut_view_is_ready()))
         return 1;
@@ -2058,6 +2122,8 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
     if (is_dcal_proc(proc_id) && !a7r3_display_cal_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
+        return 1;
+    if (proc_id == PROC_ID_EXT_LONG_EXP && !a7r3_long_exp_is_ready())
         return 1;
     if (is_lutview_proc(proc_id) &&
         (!a7r3_lut_is_ready() || !a7r3_lut_view_is_ready()))
@@ -2128,11 +2194,15 @@ static int mgr_exec_hook(void *mgr, int proc_id)
         case PROC_ID_EXT_DCAL_LIVE:
             a7r3_display_cal_request_open_from_menu();
             return 1;
+        case PROC_ID_EXT_CFG_SAVE:
+            a7r3_config_request_save_now();
+            return 1;
         case PROC_ID_EXT_DCAL_SAVE_SD:
-            a7r3_display_cal_request_save_sd();
+            a7r3_config_request_save_now();
             return 1;
         case PROC_ID_EXT_DCAL_RESET:
             a7r3_display_cal_reset();
+            a7r3_config_mark_dirty();
             return 1;
         case PROC_ID_EXT_RESET_ALL:
             a7r3_input_set_ev_dial_shield(0);
@@ -2155,6 +2225,8 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_display_cal_set_s1_exit(1);
             a7r3_perf_fix_reset();
             a7r3_staple_track_reset();
+            a7r3_long_exp_reset();
+            a7r3_config_mark_dirty();
             return 1;
         default:
             return 1;

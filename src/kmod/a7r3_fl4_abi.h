@@ -24,6 +24,7 @@
 #define A7R3_LUT_FD_BANK        0x7E61u
 #define A7R3_LUT_FD_VIDEO       0x7E62u
 #define A7R3_LUT_FD_STAPLE      0x7E63u
+#define A7R3_LUT_FD_LONGEXP     0x7E64u
 
 #define A7R3_LUT_FLAG_MATRIX_MUL (1u << 1)
 
@@ -39,6 +40,11 @@
 #define A7R3_STAPLE_CMD_ON      1u
 #define A7R3_STAPLE_CMD_QUERY   2u
 #define A7R3_STAPLE_CMD_HITS    3u
+
+#define A7R3_LEXP_KCMD_OFF       0u
+#define A7R3_LEXP_KCMD_BLOCK_OFF 1u /* patches 0x638d1b94: skips body S2_OFF (release, msg[9]=0) */
+#define A7R3_LEXP_KCMD_BLOCK_ON  2u /* patches 0x638d1c36: skips body S2_ON (press, msg[9]=1) */
+#define A7R3_LEXP_KCMD_QUERY     3u
 
 #define A7R3_VID_CMD_QUERY      0u
 #define A7R3_VID_CMD_SET        1u

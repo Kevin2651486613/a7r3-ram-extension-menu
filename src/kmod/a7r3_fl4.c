@@ -17,6 +17,12 @@
 #define VID_DM_PAL_VA   0x639284acu
 #define VID_DM_NTSC_VA  0x63928580u
 #define VID_DM_24P_VA   0x63d2b88au
+#define A7R3_LEXP_S2_OFF_VA     0x638d1b94u
+#define A7R3_LEXP_S2_OFF_ORIG   0xb9bcu
+#define A7R3_LEXP_S2_OFF_PATCH  0xe017u
+#define A7R3_LEXP_S2_ON_VA      0x638d1c36u
+#define A7R3_LEXP_S2_ON_ORIG    0xb328u
+#define A7R3_LEXP_S2_ON_PATCH   0xe025u
 
 #define NR_WRITE      4u
 #define FD_SEL        A7R3_LUT_FD_SEL
@@ -108,6 +114,7 @@ static unsigned char vid_dm_ntsc_patch[12];
 static unsigned char vid_dm_24p_patch[12];
 static unsigned char staple_feat_patch[A7R3_STAPLE_FEAT_LEN];
 static volatile int staple_state = -1;
+static int longexp_state = -1;
 
 static const unsigned char vid_enc_orig[12] = {
     0x2d, 0xe9, 0xf0, 0x41, 0x05, 0x46, 0x90, 0xf8, 0x04, 0x38, 0x88, 0xb0
@@ -659,6 +666,77 @@ static long staple_control(unsigned long cmd)
     return (long)staple_state;
 }
 
+static int longexp_probe_live(void)
+{
+    uint16_t off_val = *(const volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_OFF_VA;
+    uint16_t on_val  = *(const volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_ON_VA;
+
+    if (off_val == A7R3_LEXP_S2_OFF_ORIG && on_val == A7R3_LEXP_S2_ON_ORIG)
+        return 0;
+    if (off_val == A7R3_LEXP_S2_OFF_PATCH && on_val == A7R3_LEXP_S2_ON_ORIG)
+        return 1;
+    if (off_val == A7R3_LEXP_S2_OFF_ORIG && on_val == A7R3_LEXP_S2_ON_PATCH)
+        return 2;
+    return -1;
+}
+
+static void flush_longexp_caches(void)
+{
+    flush_line(A7R3_LEXP_S2_OFF_VA);
+    flush_line(A7R3_LEXP_S2_ON_VA);
+    __asm__ volatile(".inst 0xf57ff04f" ::: "memory"); /* dsb */
+    __asm__ volatile("mcr p15, 0, %0, c7, c1, 0" :: "r"(0) : "memory"); /* ICIALLUIS */
+    __asm__ volatile(".inst 0xf57ff04f\n\t.inst 0xf57ff06f" ::: "memory"); /* dsb; isb */
+}
+
+static int do_longexp_toggle(void *arg)
+{
+    int want_mode = *(const int *)arg;
+    int cur = longexp_probe_live();
+    uint16_t want_off = (want_mode == 1) ? A7R3_LEXP_S2_OFF_PATCH : A7R3_LEXP_S2_OFF_ORIG;
+    uint16_t want_on  = (want_mode == 2) ? A7R3_LEXP_S2_ON_PATCH : A7R3_LEXP_S2_ON_ORIG;
+
+    if (cur < 0)
+        return -22;
+    if (cur == want_mode)
+        return 0;
+
+    *(volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_OFF_VA = want_off;
+    *(volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_ON_VA  = want_on;
+    flush_longexp_caches();
+
+    if (longexp_probe_live() != want_mode) {
+        *(volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_OFF_VA = (cur == 1) ? A7R3_LEXP_S2_OFF_PATCH : A7R3_LEXP_S2_OFF_ORIG;
+        *(volatile uint16_t *)(uintptr_t)A7R3_LEXP_S2_ON_VA  = (cur == 2) ? A7R3_LEXP_S2_ON_PATCH : A7R3_LEXP_S2_ON_ORIG;
+        flush_longexp_caches();
+        return -5;
+    }
+    return 0;
+}
+
+static long longexp_control(unsigned long cmd)
+{
+    int want_mode, ret;
+
+    if (cmd == A7R3_LEXP_KCMD_QUERY) {
+        int s = longexp_probe_live();
+        longexp_state = s;
+        return (s >= 0) ? (long)s : -19L;
+    }
+    if (cmd > A7R3_LEXP_KCMD_BLOCK_ON)
+        return -22L;
+    if (!fn_capable(21)) /* CAP_SYS_ADMIN */
+        return -1L;
+    want_mode = (int)cmd;
+    ret = stop_machine(do_longexp_toggle, &want_mode, 0);
+    if (ret != 0)
+        return (long)ret;
+    on_each_cpu(invalidate_instructions, 0, 1);
+    longexp_state = want_mode;
+    printk("a7r3_fl4: lexp=%d\n", longexp_state);
+    return (long)longexp_state;
+}
+
 static long control(unsigned int fd, const void *buf, unsigned long count)
 {
     if (fd == A7R3_LUT_FD_BULB14)
@@ -671,6 +749,8 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
         return video_control(buf, count);
     if (fd == A7R3_LUT_FD_STAPLE)
         return staple_control(count);
+    if (fd == A7R3_LUT_FD_LONGEXP)
+        return longexp_control(count);
 
     switch (fd) {
     case FD_SEL:
@@ -746,7 +826,7 @@ long a7r3_write_hook(unsigned int fd, const void *buf, unsigned long count)
 {
     long result;
 
-    if (fd < FD_SEL || fd > A7R3_LUT_FD_STAPLE)
+    if (fd < FD_SEL || fd > A7R3_LUT_FD_LONGEXP)
         return ((long (*)(unsigned int, const void *, unsigned long))(uintptr_t)orig_write)(fd, buf, count);
     if (!try_lock_writer())
         return -16;
@@ -948,7 +1028,8 @@ int init_module(void)
     aspect43_state = aspect43_probe_live();
     video_hooks_state = video_probe_live();
     staple_state = a7r3_staple_probe_live(staple_feat_patch);
-    printk("a7r3_fl4: installed 4-pipeline hooks (orig_write=%08x, bulb14=%d, a43=%d, vid=%d, st=%d)\n",
-           orig_write, bulb14_state, aspect43_state, video_hooks_state, staple_state);
+    longexp_state = longexp_probe_live();
+    printk("a7r3_fl4: installed 4-pipeline hooks (orig_write=%08x, bulb14=%d, a43=%d, vid=%d, st=%d, lexp=%d)\n",
+           orig_write, bulb14_state, aspect43_state, video_hooks_state, staple_state, longexp_state);
     return 0;
 }

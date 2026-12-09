@@ -98,6 +98,7 @@ static volatile int g_ev_log_pending;
 static volatile a7r3_ext_dismiss_cb g_ext_cb;
 static volatile a7r3_nonnative_cb g_nonnative_cb;
 static volatile a7r3_key_intercept_cb g_key_intercept_cb;
+static volatile a7r3_key_intercept_cb g_long_exp_cb;
 static volatile a7r3_key_intercept_cb g_panel_cb;
 static volatile a7r3_key_intercept_cb g_shortcut_cb;
 static volatile unsigned g_ext_code;
@@ -217,6 +218,16 @@ static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
             if (g_key_intercept_cb) {
                 a7r3_key_intercept_cb icb = g_key_intercept_cb;
                 if (icb(w[0], w[2])) {
+                    if (g_osal_free_msg) {
+                        g_osal_free_msg(qid, msg);
+                        continue;
+                    }
+                    return rc;
+                }
+            }
+            if (!is_pass && g_long_exp_cb) {
+                a7r3_key_intercept_cb lcb = g_long_exp_cb;
+                if (lcb(w[0], w[2])) {
                     if (g_osal_free_msg) {
                         g_osal_free_msg(qid, msg);
                         continue;
@@ -591,6 +602,7 @@ void a7r3_input_remove(void)
     g_ev_dial_shield = 0;
     g_nonnative_cb = NULL;
     g_key_intercept_cb = NULL;
+    g_long_exp_cb = NULL;
     g_panel_cb = NULL;
     g_shortcut_cb = NULL;
     a7r3_dsb();
@@ -741,6 +753,12 @@ void a7r3_input_set_nonnative_cb(a7r3_nonnative_cb cb)
 void a7r3_input_set_key_intercept_cb(a7r3_key_intercept_cb cb)
 {
     g_key_intercept_cb = cb;
+    a7r3_dsb();
+}
+
+void a7r3_input_set_long_exp_cb(a7r3_key_intercept_cb cb)
+{
+    g_long_exp_cb = cb;
     a7r3_dsb();
 }
 
@@ -899,6 +917,32 @@ int a7r3_input_send_key_click_passthrough(unsigned key_code, unsigned hold_ms)
 int a7r3_input_send_key_state(unsigned key_code, unsigned status)
 {
     return send_input_msg4(key_code, 0u, status ? 1u : 0u, 0u);
+}
+
+int a7r3_input_send_osal_raw(unsigned qid, const void *data, unsigned size)
+{
+    void *msg = NULL;
+    uint8_t *dst;
+    const uint8_t *src = (const uint8_t *)data;
+    unsigned i;
+    int rc;
+
+    if (!g_osal_valloc || !g_osal_snd_msg || !data || size == 0u || size > 256u)
+        return -1;
+    rc = g_osal_valloc(qid, &msg, size, 100);
+    if (rc != 0 || !msg)
+        return (rc != 0) ? rc : -1;
+    dst = (uint8_t *)msg;
+    for (i = 0u; i < size; i++)
+        dst[i] = src[i];
+    a7r3_dsb();
+    rc = g_osal_snd_msg(qid, msg);
+    if (rc != 0) {
+        if (g_osal_free_msg)
+            g_osal_free_msg(qid, msg);
+        return rc;
+    }
+    return 0;
 }
 
 void a7r3_input_set_touch_tap_watch(int enable)
