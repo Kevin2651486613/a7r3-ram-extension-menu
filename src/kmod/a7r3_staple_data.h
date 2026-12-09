@@ -29,8 +29,8 @@ static const unsigned char A7R3_STAPLE_FEAT_ORIG[A7R3_STAPLE_FEAT_LEN] = {
 static const A7r3StapleSite A7R3_STAPLE_SITES[A7R3_STAPLE_SITE_COUNT] = {
     /* 1. StartMonObject_BT dispatch bl 0x63b036c4 -> bl 0x63b03960 (StartMonObject_STAPLE) */
     { 0x63b04904u, 4u, { 0xfe, 0xf7, 0xde, 0xfe }, { 0xff, 0xf7, 0x2c, 0xf8 } },
-    /* 2. API handler table: ExecApiStartTrackInit_BT (0x63b0710d) -> STAPLE (0x63b0702d) */
-    { 0x646f980cu, 4u, { 0x0d, 0x71, 0xb0, 0x63 }, { 0x2d, 0x70, 0xb0, 0x63 } },
+    /* 2. ExecApiStartTrackInit_BT (0x63b0710c) prologue: push {r4-r7,lr} (f0 b5) -> b 0x63b0702c (8e e7) in .text (immune to liro resume .data re-init) */
+    { 0x63b0710cu, 2u, { 0xf0, 0xb5 }, { 0x8e, 0xe7 } },
     /* 3. CancelTracking: ev=7,[r4,#234] -> ev=10,[r4,#236] */
     { 0x63b0685eu, 8u, { 0x07, 0x33, 0x43, 0x70, 0xb4, 0xf8, 0xea, 0x40 },
                        { 0x0a, 0x33, 0x43, 0x70, 0xb4, 0xf8, 0xec, 0x40 } },
