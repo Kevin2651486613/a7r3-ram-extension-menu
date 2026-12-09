@@ -282,7 +282,7 @@ VPS/SPS/PPS 三个槽保持原函数，只参与安装前虚表校验。页保�
 - RTOS 端（`av-cam.bin`，基址 `0x635c6000`）14 处热补丁位（`A7R3_STAPLE_SITES` 13 处 + `0x63b03bd0` 特征回调蹦床 1 处）：
   - `0x63b04904`：`StartMonObject_BT` 调用点 `bl 0x63b036c4` → `bl 0x63b03960`（`StartMonObject_STAPLE`）
   - `0x63b03bd0`：`StartMonObject_STAPLE` 特征回调绑定蹦床；按 `fc_top + 258`（`is_animal`）分流，人像/通用模式继续绑定 `FeatureMonObjForFace`（`0x643aee50`）与 `SequenceMonFace`，动物模式保留 `FeatureMonObjForAnimal`（`0x643aee5c`）与 `SequenceMonAnimal`
-  - `0x646f980c`：API 表 `ExecApiStartTrackInit_BT (0x63b0710d)` → `ExecApiStartTrackInit_STAPLE (0x63b0702d)`
+  - `0x63b0710c`（2B，`.text`）：`ExecApiStartTrackInit_BT` 入口 `push {r4-r7, lr}`（`f0 b5`）→ `b 0x63b0702c`（`8e e7`，直跳 `ExecApiStartTrackInit_STAPLE`）；避开原 `.data` API 表 `0x646f980c` 在休眠/开关机 `liro resume` 重建后被刷回 `0x63b0710d` 导致混合态 `-22` 置灰的问题
   - `0x63b0685e`：`CancelTracking`（消息事件 `7 → 10`，目标 `#234 → #236`）
   - 触摸追踪：`0x63b07334`（`#234 → #236`）、`0x63b0ce18`（ev `4 → 6`）、`0x63b0ce7a`（ev `5 → 7`）
   - 人脸交接与重初始化：`0x63b0451a`（`#234 → #236`）、`0x63b0c70e`（ev `6 → 8`）、`0x63b076b6`（`#234 → #236`）、`0x63b0d734`（ev `4 → 6`）
@@ -376,5 +376,27 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
   - `libObj.so` 已有 `PARAMID_LENS_AF_AREA_CENTER_ONLY` / `VALUEID_LENS_AF_AREA_CENTER_ONLY`。
 - **待实机第 0 步前置验证（暂缺 LA-EA5 硬件，已 Mark）**：
   - 拿到 LA-EA5 + 螺丝刀 A 口镜头后，先拉取 A7R3 机内 `/system/lif_app.bin` 与 `/system/ldr_drv.bin` 对比 A7R4 v1.20，并实机读出 `[lens_info + 0x1e8]` 的 `bit 3 / bit 4` 与 `supports_cmd(0x5A)`，确认底层透传与供电后再分阶段在纯 RAM 中实现（「AF-S 单次 + 机械限位」→「AF-C `R1_LC_1` 收敛状态机」；其中 A7R4 镜头能力结构体 `[0x643bfd10 + 0x13]` 在纯 RAM 中改为独立内核变量 + 读者 Hook，避免撑大原厂结构体）。
+
+---
+
+## 13. 拓展长曝档位（`a7r3_long_exp`）与统一配置持久化（`a7r3_config`）
+
+### 拓展长曝档位（M 档 30"~BULB 之间插入虚拟定时长曝，纯 RAM + 原生定时曝光）
+
+- 内核控制字：`A7R3_LUT_FD_LONGEXP = 0x7E64`（`a7r3_fl4_abi.h` / `a7r3_fl4.ko`：`OFF = 0`、`BLOCK_OFF = 1`、`BLOCK_ON = 2`、`QUERY = 3`）。
+- 菜单开关：拓展菜单 第 4 页第 4 项「拓展长曝档位」，`PROC_ID_EXT_LONG_EXP = 0x7f40`（`OFF / 实用 45"~300" / 1/3档 40"~120" / 整档 60"~480"`）。
+- RTOS 端（`av-cam.bin`，基址 `0x635c6000`）：
+  - `int_gpio_xs2_bd` 机身 `S2_OFF`（松开快门）：`0x638d1b54`，补丁点 `0x638d1b94`（2B，`0xb9bc` `cbnz r4, #0x638d1bc6` → `0xe017` `b #0x638d1bc6`，跳过向 `RelMsgReceiver` 发送 `0xd00f` `msg[9]=0`，使短按松手后原生 B 门持续保持曝光）。
+  - `int_gpio_xs2_bd` 机身 `S2_ON`（按下快门）：`0x638d1bf6`，补丁点 `0x638d1c36`（2B，`0xb328` `cbz r0, #0x638d1c84` → `0xe025` `b #0x638d1c84`）。
+  - 跨核收帘停止通知：计时结束或曝光中途再按快门取消时，恢复 `A7R3_LEXP_KCMD_OFF` 并经 Linux `libosal_uipc.so` 直接向 RTOS `RelMsgReceiver`（`QID = 0x00040193`）发送 12 字节原生 `0xd00f` `S2_OFF` 消息 `{ 0x05, 0x00, 0x0f, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 }`（并保留 `stopCapture` 兜底），原生 2s/5s/10s 自拍定时提示音、前灯闪烁及 EXIF 实拍秒数均完整保留。
+- Linux 用户态（A7R3 v3.10）：
+  - `viewUnified2.so`：`DataService::read` `.got.plt` `0x008cb978`、`ACT_IconShutterSpeed` 虚表 `0x008aee30` / 刷新 `0x004a7445`、`getExposureModeActVal` `0x003a0af1`（M 档实测值 `4`）、`captureStatus` `0x003ce6e1`、`stopCapture` `0x003ce579`、`getSelfTimerStatus` `0x0028a733`、`getDriveModeActVal` `0x003c15d1`。
+  - `libObj.so`：`AbstractUtilityManager::createRequestModelExecuteEvent` `.got.plt` `0x0121bb80`（实地址 `0x0082f065`，拦截 `CAM_EV_STEP_SHUTTER = 0x1200b02c` / `PARAM_ID_SHUTTER_STEP = 0x1a8`）、`ParamList::~ParamList` `0x0082d415`。
+- 已知显示限制：取景器底部快门栏可原生渲染 `45"`..`480"` 虚拟档位；拨轮快调时弹出的半透明快速叠加层仍显示 `BULB`，不影响实际定时曝光、自拍定时或成片 EXIF。
+
+### 统一 SD 卡配置持久化（`a7r3_config`）
+
+- 菜单项：拓展菜单 第 4 页 `PROC_ID_EXT_CFG_AUTOSAVE = 0x7f3e`（「自动保存设置」）、`PROC_ID_EXT_CFG_SAVE = 0x7f3f`（「立即保存全部设置」）；`PROC_ID_EXT_MAX` 随 `PROC_ID_EXT_LONG_EXP` 抬至 `0x7f40`。
+- 持久化路径：`A7R3EXT\CONFIG.CFG`（优先写入已存放 `PLUGIN.SO` / `FL4.KO` / `DUALHUD.BIN` 锚点文件的 `A7R3EXT` 存储卡，支持启动自动加载与旧版 `A7R3EXT\DCAL.CFG` 兼容迁移）。
 
 
