@@ -50,6 +50,33 @@
 #define VU7_VIEW_WB_D0_REAL       0x0002a741UL /* Thumb */
 #define VU7_VIEW_WB_EV_REAL       0x0002d851UL /* Thumb */
 
+/* Verified A7R3 v3.10 viewUnified4.so (Fn Menu ViewFnMenu) */
+#define VU4_VIEW_FN_VPTR          0x00293ff8UL
+#define VU4_VIEW_FN_D1_SLOT       0x00294018UL /* +0x020 */
+#define VU4_VIEW_FN_D0_SLOT       0x0029401cUL /* +0x024 */
+#define VU4_VIEW_FN_EV_SLOT       0x002940e4UL /* +0x0ec */
+#define VU4_VIEW_FN_ACT_SLOT      0x002940f0UL /* +0x0f8 */
+#define VU4_VIEW_FN_D1_REAL       0x00189505UL /* Thumb */
+#define VU4_VIEW_FN_D0_REAL       0x00189581UL /* Thumb */
+#define VU4_VIEW_FN_EV_REAL       0x0018fa75UL /* Thumb */
+#define VU4_VIEW_FN_ACT_REAL      0x0019432fUL /* Thumb */
+#define VU4_FN_CHECKER1_REAL      0x0018bc27UL /* Thumb */
+#define VU4_FN_UNHLT_REAL         0x0018be09UL /* Thumb */
+#define VU4_FN_OPEN_UPP_REAL      0x00191fa5UL /* Thumb */
+#define VU4_FN_UPD_ARW_REAL       0x0018cc09UL /* Thumb */
+
+/* Verified A7R3 v3.10 viewUnified2.so PAS_MenuSelectBeltFn helpers */
+#define VU2_BELTFN_GET_ID_REAL    0x00554e53UL /* Thumb */
+#define VU2_BELTFN_GET_ID1_REAL   0x00554e79UL /* Thumb */
+#define VU2_BELTFN_STOP_AN_REAL   0x00555571UL /* Thumb */
+
+enum {
+    FN_CMD_NONE = 0,
+    FN_CMD_SELECT_OPEN = 1,
+    FN_CMD_DIAL_CCW = 2,
+    FN_CMD_DIAL_CW = 3
+};
+
 struct mlt_nav_out {
     int cat;
     int page;
@@ -74,6 +101,11 @@ typedef struct mlt_nav_out *(*mlt_cat_fn)(struct mlt_nav_out *out, void *self);
 typedef int   (*wgt_upd_fn)(void *self);
 typedef struct sub_nav_out *(*sub_nav_fn)(struct sub_nav_out *out, void *self, int dir);
 typedef int   (*popup_cnt_fn)(void *popup_sub);
+typedef int   (*view_action_fn)(void *self, int action_id, void *arg);
+typedef int   (*fn_checker_fn)(void *self);
+typedef void  (*fn_void_fn)(void *self);
+typedef int   (*beltfn_get_id_fn)(void *belt, int belt_id);
+typedef void  (*beltfn_stop_fn)(void *belt);
 
 struct slot_hook {
     volatile unsigned long *slot;
@@ -82,9 +114,11 @@ struct slot_hook {
 
 static int g_mt_installed;
 static int g_wb_hooked;
+static int g_fn_hooked;
 static volatile int g_menu_touch_enabled;
 static unsigned long g_vu2_base;
 static unsigned long g_vu7_base;
+static unsigned long g_vu4_base;
 
 /* Saved RW vtable slots for atomic uninstall */
 static struct slot_hook g_hk_vsm_d1, g_hk_vsm_d0, g_hk_vsm_ev;
@@ -92,6 +126,7 @@ static struct slot_hook g_hk_mlt_nav, g_hk_mlt_cat;
 static struct slot_hook g_hk_cat_upd, g_hk_cat_nav;
 static struct slot_hook g_hk_grp_upd, g_hk_grp_nav;
 static struct slot_hook g_hk_wb_d1, g_hk_wb_d0, g_hk_wb_ev;
+static struct slot_hook g_hk_fn_d1, g_hk_fn_d0, g_hk_fn_ev, g_hk_fn_act;
 
 static view_dtor_fn  g_real_vsm_d1, g_real_vsm_d0;
 static view_event_fn g_real_vsm_ev;
@@ -102,6 +137,16 @@ static sub_nav_fn    g_real_cat_nav, g_real_grp_nav;
 static view_dtor_fn  g_real_wb_d1, g_real_wb_d0;
 static view_event_fn g_real_wb_ev;
 static popup_cnt_fn  g_popup_get_cnt;
+static view_dtor_fn   g_real_fn_d1, g_real_fn_d0;
+static view_event_fn  g_real_fn_ev;
+static view_action_fn g_real_fn_action;
+static fn_checker_fn  g_fn_checker1;
+static fn_void_fn     g_fn_unhighlight;
+static fn_void_fn     g_fn_open_upper;
+static fn_void_fn     g_fn_update_arrows;
+static beltfn_get_id_fn g_beltfn_get_id;
+static beltfn_get_id_fn g_beltfn_get_id1;
+static beltfn_stop_fn   g_beltfn_stop_anim;
 
 /* Live Sony UI instance trackers (updated synchronously on Sony's UI thread) */
 static void *volatile g_cur_setting_view;
@@ -109,6 +154,7 @@ static void *volatile g_cur_mlt;
 static void *volatile g_cur_cat_wgt;
 static void *volatile g_cur_grp_wgt;
 static void *volatile g_cur_wb_view;
+static void *volatile g_cur_fn_view;
 static volatile int g_cur_mlt_row_cnt = -1;
 static volatile int g_cur_popup_cnt = -1;
 
@@ -117,6 +163,8 @@ static volatile int g_req_mlt_cat;      /* 1..7, 0 = inactive */
 static volatile int g_req_mlt_row = -1; /* 0..5, -1 = inactive */
 static volatile int g_req_cat_row = -1; /* 0..5, -1 = inactive */
 static volatile int g_req_grp_row = -1; /* 0..5, -1 = inactive */
+static volatile int g_fn_req_cmd;
+static volatile int g_fn_req_tile = -1;
 
 /* Diagnostics & bounce filter */
 static volatile unsigned g_mt_taps;
@@ -367,6 +415,217 @@ static void try_hook_wb(void)
     a7r3_log_hex("SDK_MTOUCH_WB_HOOK=", 1UL);
 }
 
+static int caution_active(void);
+static int wait_int_eq(const volatile int *addr, int target, unsigned timeout_ms);
+
+static void clear_fn_refs(void *self)
+{
+    if (g_cur_fn_view == self) {
+        g_cur_fn_view = NULL;
+        g_fn_req_cmd = FN_CMD_NONE;
+        g_fn_req_tile = -1;
+        a7r3_dsb();
+    }
+}
+
+static void fn_sync_upper_label(void *self, int item_id)
+{
+    uint8_t *vp = (uint8_t *)self;
+    void *belt = *(void *const *)(vp + 0x148u);
+    void *mgr  = *(void *const *)(vp + 0x130u);
+    uint32_t belt_id = *(const uint32_t *)(vp + 0x1c4u);
+    int menu_id = -1;
+    void *node = NULL;
+    void *label_node = NULL;
+    const unsigned long *vt;
+
+    if (!belt || !mgr || item_id == 0x09 || item_id == 0x0b || item_id == 0x4f)
+        return;
+    if (!a7r3_pm_readable(mgr, 4u))
+        return;
+
+    if (belt_id == 0u && g_beltfn_get_id)
+        menu_id = g_beltfn_get_id(belt, 0);
+    else if (belt_id == 1u && g_beltfn_get_id1)
+        menu_id = g_beltfn_get_id1(belt, 1);
+    if (menu_id < 0)
+        return;
+
+    vt = *(const unsigned long *const *)mgr;
+    if (!a7r3_pm_readable(vt, 0x30u))
+        return;
+    {
+        typedef void (*get_node_fn)(void *, int, void **);
+        ((get_node_fn)(uintptr_t)vt[0x24u / 4u])(mgr, item_id, &node);
+    }
+    if (!node || !a7r3_pm_readable(node, 4u))
+        return;
+
+    vt = *(const unsigned long *const *)node;
+    if (!a7r3_pm_readable(vt, 0xb0u))
+        return;
+    {
+        typedef int (*has_sub_fn)(void *);
+        if (((has_sub_fn)(uintptr_t)vt[0xacu / 4u])(node) != 0) {
+            typedef void (*get_sub_fn)(void *, int, void **);
+            ((get_sub_fn)(uintptr_t)vt[0x24u / 4u])(node, menu_id, &label_node);
+        } else {
+            label_node = node;
+        }
+    }
+    if (!label_node || !a7r3_pm_readable(label_node, 4u))
+        return;
+
+    vt = *(const unsigned long *const *)label_node;
+    if (!a7r3_pm_readable(vt, 0x84u))
+        return;
+    {
+        typedef void (*get_str_fn)(void *, int, uint32_t *);
+        uint32_t str_id = *(const uint32_t *)(vp + 0x378u);
+        ((get_str_fn)(uintptr_t)vt[0x80u / 4u])(label_node, 0, &str_id);
+        *(uint32_t *)(vp + 0x378u) = str_id;
+    }
+}
+
+__attribute__((noinline))
+static void *hook_fn_d1(void *self)
+{
+    clear_fn_refs(self);
+    return g_real_fn_d1(self);
+}
+
+__attribute__((noinline))
+static void *hook_fn_d0(void *self)
+{
+    clear_fn_refs(self);
+    return g_real_fn_d0(self);
+}
+
+__attribute__((noinline))
+static int hook_fn_ev(void *self, void *ev, void *arg)
+{
+    g_cur_fn_view = self;
+    a7r3_dsb();
+    return g_real_fn_ev(self, ev, arg);
+}
+
+__attribute__((noinline))
+static int hook_fn_action(void *self, int action_id, void *arg)
+{
+    g_cur_fn_view = self;
+    a7r3_dsb();
+
+    if (action_id == 0x00 && g_fn_req_cmd != FN_CMD_NONE) {
+        int cmd = g_fn_req_cmd;
+        int target = g_fn_req_tile;
+        g_fn_req_cmd = FN_CMD_NONE;
+        g_fn_req_tile = -1;
+        a7r3_dsb();
+
+        if (!self || !a7r3_pm_readable(self, 0x398u) ||
+            *(const int *)((const uint8_t *)self + 0x04u) != 2)
+            return 0;
+
+        if (cmd == FN_CMD_DIAL_CCW || cmd == FN_CMD_DIAL_CW) {
+            if (!g_fn_checker1 || g_fn_checker1(self) == 0) {
+                const uint8_t *vp = (const uint8_t *)self;
+                int cur_tile = *(const int *)(vp + 0x14cu);
+                int item_id = (cur_tile >= 0 && cur_tile < 12)
+                    ? *(const int *)(vp + 0x298u + (unsigned)cur_tile * 8u)
+                    : -1;
+                int is_scale = (item_id == 0x09 || item_id == 0x0b || item_id == 0x4f);
+                int act = is_scale
+                    ? ((cmd == FN_CMD_DIAL_CW) ? 0x08 : 0x07)
+                    : ((cmd == FN_CMD_DIAL_CW) ? 0x07 : 0x08);
+                return g_real_fn_action(self, act, arg);
+            }
+            return 0;
+        }
+
+        if (cmd == FN_CMD_SELECT_OPEN && target >= 0 && target < 12) {
+            uint8_t *vp = (uint8_t *)self;
+            int item_id = *(const int *)(vp + 0x298u + (unsigned)target * 8u);
+            int cur_tile;
+
+            if (item_id == -0xe1)
+                return 0;
+
+            cur_tile = *(const int *)(vp + 0x14cu);
+            if (cur_tile != target) {
+                if (*(const int *)(vp + 0x1c4u) <= 1 && *(vp + 0x1f1u) == 0u) {
+                    void *belt = *(void *const *)(vp + 0x148u);
+                    if (belt && g_beltfn_stop_anim)
+                        g_beltfn_stop_anim(belt);
+                    *(vp + 0x1f1u) = 1u;
+                }
+                if (g_fn_unhighlight)
+                    g_fn_unhighlight(self);
+                *(int *)(vp + 0x14cu) = (target + 1) % 12;
+                a7r3_dsb();
+                (void)g_real_fn_action(self, 0x00, arg);
+                cur_tile = *(const int *)(vp + 0x14cu);
+                if (cur_tile >= 0 && cur_tile < 12)
+                    item_id = *(const int *)(vp + 0x298u + (unsigned)cur_tile * 8u);
+            } else if (*(const int *)(vp + 0x360u) == 2) {
+                return 0;
+            }
+
+            if (*(vp + 0x37cu) == 0u && *(vp + 0x1f3u) == 0u &&
+                item_id != 0x18 && item_id != 0x27 &&
+                (!g_fn_checker1 || g_fn_checker1(self) == 0) &&
+                g_fn_open_upper && g_fn_update_arrows) {
+                *(int *)(vp + 0x360u) = 2;
+                *(int *)(vp + 0x1c4u) = 0;
+                *(int *)(vp + 0x1fcu) = item_id;
+                fn_sync_upper_label(self, item_id);
+                g_fn_open_upper(self);
+                g_fn_update_arrows(self);
+                *(vp + 0x1f2u) = 0u;
+                *(vp + 0x1f1u) = 1u;
+                a7r3_dsb();
+            }
+            return 0;
+        }
+    }
+
+    return g_real_fn_action(self, action_id, arg);
+}
+
+static void try_hook_fn(void)
+{
+    unsigned long fn_base;
+    if (g_fn_hooked || !g_vu2_base)
+        return;
+    fn_base = a7r3_mod_base("/viewUnified4.so");
+    if (!fn_base)
+        return;
+    if (hook_vtable_slot(fn_base, VU4_VIEW_FN_D1_SLOT, VU4_VIEW_FN_D1_REAL,
+                         &g_hk_fn_d1, (void *)&hook_fn_d1, (void **)&g_real_fn_d1) != 0 ||
+        hook_vtable_slot(fn_base, VU4_VIEW_FN_D0_SLOT, VU4_VIEW_FN_D0_REAL,
+                         &g_hk_fn_d0, (void *)&hook_fn_d0, (void **)&g_real_fn_d0) != 0 ||
+        hook_vtable_slot(fn_base, VU4_VIEW_FN_EV_SLOT, VU4_VIEW_FN_EV_REAL,
+                         &g_hk_fn_ev, (void *)&hook_fn_ev, (void **)&g_real_fn_ev) != 0 ||
+        hook_vtable_slot(fn_base, VU4_VIEW_FN_ACT_SLOT, VU4_VIEW_FN_ACT_REAL,
+                         &g_hk_fn_act, (void *)&hook_fn_action, (void **)&g_real_fn_action) != 0) {
+        unhook_vtable_slot(&g_hk_fn_d1);
+        unhook_vtable_slot(&g_hk_fn_d0);
+        unhook_vtable_slot(&g_hk_fn_ev);
+        unhook_vtable_slot(&g_hk_fn_act);
+        a7r3_log_str("SDK_MTOUCH_FN_MISMATCH\n");
+        return;
+    }
+    g_fn_checker1      = (fn_checker_fn)(fn_base + VU4_FN_CHECKER1_REAL);
+    g_fn_unhighlight   = (fn_void_fn)(fn_base + VU4_FN_UNHLT_REAL);
+    g_fn_open_upper    = (fn_void_fn)(fn_base + VU4_FN_OPEN_UPP_REAL);
+    g_fn_update_arrows = (fn_void_fn)(fn_base + VU4_FN_UPD_ARW_REAL);
+    g_beltfn_get_id    = (beltfn_get_id_fn)(g_vu2_base + VU2_BELTFN_GET_ID_REAL);
+    g_beltfn_get_id1   = (beltfn_get_id_fn)(g_vu2_base + VU2_BELTFN_GET_ID1_REAL);
+    g_beltfn_stop_anim = (beltfn_stop_fn)(g_vu2_base + VU2_BELTFN_STOP_AN_REAL);
+    g_vu4_base = fn_base;
+    g_fn_hooked = 1;
+    a7r3_log_hex("SDK_MTOUCH_FN_HOOK=", 1UL);
+}
+
 /* =========================================================================
  * Screenshot-Calibrated Hit Testing & Safe State-Guarded Input Dispatch
  *
@@ -387,6 +646,20 @@ static int setting_view_valid(const uint8_t **out_vp)
     if (*(const unsigned long *)v != (g_vu2_base + VU2_VIEW_SETTING_VPTR))
         return 0;
     *out_vp = (const uint8_t *)v;
+    return 1;
+}
+
+static int fn_view_valid(const uint8_t **out_vp)
+{
+    const void *v = g_cur_fn_view;
+    if (!g_fn_hooked || !v || !a7r3_pm_readable(v, 0x398u))
+        return 0;
+    if (*(const unsigned long *)v != (g_vu4_base + VU4_VIEW_FN_VPTR))
+        return 0;
+    if (*(const int *)((const uint8_t *)v + 0x04u) != 2)
+        return 0;
+    if (out_vp)
+        *out_vp = (const uint8_t *)v;
     return 1;
 }
 
@@ -732,6 +1005,40 @@ static int handle_wb_tap(int x, int y)
     return (cur_pos == target) ? 1 : 0;
 }
 
+static int handle_fn_tap(const uint8_t *fn, int x, int y)
+{
+    int row, col, target, item_id;
+
+    /* Lower 2x6 Fn tile grid calibrated from viewFnMenu.uxc (640x480):
+     * Row 0: y = 304..366, Row 1: y = 367..428; Cols: 107px stride (x = 0..639). */
+    if (x < 0 || x >= 640 || y < 304 || y >= 429)
+        return 0;
+
+    row = (y < 367) ? 0 : 1;
+    col = x / 107;
+    if (col < 0)
+        col = 0;
+    else if (col > 5)
+        col = 5;
+    target = row * 6 + col;
+
+    item_id = *(const int *)(fn + 0x298u + (unsigned)target * 8u);
+    if (item_id == -0xe1)
+        return 0;
+
+    g_fn_req_tile = target;
+    g_fn_req_cmd = FN_CMD_SELECT_OPEN;
+    a7r3_dsb();
+    a7r3_input_send_key_click(A7R3_KEY_LEFT, 15u);
+    if (!wait_int_eq(&g_fn_req_cmd, FN_CMD_NONE, 180u)) {
+        g_fn_req_cmd = FN_CMD_NONE;
+        g_fn_req_tile = -1;
+        a7r3_dsb();
+        return 0;
+    }
+    return 1;
+}
+
 static void process_one_tap(int x, int y)
 {
     const uint8_t *vsm = NULL;
@@ -801,6 +1108,13 @@ static void process_one_tap(int x, int y)
                 acted = handle_wb_tap(x, y);
             }
         }
+    } else {
+        const uint8_t *fn = NULL;
+        if (fn_view_valid(&fn)) {
+            dbg = 0x03000000u | (((unsigned)*(const int *)(fn + 0x360u) & 0xffu) << 16);
+            if (!caution_active())
+                acted = handle_fn_tap(fn, x, y);
+        }
     }
 
     dbg |= ((unsigned)acted & 0xffu);
@@ -856,6 +1170,7 @@ int a7r3_menu_touch_install(void)
     }
 
     try_hook_wb();
+    try_hook_fn();
     g_mt_installed = 1;
     a7r3_log_hex("SDK_MTOUCH_HOOKS=", 1UL);
     return 0;
@@ -864,6 +1179,12 @@ int a7r3_menu_touch_install(void)
 void a7r3_menu_touch_remove(void)
 {
     a7r3_menu_touch_set_enabled(0);
+
+    unhook_vtable_slot(&g_hk_fn_act);
+    unhook_vtable_slot(&g_hk_fn_ev);
+    unhook_vtable_slot(&g_hk_fn_d0);
+    unhook_vtable_slot(&g_hk_fn_d1);
+    g_fn_hooked = 0;
 
     unhook_vtable_slot(&g_hk_wb_ev);
     unhook_vtable_slot(&g_hk_wb_d0);
@@ -885,6 +1206,9 @@ void a7r3_menu_touch_remove(void)
     g_cur_cat_wgt = NULL;
     g_cur_grp_wgt = NULL;
     g_cur_wb_view = NULL;
+    g_cur_fn_view = NULL;
+    g_fn_req_cmd = FN_CMD_NONE;
+    g_fn_req_tile = -1;
     a7r3_dsb();
     a7r3_nanosleep_ms(30u);
 
@@ -924,6 +1248,7 @@ void a7r3_menu_touch_notify_mlt(void *mlt, int cur_cat, int cur_page, int cur_ro
 void a7r3_menu_touch_tick(void)
 {
     static unsigned last_wb_probe_ms;
+    static unsigned last_fn_probe_ms;
     int x = 0, y = 0;
     unsigned now;
 
@@ -934,6 +1259,10 @@ void a7r3_menu_touch_tick(void)
     if (!g_wb_hooked && (unsigned)(now - last_wb_probe_ms) >= 500u) {
         last_wb_probe_ms = now;
         try_hook_wb();
+    }
+    if (!g_fn_hooked && (unsigned)(now - last_fn_probe_ms) >= 250u) {
+        last_fn_probe_ms = now;
+        try_hook_fn();
     }
 
     while (a7r3_input_poll_touch_tap(&x, &y)) {
@@ -971,6 +1300,33 @@ int a7r3_menu_touch_take_stats(unsigned *out_taps, unsigned *out_actions)
 int a7r3_menu_touch_menu_open(void)
 {
     return g_cur_setting_view != NULL;
+}
+
+int a7r3_menu_touch_fn_belt_open(void)
+{
+    const uint8_t *fn = NULL;
+    int sub;
+    if (!g_mt_installed || !g_menu_touch_enabled || caution_active())
+        return 0;
+    if (!fn_view_valid(&fn))
+        return 0;
+    sub = *(const int *)(fn + 0x360u);
+    return (sub == 2 || sub == 3) ? 1 : 0;
+}
+
+int a7r3_menu_touch_fn_dial_step(int dir)
+{
+    if (!a7r3_menu_touch_fn_belt_open())
+        return 0;
+    g_fn_req_cmd = (dir > 0) ? FN_CMD_DIAL_CW : FN_CMD_DIAL_CCW;
+    a7r3_dsb();
+    a7r3_input_send_key_click(A7R3_KEY_LEFT, 12u);
+    if (!wait_int_eq(&g_fn_req_cmd, FN_CMD_NONE, 120u)) {
+        g_fn_req_cmd = FN_CMD_NONE;
+        a7r3_dsb();
+        return 0;
+    }
+    return 1;
 }
 
 void a7r3_menu_exit_begin(struct a7r3_menu_exit_sm *sm)

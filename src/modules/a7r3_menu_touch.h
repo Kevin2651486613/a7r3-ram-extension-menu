@@ -22,6 +22,10 @@ int  a7r3_menu_touch_take_stats(unsigned *out_taps, unsigned *out_actions);
 /* Context query: 1 = native settings menu is currently open. */
 int  a7r3_menu_touch_menu_open(void);
 
+/* Fn menu upper semi-transparent selector state & rear-dial simulation step. */
+int  a7r3_menu_touch_fn_belt_open(void);
+int  a7r3_menu_touch_fn_dial_step(int dir);
+
 /* Non-blocking state machine to dismiss Sony's settings menu back to live view
  * (120ms debounce -> S1 -> REMOTE_S1 -> up to 3x MENU -> 200ms live-view settle). */
 struct a7r3_menu_exit_sm {

@@ -20,11 +20,16 @@
 #define TAP_COOLDOWN_MS         450u
 #define PINCH_EXIT_GRP_COOLDOWN_MS 500u
 
+#define FN_SWIPE_SPLIT_Y        304
+#define FN_SWIPE_STEP_PX        46
+#define FN_SWIPE_COOLDOWN_MS    55u
+
 enum {
     GES_IDLE = 0,
     GES_ONE,
     GES_PINCH,
-    GES_WAIT_ALL_UP
+    GES_WAIT_ALL_UP,
+    GES_FN_SWIPE
 };
 
 struct ges_finger {
@@ -50,6 +55,10 @@ static unsigned g_last_swipe_ms;
 static unsigned g_last_pinch_ms;
 static unsigned g_last_tap_ms;
 static unsigned g_pinch_cooldown_ms;
+static unsigned char g_fn_fid;
+static int g_fn_anchor_x;
+static unsigned g_fn_last_step_ms;
+static int g_fn_swiped;
 static volatile unsigned g_ges_swipes;
 static volatile unsigned g_ges_pinches;
 
@@ -94,6 +103,10 @@ static void reset_gesture_state(void)
     g_start_ms = 0u;
     g_pinch_anchor = 0;
     g_pinch_started_enlarged = 0;
+    g_fn_fid = 0u;
+    g_fn_anchor_x = 0;
+    g_fn_last_step_ms = 0u;
+    g_fn_swiped = 0;
 }
 
 static int find_slot(unsigned char fid)
@@ -360,16 +373,41 @@ void a7r3_gesture_tick(void)
             switch (g_state) {
             case GES_IDLE:
                 if (active_slot_count() == 1) {
-                    g_state = GES_ONE;
-                    g_one_fid = ev.fid;
-                    g_start_x = ev.x;
-                    g_start_y = ev.y;
-                    g_cur_x = ev.x;
-                    g_cur_y = ev.y;
-                    g_max_move = 0;
-                    g_start_ms = ev.ms;
+                    if (ev.phase == 1 && ev.y < FN_SWIPE_SPLIT_Y &&
+                        a7r3_menu_touch_fn_belt_open()) {
+                        g_state = GES_FN_SWIPE;
+                        g_fn_fid = ev.fid;
+                        g_fn_anchor_x = ev.x;
+                        g_fn_last_step_ms = 0u;
+                        g_fn_swiped = 0;
+                    } else {
+                        g_state = GES_ONE;
+                        g_one_fid = ev.fid;
+                        g_start_x = ev.x;
+                        g_start_y = ev.y;
+                        g_cur_x = ev.x;
+                        g_cur_y = ev.y;
+                        g_max_move = 0;
+                        g_start_ms = ev.ms;
+                    }
                 } else if (active_slot_count() == 2) {
                     enter_pinch();
+                }
+                break;
+
+            case GES_FN_SWIPE:
+                if (active_slot_count() != 1 || !a7r3_menu_touch_fn_belt_open()) {
+                    g_state = GES_WAIT_ALL_UP;
+                } else if (ev.fid == g_fn_fid) {
+                    int dx = ev.x - g_fn_anchor_x;
+                    if ((dx >= FN_SWIPE_STEP_PX || dx <= -FN_SWIPE_STEP_PX) &&
+                        (unsigned)(ev.ms - g_fn_last_step_ms) >= FN_SWIPE_COOLDOWN_MS) {
+                        (void)a7r3_menu_touch_fn_dial_step((dx > 0) ? +1 : -1);
+                        g_fn_anchor_x = ev.x;
+                        g_fn_last_step_ms = ev.ms;
+                        g_fn_swiped = 1;
+                        a7r3_input_drain_taps();
+                    }
                 }
                 break;
 
@@ -403,6 +441,11 @@ void a7r3_gesture_tick(void)
             if (g_state == GES_ONE) {
                 if (ev.fid == g_one_fid)
                     eval_swipe(&ev);
+                g_state = (active_slot_count() == 0) ? GES_IDLE : GES_WAIT_ALL_UP;
+            } else if (g_state == GES_FN_SWIPE) {
+                if (g_fn_swiped)
+                    a7r3_input_drain_taps();
+                g_fn_swiped = 0;
                 g_state = (active_slot_count() == 0) ? GES_IDLE : GES_WAIT_ALL_UP;
             } else if (g_state == GES_PINCH) {
                 a7r3_input_drain_taps();
