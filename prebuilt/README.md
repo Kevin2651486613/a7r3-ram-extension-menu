@@ -4,7 +4,7 @@
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 4 主页 + 5 原生二级菜单、拓展长曝档位、统一 `CONFIG.CFG` 配置持久化、STAPLE 追踪增强开关、机背屏幕校色、1/4 屏 LUT/校色实时浮窗、包围对焦、视频/H.265 增强、UI 60fps 加速、5GHz Wi-Fi、14-bit B门、原生 4:3、ZPLOOK01 多包 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `357,644 bytes` | `31ae91cdecaf8e7ad994c7c916f66683122d1253e425fc6a3e72998b85217c6c` |
+| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 4 主页 + 5 原生二级菜单、Fn 菜单触摸与上半屏滑轮、扩展长曝档位、统一 `CONFIG.CFG` 配置持久化、STAPLE 追踪增强开关、机背屏幕校色、1/4 屏 LUT/校色实时浮窗、包围对焦、视频/H.265 增强、UI 60fps 加速、5GHz Wi-Fi、14-bit B门、原生 4:3、ZPLOOK01 多包 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `364,232 bytes` | `cd4b224253ef0cf4fb68d9ee6a64ba3d35201a9a9f334b263cf1602f08beb8c0` |
 | `a7r3_fl4.ko` | 纯 RAM 4 管线 Ping-Pong ABI v2 内核模块（`av-cam.bin` 色彩矩阵/系数/3D 网格/Gamma + B 门 14-bit RAW + 原生 4:3 画幅 + 视频/H.265 编码参数 + STAPLE 追踪增强拍照/视频控制 + 拓展长曝 `S2` 机身按键拦截控制，仅运行期生效） | `30,772 bytes` | `a17f8c992b33d2f11374b1237e721a5cc830711364d0ef37c5b599d6eebaf82f` |
 | `a7r3_lut_probe.ko` | Stage 1 只读内核地址/指令指纹校验探针（全点位匹配校验后自动 `rmmod`） | `6,380 bytes` | `3346b620f554524ea9ef9adfb043af97f35864dbac1bc8c9dea3b79461c4f147` |
 | `default-18.bin` | 默认 18 组胶片/创意 LUT 风格包（`ZVLOOK01` 格式，来自 `dino2048/ZV-E10-Custom-LUT`，MIT 许可详见 [`LICENSE-default-18-MIT.txt`](LICENSE-default-18-MIT.txt)） | `38,832 bytes` | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |

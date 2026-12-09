@@ -399,4 +399,22 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
 - 菜单项：拓展菜单 第 4 页 `PROC_ID_EXT_CFG_AUTOSAVE = 0x7f3e`（「自动保存设置」）、`PROC_ID_EXT_CFG_SAVE = 0x7f3f`（「立即保存全部设置」）；`PROC_ID_EXT_MAX` 随 `PROC_ID_EXT_LONG_EXP` 抬至 `0x7f40`。
 - 持久化路径：`A7R3EXT\CONFIG.CFG`（优先写入已存放 `PLUGIN.SO` / `FL4.KO` / `DUALHUD.BIN` 锚点文件的 `A7R3EXT` 存储卡，支持启动自动加载与旧版 `A7R3EXT\DCAL.CFG` 兼容迁移）。
 
+---
+
+## 14. Fn 菜单触摸控制与上半屏滑动后拨轮（`a7r3_menu_touch` / `a7r3_gesture`）
+
+- **挂载目标（`viewUnified4.so`，无 RELRO、`PT_LOAD #2` `0x002801f4..0x002ab6cc` RW）**：
+  - `ViewFnMenu` 虚表：`vptr = 0x00293ff8`
+    - `D1_SLOT = 0x00294018`（期望 `0x00189505`）
+    - `D0_SLOT = 0x0029401c`（期望 `0x00189581`）
+    - `EV_SLOT = 0x002940e4`（期望 `0x0018fa75`）— 捕获并追踪活跃 `g_cur_fn_view`
+    - `ACT_SLOT = 0x002940f0`（期望 `0x0019432f`）— 动作分发 `int (*)(void *self, int action_id, void *arg)`
+  - 内部辅助函数（Thumb）：`checker1 = 0x0018bc27`、`unhighlight = 0x0018be09`（切格前取消旧格高亮）、`openUpperNoChange = 0x00191fa5`（置 `[self+0x360]=2` 后弹出并填充上半屏半透明选择栏，不更改参数值）、`updateArrows = 0x0018cc09`。
+- **联动 `viewUnified2.so` 辅助函数（`PAS_MenuSelectBeltFn`）**：
+  - `getCurrentItemMenuID = 0x00554e53`、`getCurrentItemMenuID1 = 0x00554e79`、`stopAnimation = 0x00555571`。
+- **`viewFnMenu.uxc` 640×480 区域与手势规则**：
+  - 下半屏 2×6 网格：`Row 0: y = 304..366`、`Row 1: y = 367..428`，6 列步距 `107 px`（空槽 `-0xe1` 跳过）；点击后执行单步原生切格并只打开上半屏半透明选择栏，不直接改动参数。
+  - 上半屏滑动模拟后拨轮（`y < 304`，`[self+0x360] == 2 || 3`）：横向每拖动 `46 px`（节流 `55 ms`）注入一次后拨轮动作；常规轮播项右滑 → `0x07`、左滑 → `0x08`（自然跟手），曝光补偿 / 闪光灯补偿 / 标尺项（`item_id == 0x09 / 0x0b / 0x4f`）保持右滑 → `0x08`、左滑 → `0x07`。
+
+
 

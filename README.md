@@ -28,10 +28,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步内置 v3.1 最新固件构建，包含屏幕校色、1/4 屏实时浮窗、包围对焦、视频/H.265 增强与 UI 60fps 加速） |
-| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`332,016 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
-| `.so` SHA-256 | `23ea6b208a6255b954d33a8574f456ff8975f8ae6bfd186fc0c60f6569472103` |
-| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`26,524 bytes`，`3a5fb0f3...9af`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
+| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步最新源码构建，在 v3.1 基础上新增 **Fn 菜单触摸与上半屏滑轮**、**扩展长曝档位**、**STAPLE 追踪增强** 与 **统一 `CONFIG.CFG` SD 卡自动持久化**） |
+| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`364,232 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
+| `.so` SHA-256 | `cd4b224253ef0cf4fb68d9ee6a64ba3d35201a9a9f334b263cf1602f08beb8c0` |
+| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`30,772 bytes`，`a17f8c99...82f`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
 | 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，SHA-256 `10324993...13484f`，MIT） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 
@@ -47,7 +47,7 @@
 | 第 1 页 | **实时取景画幅遮罩** | 四档选择 | 在实时取景画面通过原生 `ACT_IconGridLine` GPU 合成叠加 `关闭` / `4:3` / `1:1` / `2.35:1` 构图遮罩 |
 | 第 1 页 | **遮罩显示样式** | 三档选择 | 设置实时取景画幅遮罩的显示风格：`半透明` / `纯黑` / `仅框线` |
 | 第 1 页 | **相册显示焦点位置** | 三模式选择 | 回放照片时自动解析 EXIF Sony MakerNote (`0x2027`) 并叠绘像素级无损对焦框（`关闭` / `小` / `大`）；兼容连拍组、`DISP`、放大与 `MENU` 退让 |
-| 第 1 页 | **菜单触摸控制** | 开关 | 为原生按键式界面注入纯内存触摸控制：支持 7 大类直达、标题栏翻页、行项点击、**一级/二级菜单弹窗点选自动切换并关闭**、**屏幕右下角触摸返回**、白平衡滚轮点选，以及相册滑动翻页与双指缩放 |
+| 第 1 页 | **菜单触摸控制** | 开关 | 为原生按键式界面注入纯内存触摸控制：支持 7 大类直达、标题栏翻页、行项点击、**一级/二级菜单弹窗点选自动切换并关闭**、**屏幕右下角触摸返回**、白平衡滚轮点选、**Fn 菜单 2×6 触摸点选（仅唤出上半屏半透明选择栏而不直接改动参数）与上半屏左右滑动连续模拟后拨轮（常规轮播项自然拖拽，曝光/闪光补偿保持直觉方向）**，以及相册滑动翻页与双指缩放 |
 | 第 1 页 | **屏蔽曝光补偿波轮** | 开关 | 拦截物理 EV 曝光补偿拨盘事件与轮询状态，防止误触改变曝光 |
 | 第 2 页 | **原生 4:3 画幅** | 开关 | 纯内存解锁原生 4:3 画幅及 JPEG 尺寸（基于 `a7r3_fl4.ko` 与用户态节点切换，断电恢复） |
 | 第 2 页 | **B门 14-bit RAW** | 开关 | 纯内存解锁 B 门 14-bit RAW 采集（开启长曝降噪时自动回落 12-bit） |
@@ -59,9 +59,13 @@
 | 第 3 页 | **快门音效设置** | 原生二级菜单 | 进入二级菜单配置 `快门自定义音效`（`关闭` / `机械` / `电子` / `均启用`）、`选择快门音效`、`快门音效音量`（`低`/`中`/`高`）、`试听当前快门音效` 与 `刷新SD卡音效列表` |
 | 第 3 页 | **包围对焦设置** | 原生二级菜单 | 设置拍摄张数（`3~99`）、对焦步幅（`1~10 步`）、步进方向、照片以组显示与拍完回原点，并在取景页由快门触发自动完成焦点包围连拍 |
 | 第 3 页 | **视频增强设置** | 原生二级菜单 | 在原生「记录设置」追加高码率（`150M`/`200M`/`250M`）、`1080p` 超采策略（全幅 `4K` / S35 `5.2K`）、短 GOP 间隔，以及实验性 `H.265 (4K 60M)` 编码封装（需电脑播放，不支持机内回放） |
-| 第 3 页 | **机背屏幕校色** | 原生 3 页二级菜单 | 基于 VPH 输出端 3×3 CCM 的仅机背 LCD 校色（EVF 自动跳过）：含 **1/4 屏实时校色浮窗**（`Fn` 一键对比原厂、左右停靠、半按快门退出、`Fn/MENU/C1~C4` 长按快捷键）、6 档预设（含 `手动自定义`）、7 轴手动微调（`色温 / 色调 / 饱和度 / 色相 / 红绿蓝增益` `-10..+10`），支持保存与启动自动加载 SD 卡 `A7R3EXT\DCAL.CFG` |
+| 第 3 页 | **机背屏幕校色** | 原生 3 页二级菜单 | 基于 VPH 输出端 3×3 CCM 的仅机背 LCD 校色（EVF 自动跳过）：含 **1/4 屏实时校色浮窗**（`Fn` 一键对比原厂、左右停靠、半按快门退出、`Fn/MENU/C1~C4` 长按快捷键）、6 档预设（含 `手动自定义`）、7 轴手动微调（`色温 / 色调 / 饱和度 / 色相 / 红绿蓝增益` `-10..+10`），已接入统一 SD 卡配置持久化 `A7R3EXT\CONFIG.CFG`（兼容迁移旧版 `DCAL.CFG`） |
 | 第 3 页 | **UI 60fps 加速** | 开关 | 纯 GOT 原子替换解除菜单 30fps 锁定，并缩短过场动画帧数与按键连发延迟，提升界面与列表滚动跟手度 |
-| 第 4 页 | **恢复全部默认设置** | 执行 | 一键将拓展菜单内所有增强开关、遮罩、5GHz Wi-Fi、LUT 与浮窗快捷键、包围对焦、视频与屏幕校色恢复为默认状态 |
+| 第 4 页 | **扩展长曝档位** | 四档选择 | 在 M 档 `30"` 与 `BULB` 之间插入虚拟定时长曝（`关闭 / 实用 45"~300" / 1/3档 40"~120" / 整档 60"~480"`），物理快门短按即可单张定时曝光并按时自动收帘（再按提前结束），完整保留原生 `2s/5s/10s` 自拍定时提示音与红灯倒计时 |
+| 第 4 页 | **STAPLE 追踪增强** | 开关 | 纯 RAM 将拍照与视频模式锁定 AF 追焦引擎由原厂 BT 替换为 STAPLE 追踪增强（含 `.text` 补丁抗休眠恢复与视频 `StapleWork` 槽位修复） |
+| 第 4 页 | **自动保存设置到卡** | 开关 | 修改拓展菜单任意参数约 `1.5 s` 后自动写入 SD 卡 `A7R3EXT\CONFIG.CFG`（开机注入后自动读取还原） |
+| 第 4 页 | **立即保存全部设置** | 执行 | 立刻将拓展菜单全部当前设置保存至 SD 卡 `A7R3EXT\CONFIG.CFG` |
+| 第 4 页 | **恢复全部默认设置** | 执行 | 一键将拓展菜单内所有增强开关、遮罩、5GHz Wi-Fi、LUT 与浮窗快捷键、包围对焦、视频、屏幕校色、扩展长曝与 STAPLE 追焦恢复为默认状态 |
 
 ### 模块与源码对应关系
 
@@ -69,15 +73,18 @@
 - 原生第 7 大类与设置节点树：[`src/modules/a7r3_native_tab7.c`](src/modules/a7r3_native_tab7.c)
 - 自定义 LUT 管理与 `ZPLOOK01`/`.bin` SD 卡多包热加载：[`src/modules/a7r3_lut.c`](src/modules/a7r3_lut.c) / [`src/modules/a7r3_lut.h`](src/modules/a7r3_lut.h)
 - 1/4 屏实时 LUT 侧边浮窗与快捷键唤出：[`src/modules/a7r3_lut_view.c`](src/modules/a7r3_lut_view.c) / [`src/modules/a7r3_lut_view.h`](src/modules/a7r3_lut_view.h) / [`tools/gen_lut_view_font.py`](tools/gen_lut_view_font.py)
-- 机背 LCD 校色（预设 + 7 轴手动 CCM + 实时浮窗 + SD 卡持久化）：[`src/modules/a7r3_display_cal.c`](src/modules/a7r3_display_cal.c) / [`src/modules/a7r3_display_cal.h`](src/modules/a7r3_display_cal.h) / [`tools/gen_dcal_font.py`](tools/gen_dcal_font.py)
+- 机背 LCD 校色（预设 + 7 轴手动 CCM + 实时浮窗）：[`src/modules/a7r3_display_cal.c`](src/modules/a7r3_display_cal.c) / [`src/modules/a7r3_display_cal.h`](src/modules/a7r3_display_cal.h) / [`tools/gen_dcal_font.py`](tools/gen_dcal_font.py)
+- 扩展长曝档位（M 档 >30" 虚拟定时长曝与跨核 UIPC 收帘）：[`src/modules/a7r3_long_exp.c`](src/modules/a7r3_long_exp.c) / [`src/modules/a7r3_long_exp.h`](src/modules/a7r3_long_exp.h)
+- STAPLE 追踪增强（拍照与视频锁定 AF 引擎切换）：[`src/modules/a7r3_staple_track.c`](src/modules/a7r3_staple_track.c) / [`src/modules/a7r3_staple_track.h`](src/modules/a7r3_staple_track.h)
+- 统一 SD 卡配置持久化（`A7R3EXT\CONFIG.CFG`，含自动防抖保存与 `DCAL.CFG` 迁移）：[`src/modules/a7r3_config.c`](src/modules/a7r3_config.c) / [`src/modules/a7r3_config.h`](src/modules/a7r3_config.h)
 - 包围对焦与连拍组管理：[`src/modules/a7r3_focus_bracket.c`](src/modules/a7r3_focus_bracket.c) / [`src/modules/a7r3_focus_bracket.h`](src/modules/a7r3_focus_bracket.h)
 - 视频高码率 / 1080p 超采 / H.265 实验性封装：[`src/modules/a7r3_video_mod.c`](src/modules/a7r3_video_mod.c) / [`src/modules/a7r3_hevc_mux.c`](src/modules/a7r3_hevc_mux.c)
 - UI 60fps 与滚动动画加速：[`src/modules/a7r3_perf_fix.c`](src/modules/a7r3_perf_fix.c) / [`src/modules/a7r3_perf_fix.h`](src/modules/a7r3_perf_fix.h)
 - SD 卡内核模块自加载（兼容固化入口）：[`src/modules/a7r3_kmod.c`](src/modules/a7r3_kmod.c) / [`src/modules/a7r3_kmod.h`](src/modules/a7r3_kmod.h)
-- 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 / 视频控制内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
+- 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 / 视频编码 / STAPLE 追踪 / 拓展长曝 `S2` 拦截内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
 - B 门 14-bit RAW、原生 4:3 画幅、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
-- 纯内存菜单触摸控制：[`src/modules/a7r3_menu_touch.c`](src/modules/a7r3_menu_touch.c)（支持 `state=1/5/6`、二级菜单弹窗与右下角触摸返回）
-- 触控手势与连拍组手势：[`src/modules/a7r3_gesture.c`](src/modules/a7r3_gesture.c)
+- 纯内存菜单触摸控制：[`src/modules/a7r3_menu_touch.c`](src/modules/a7r3_menu_touch.c)（支持 `state=1/5/6`、二级菜单弹窗、白平衡滚轮、Fn 菜单网格点选与右下角触摸返回）
+- 触控手势与 Fn 上半屏滑动后拨轮：[`src/modules/a7r3_gesture.c`](src/modules/a7r3_gesture.c)
 - 实时取景画幅遮罩（GPU 合成）：[`src/modules/a7r3_frame_mask.c`](src/modules/a7r3_frame_mask.c)
 - 水平仪与直方图同显：[`src/modules/a7r3_dual_hud.c`](src/modules/a7r3_dual_hud.c) —— 运行时优先从 `/tmp_bt/dual_hud_payload.bin` 读取载荷，缺失时回退至 SD 卡 `A7R3EXT\DUALHUD.BIN`，加载前执行 `DHUD` 魔数、`2380` 长度与 FNV-1a-32 校验，失败即降级透传；**编译出的 `.so` 本身含零字节 Sony 布局数据**
 - 回放对焦点显示：[`src/modules/a7r3_pb_focus.c`](src/modules/a7r3_pb_focus.c)
@@ -236,10 +243,10 @@ python tools/export_sd_pack.py --clean
 | 卡上路径 | 说明 |
 | --- | --- |
 | `A7R3EXT/PLUGIN.SO` | 主插件 |
-| `A7R3EXT/FL4.KO` / `A7R3EXT/LUT_PRB.KO` | LUT / B门 / 4:3 / 视频控制内核模块与只读探针（探针校验通过才加载） |
+| `A7R3EXT/FL4.KO` / `A7R3EXT/LUT_PRB.KO` | LUT / B门 / 4:3 / 视频 / STAPLE 追焦 / 拓展长曝控制内核模块与只读探针（探针校验通过才加载） |
 | `A7R3EXT/DUALHUD.BIN` | 水平仪与直方图同显运行时载荷 |
 | `LUT/default-18.bin` | 默认 18 组 LUT 风格包 |
-| `A7R3EXT/DCAL.CFG` | （运行后生成）机背屏幕校色保存的参数 |
+| `A7R3EXT/CONFIG.CFG` | （运行后生成）拓展菜单统一保存的全部设置（兼容迁移旧版 `DCAL.CFG`） |
 
 ---
 
@@ -262,8 +269,8 @@ a7r3-ram-extension-menu/
 ├── sd_card/                           # （gitignore，由 export_sd_pack.py 生成）固化入口拷卡目录 A7R3EXT/ + LUT/
 ├── src/
 │   ├── core/                          # 核心 SDK：系统调用、显存读取、绘制、输入与按键钩子
-│   ├── modules/                       # 功能模块：第 7 大类、LUT 与实时浮窗、屏幕校色、包围对焦、视频/HEVC、UI 60fps、触摸、遮罩、双显、音效
-│   ├── kmod/                          # 纯 RAM 自定义 LUT / B门14bit / 原生4:3 / 视频编码内核模块与只读探针（a7r3_fl4.ko / a7r3_lut_probe.ko 等）
+│   ├── modules/                       # 功能模块：第 7 大类、LUT 与实时浮窗、屏幕校色、扩展长曝、STAPLE 追焦、配置持久化、包围对焦、视频/HEVC、UI 60fps、触摸/Fn手势、遮罩、双显、音效
+│   ├── kmod/                          # 纯 RAM 自定义 LUT / B门14bit / 原生4:3 / 视频编码 / STAPLE / 长曝控制内核模块与只读探针（a7r3_fl4.ko / a7r3_lut_probe.ko 等）
 │   ├── entries/                       # 主线入口：demo_native_tab7.c 与实验性探测入口
 │   └── legacy/                        # 已暂停开发的 MD3 / 早期示例归档（默认不参与编译）
 ├── tools/
