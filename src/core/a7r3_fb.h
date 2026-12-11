@@ -88,4 +88,15 @@ void a7r3_fb_panel_set(int x0, int y0, int w, int h, const uint16_t *src_rgba444
 void a7r3_fb_panel_hide(void);
 int  a7r3_fb_panel_is_active(void);
 
+/* Persistent bitmap overlay (e.g. waveform), max 256x128. `pix` is w*h RGBA4444 row-major and is copied.
+ * Safe to call from any thread; painted after each GPU present (hook must be installed) and repainted
+ * only when the native UI overwrote it. The native pixels under it are saved on the first paint and
+ * written back on hide. Updates must keep the same x/y/w/h; a different rect hides the old one first. */
+#define A7R3_FB_OVL_MAX_W 256u
+#define A7R3_FB_OVL_MAX_H 128u
+int  a7r3_fb_overlay_set(int x, int y, int w, int h, const uint16_t *pix);   /* 0 ok, -1 busy/bad arg */
+void a7r3_fb_overlay_hide(void);
+/* Apply staged set/hide now (worker thread); needed when the UI is static and no present ioctl follows. */
+void a7r3_fb_overlay_pump(void);
+
 #endif /* A7R3_FB_HEADER_H */

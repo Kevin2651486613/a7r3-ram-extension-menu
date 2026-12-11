@@ -120,6 +120,15 @@ A7R3 v3.10 显示子系统使用三块 `640×480`、`RGBA4444`（每像素 2 字
    - 在 **连拍组外部缩略预览**、**放大状态**、**视频回放**、**DISP 直方图/详细信息视图** 以及 **按下 MENU 打开原厂菜单** 时自动隐藏；进入连拍组内部后重新显示当前照片对应对焦点。
    - **像素级无损叠框 (`a7r3_fb_pb_box_show/hide`)**：仅记录并替换红框外框 1~2px 边缘像素的原值（最多 640 个像素点），切换照片或退出回放时精确写回原像素，不破坏原生缩略图或图像内容。
 
+### 7.1 相册信息页二维亮度波形图 (`a7r3_pb_wave.c`)
+
+在相册信息页（`DISP` 第一页）左下角叠加 256×128 的二维亮度波形（横轴=照片列，纵轴=亮度，格子为该列该亮度的像素数，绿色/白色渐变）。设置在「相册显示增强」二级菜单，持久化键 `pb_wave`（0 关 / 1 绿 / 2 白）。
+
+1. **数据源（实机抓取确认）**：回放图是 UYVY 1920×1080、行距 3840 B、亮度在奇数字节，放在物理 `0x3a800000 / 0x3ac00000 / 0x3b000000` 三个 4 MB 缓冲环里（映射 16 MB，只读）。VPH 显示块（`0xF3441000` 页）里块 `+0x200` 与 `+0x500` 的 `+0x00` 控制字 bit1 与 `+0x20` 基址指示当前显示的缓冲，基址低 12 位随画幅变化，数据起点为 `基址 & ~0xfff`。横拍两块指向同一缓冲；竖拍（机身横持）时 `+0x200` 才指向真实缓冲（`+0x500` 留着旧缓冲），所以优先取 `+0x200`、再取 `+0x500`。实时取景画面是压缩平面，没有可用数据源（未实现）。
+2. **照片占哪些列**：缓冲 1920 列里照片只占一部分，其余是噪点、残图或黑边，单看画面内容不可靠（例如黑天空与竖拍黑边无法区分）。因此优先用 `pb_focus` 钩住的 `PlayStillSingle` 回调里的主图信息：`main_w / main_h` 是照片真实像素（实测 3:2=7952×5304、16:9=7952×4472、APS-C 3:2=5168×3448、4:3=7072×5304），`rot` 竖拍为 3（尺寸不变）。显示宽度 = `1080 × 长边 ÷ 短边`（上限 1920，向下取 8 的倍数），横拍靠左，竖拍在 1920 列内居中（实测约 600..1320）。仅当回调尺寸不可信时才退回画面内容判断（噪点块 / 接缝 / 竖拍黑边配对）。`rot` 为 1、2 的含义未实测。
+3. **叠加层**（`a7r3_fb_overlay_*`）：RGBA4444，同时写入 flipA / flipB / render 三个 OSD 缓冲（Morton 排布）；只在像素为 0、等于新像素或等于旧位图时落笔，隐藏时只清除仍等于我们像素的点。原生 GPU 用半透明混合绘制 UI，会改写叠加层像素，所以进入连拍组封面、直方图页、无信息页、菜单、`Fn` 界面前必须**同步**撤掉叠加层（`UserGetLayoutMode` 钩子里读布局对象 `+0x118`：0 信息页 / 2 直方图页 / 1 无 UI；`GetDispType` 钩子里 `t==2` 为连拍组封面）。
+4. **刷新**：照片签名（128 个稀疏采样点哈希 + 回调序号）变化后等 100 ms 稳定再画；同一张每 3 s 重画一次。无 libgcc，所有除法用常量除数或移位相减。
+
 ---
 
 ## 8. 电子快门自定义快门音效 (`a7r3_shutter_sfx.c`)
@@ -243,4 +252,4 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 
 ## 19. 主循环与初始化顺序 (`src/entries/demo_native_tab7.c`)
 
-`demo_native_tab7_ram.so` 构造函数拉起 `native_tab7_worker`，安装顺序：`input → pb_focus → shutter_sfx → dual_hud → menu_touch → gesture → frame_mask → kmod_ensure_fl4（必须在 shutter_sfx 之后、lut 之前）→ lut → bulb14 → aspect43 → wifi5g → focus_bracket → video_mod → display_cal → perf_fix → lut_view → native_tab7`。主循环按周期调用各模块 `tick`（`display_cal` / `gesture` / `menu_touch` / `pb_focus` / `frame_mask` / `lut_view` / `display_cal_view`）。卸载按相反顺序还原全部 GOT / `vptr` 与显存。
+`demo_native_tab7_ram.so` 构造函数拉起 `native_tab7_worker`，安装顺序：`input → pb_focus → pb_wave → shutter_sfx → dual_hud → menu_touch → gesture → frame_mask → kmod_ensure_fl4（必须在 shutter_sfx 之后、lut 之前）→ lut → bulb14 → aspect43 → wifi5g → focus_bracket → video_mod → display_cal → perf_fix → lut_view → native_tab7`。主循环按周期调用各模块 `tick`（`display_cal` / `gesture` / `menu_touch` / `pb_focus` / `frame_mask` / `lut_view` / `display_cal_view`）。卸载按相反顺序还原全部 GOT / `vptr` 与显存。

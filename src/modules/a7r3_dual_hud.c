@@ -1,4 +1,5 @@
 #include "a7r3_dual_hud.h"
+#include "a7r3_pb_wave.h"
 #include "a7r3_pb_focus.h"
 #include "a7r3_sys.h"
 #include "a7r3_shutter_sfx.h"
@@ -246,8 +247,10 @@ static int dual_get_layout_mode_hook(void *self, int dev)
     unsigned long lr = (unsigned long)(uintptr_t)__builtin_return_address(0);
     int mode = g_real_get_layout_mode(self, dev);
 
-    if (dev == 2)
+    if (dev == 2) {
         a7r3_pb_focus_on_disp_mode(mode);
+        a7r3_pb_wave_note_layout(self, dev, mode);
+    }
 
     if (g_dual_has_payload &&
         g_dual_enabled &&

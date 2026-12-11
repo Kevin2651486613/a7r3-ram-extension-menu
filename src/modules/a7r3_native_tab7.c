@@ -11,6 +11,7 @@
 #include "a7r3_aspect43.h"
 #include "a7r3_staple_track.h"
 #include "a7r3_wifi5g.h"
+#include "a7r3_pb_wave.h"
 #include "a7r3_focus_bracket.h"
 #include "a7r3_video_mod.h"
 #include "a7r3_display_cal.h"
@@ -127,7 +128,9 @@
 #define PROC_ID_EXT_CFG_AUTOSAVE     0x7f3e
 #define PROC_ID_EXT_CFG_SAVE         0x7f3f
 #define PROC_ID_EXT_LONG_EXP         0x7f40
-#define PROC_ID_EXT_MAX              0x7f40
+#define PROC_ID_EXT_PB_WAVE          0x7f41
+#define PROC_ID_EXT_PBE_SUBMENU      0x7f42
+#define PROC_ID_EXT_MAX              0x7f42
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -298,6 +301,12 @@
 #define STR_SYN_LEXP_T            0x7f010446u
 #define STR_SYN_LEXP_G            0x7f010447u
 #define STR_SYN_LEXP_OPT_BASE     0x7f010450u /* 4 items */
+#define STR_SYN_PBWAVE_T          0x7f010460u
+#define STR_SYN_PBWAVE_G          0x7f010461u
+#define STR_SYN_PBWAVE_GREEN      0x7f010462u
+#define STR_SYN_PBWAVE_WHITE      0x7f010463u
+#define STR_SYN_PBE_SUB_T         0x7f010464u
+#define STR_SYN_PBE_SUB_G         0x7f010465u
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
 struct cmn_setting_prop_rec {
@@ -468,6 +477,7 @@ DECL_SUBMENU_ITEM(g_sub_sfx_root,  STR_SYN_SFX_SUB_T,  STR_SYN_SFX_SUB_G,  PROC_
 DECL_SUBMENU_ITEM(g_sub_fb_root,   STR_SYN_FB_SUB_T,   STR_SYN_FB_SUB_G,   PROC_ID_EXT_FB_SUBMENU)
 DECL_SUBMENU_ITEM(g_sub_vid_root,  STR_SYN_VID_SUB_T,  STR_SYN_VID_SUB_G,  PROC_ID_EXT_VID_SUBMENU)
 DECL_SUBMENU_ITEM(g_sub_dcal_root, STR_SYN_DCAL_SUB_T, STR_SYN_DCAL_SUB_G, PROC_ID_EXT_DCAL_SUBMENU)
+DECL_SUBMENU_ITEM(g_sub_pbe_root,  STR_SYN_PBE_SUB_T,  STR_SYN_PBE_SUB_G,  PROC_ID_EXT_PBE_SUBMENU)
 
 #define DECL_EXEC_ITEM(TAG, STR_T, STR_G, PROC_ID) \
     static const struct cmn_setting_prop_rec TAG##_recs[] = { \
@@ -506,6 +516,7 @@ DECL_TOGGLE_ITEM(g_p4_staple,   STR_SYN_STAPLE_T,   STR_SYN_STAPLE_G,   PROC_ID_
 DECL_TOGGLE_ITEM(g_p4_cfg_auto, STR_SYN_CFG_AUTO_T, STR_SYN_CFG_AUTO_G, PROC_ID_EXT_CFG_AUTOSAVE)
 DECL_EXEC_ITEM  (g_p4_cfg_save, STR_SYN_CFG_SAVE_T, STR_SYN_CFG_SAVE_G, PROC_ID_EXT_CFG_SAVE)
 DECL_TOGGLE_ITEM(g_p4_lexp,     STR_SYN_LEXP_T,     STR_SYN_LEXP_G,     PROC_ID_EXT_LONG_EXP)
+DECL_TOGGLE_ITEM(g_p4_pbwave,   STR_SYN_PBWAVE_T,   STR_SYN_PBWAVE_G,   PROC_ID_EXT_PB_WAVE)
 DECL_TOGGLE_ITEM(g_p4_wifi5g,   STR_SYN_WIFI5G_T,   STR_SYN_WIFI5G_G,   PROC_ID_EXT_WIFI5G)
 DECL_TOGGLE_ITEM(g_p4_lut_hl,   STR_SYN_LUT_HL_T,   STR_SYN_LUT_HL_G,   PROC_ID_EXT_LUT_HIGHLIGHTS)
 DECL_TOGGLE_ITEM(g_p4_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_EXT_LUT_SHADOWS)
@@ -591,6 +602,11 @@ DECL_OPT_REC(g_opt_fb_dir_near, STR_SYN_FB_DIR_NEAR, STR_SYN_FB_DIR_G, 0u, 0u, 1
 DECL_OPT_REC(g_opt_pb_m0, STR_SYN_SFX_MODE_OFF, STR_SYN_PB_FOCUS_G, 0u, 0u, 0u)
 DECL_OPT_REC(g_opt_pb_m1, STR_SYN_PB_SMALL,     STR_SYN_PB_FOCUS_G, 0u, 0u, 1u)
 DECL_OPT_REC(g_opt_pb_m2, STR_SYN_PB_LARGE,     STR_SYN_PB_FOCUS_G, 0u, 0u, 2u)
+
+/* Playback waveform options (0=Off, 1=Green, 2=White) */
+DECL_OPT_REC(g_opt_pbwave_m0, STR_SYN_SFX_MODE_OFF,   STR_SYN_PBWAVE_G, 0u, 0u, 0u)
+DECL_OPT_REC(g_opt_pbwave_m1, STR_SYN_PBWAVE_GREEN,   STR_SYN_PBWAVE_G, 0u, 0u, 1u)
+DECL_OPT_REC(g_opt_pbwave_m2, STR_SYN_PBWAVE_WHITE,   STR_SYN_PBWAVE_G, 0u, 0u, 2u)
 
 /* Live-view framing mask options (0=Off, 1=4:3, 2=1:1, 3=2.35:1) */
 DECL_OPT_REC(g_opt_mask_m0, STR_SYN_SFX_MODE_OFF, STR_SYN_MASK_G, 0u, 0u, 0u)
@@ -755,6 +771,10 @@ static void *g_dcal_s1_opt_ptrs[2]    = { &g_opt_nodes_onoff[20], &g_opt_nodes_o
 static void *g_staple_opt_ptrs[2]     = { &g_opt_nodes_onoff[22], &g_opt_nodes_onoff[23] };
 static void *g_cfg_auto_opt_ptrs[2]   = { &g_opt_nodes_onoff[24], &g_opt_nodes_onoff[25] };
 
+static struct cmn_setting_node g_pbwave_mode_nodes[3];
+static void *g_pbwave_mode_ptrs[3] = {
+    &g_pbwave_mode_nodes[0], &g_pbwave_mode_nodes[1], &g_pbwave_mode_nodes[2]
+};
 static struct cmn_setting_node g_pb_mode_nodes[3];
 static void *g_pb_mode_ptrs[3]   = {
     &g_pb_mode_nodes[0], &g_pb_mode_nodes[1], &g_pb_mode_nodes[2]
@@ -813,6 +833,12 @@ static struct cmn_setting_node g_p4_nodes[5];
 static void *g_p4_ptrs[5] = {
     &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4]
 };
+
+/* 相册显示增强二级菜单：相册焦点 + 波形图 */
+static struct cmn_setting_node g_sub_pbe_nodes[2];
+static void *g_sub_pbe_ptrs[2] = { &g_sub_pbe_nodes[0], &g_sub_pbe_nodes[1] };
+static struct cmn_setting_node g_sub_pbe_page;
+static void *g_sub_pbe_page_ptrs[1] = { &g_sub_pbe_page };
 
 static struct cmn_setting_node g_sub_vid_nodes[5];
 static void *g_sub_vid_ptrs[5] = {
@@ -951,6 +977,10 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_fb_dir_nodes[0], node_vptr, NULL, 0, &g_opt_fb_dir_far_props);
     zero_node(&g_fb_dir_nodes[1], node_vptr, NULL, 0, &g_opt_fb_dir_near_props);
 
+    zero_node(&g_pbwave_mode_nodes[0], node_vptr, NULL, 0, &g_opt_pbwave_m0_props);
+    zero_node(&g_pbwave_mode_nodes[1], node_vptr, NULL, 0, &g_opt_pbwave_m1_props);
+    zero_node(&g_pbwave_mode_nodes[2], node_vptr, NULL, 0, &g_opt_pbwave_m2_props);
+
     zero_node(&g_pb_mode_nodes[0], node_vptr, NULL, 0, &g_opt_pb_m0_props);
     zero_node(&g_pb_mode_nodes[1], node_vptr, NULL, 0, &g_opt_pb_m1_props);
     zero_node(&g_pb_mode_nodes[2], node_vptr, NULL, 0, &g_opt_pb_m2_props);
@@ -1061,7 +1091,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p1_nodes[0], node_vptr, g_dh_opt_ptrs,       2,                  &g_p1_dual_props);
     zero_node(&g_p1_nodes[1], node_vptr, g_mask_mode_ptrs,    4,                  &g_p2_mask_props);
     zero_node(&g_p1_nodes[2], node_vptr, g_mstyle_ptrs,       3,                  &g_p2_mstyle_props);
-    zero_node(&g_p1_nodes[3], node_vptr, g_pb_mode_ptrs,      3,                  &g_p1_pb_props);
+    zero_node(&g_p1_nodes[3], node_vptr, g_sub_pbe_page_ptrs, 1,                  &g_sub_pbe_root_props);
     zero_node(&g_p1_nodes[4], node_vptr, g_tch_opt_ptrs,      2,                  &g_p1_tch_props);
     zero_node(&g_p1_nodes[5], node_vptr, g_ev_opt_ptrs,       2,                  &g_p1_ev_props);
 
@@ -1119,6 +1149,11 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_sfx_nodes[3], node_vptr, NULL,                0,                  &g_p2_prv_props);
     zero_node(&g_sub_sfx_nodes[4], node_vptr, g_scan_opt_ptrs,     2,                  &g_p2_scan_props);
     zero_node(&g_sub_sfx_page, node_vptr, g_sub_sfx_ptrs, 5, &g_subpage_props);
+
+    /* Sub-menu: 相册显示增强（相册焦点 + 波形图，1 个子页 2 项） */
+    zero_node(&g_sub_pbe_nodes[0], node_vptr, g_pb_mode_ptrs,     3, &g_p1_pb_props);
+    zero_node(&g_sub_pbe_nodes[1], node_vptr, g_pbwave_mode_ptrs, 3, &g_p4_pbwave_props);
+    zero_node(&g_sub_pbe_page, node_vptr, g_sub_pbe_ptrs, 2, &g_subpage_props);
 
     /* Sub-menu 3: Focus Bracketing settings (1 sub-page, 6 items) */
     zero_node(&g_sub_fb_p1_nodes[0], node_vptr, NULL,              0,                   &g_fb_start_props);
@@ -1593,6 +1628,12 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_CFG_AUTO_G:   return "修改拓展菜单任意参数约 1.5 秒后自动写入 SD 卡 A7R3EXT\\CONFIG.CFG";
     case STR_SYN_CFG_SAVE_T:   return "立即保存全部设置";
     case STR_SYN_CFG_SAVE_G:   return "立刻将拓展菜单全部当前设置保存到 SD 卡 A7R3EXT\\CONFIG.CFG";
+    case STR_SYN_PBE_SUB_T:    return "相册显示增强";
+    case STR_SYN_PBE_SUB_G:    return "进入二级菜单设置相册对焦点显示与二维亮度波形图";
+    case STR_SYN_PBWAVE_T:     return "相册显示波形图";
+    case STR_SYN_PBWAVE_G:     return "在相册信息页叠加二维亮度波形图，翻页自动刷新";
+    case STR_SYN_PBWAVE_GREEN: return "绿色";
+    case STR_SYN_PBWAVE_WHITE: return "白色";
     case STR_SYN_LEXP_T:       return "扩展长曝档位";
     case STR_SYN_LEXP_G:
         return a7r3_long_exp_is_ready()
@@ -1753,6 +1794,9 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
         case PROC_ID_EXT_PB_FOCUS:
             *out_val = a7r3_pb_focus_get_mode();
             return 1;
+        case PROC_ID_EXT_PB_WAVE:
+            *out_val = a7r3_pb_wave_get_mode();
+            return 1;
         case PROC_ID_EXT_MENU_TOUCH:
             *out_val = a7r3_menu_touch_get_enabled() ? 0 : 1;
             return 1;
@@ -1902,6 +1946,9 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
             break;
         case PROC_ID_EXT_PB_FOCUS:
             a7r3_pb_focus_set_mode(val);
+            break;
+        case PROC_ID_EXT_PB_WAVE:
+            a7r3_pb_wave_set_mode(val);
             break;
         case PROC_ID_EXT_MENU_TOUCH:
             a7r3_menu_touch_set_enabled(val == 0 ? 1 : 0);
@@ -2208,6 +2255,7 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_input_set_ev_dial_shield(0);
             a7r3_dual_hud_set_enabled(0);
             a7r3_pb_focus_set_mode(0);
+            a7r3_pb_wave_set_mode(0);
             a7r3_menu_touch_set_enabled(0);
             a7r3_frame_mask_set_ratio(0);
             a7r3_frame_mask_set_style(0);

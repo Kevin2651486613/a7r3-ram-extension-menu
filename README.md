@@ -28,25 +28,27 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步最新源码构建，在 v3.1 基础上新增 **Fn 菜单触摸与上半屏滑轮**、**扩展长曝档位**、**STAPLE 追踪增强** 与 **统一 `CONFIG.CFG` SD 卡自动持久化**） |
-| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`364,232 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
-| `.so` SHA-256 | `cd4b224253ef0cf4fb68d9ee6a64ba3d35201a9a9f334b263cf1602f08beb8c0` |
+| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步最新源码构建，在 v3.1 基础上新增 **Fn 菜单触摸与上半屏滑轮**、**扩展长曝档位**、**STAPLE 追踪增强** 与 **统一 `CONFIG.CFG` SD 卡自动持久化**，以及新的 **「相册显示增强」二级菜单（相册焦点 + 相册信息页二维亮度波形图）**） |
+| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`378,068 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
+| `.so` SHA-256 | `3916759b45ade400c05205f2f8837371d17cb73e14613035d0d2a85f7a309039` |
 | 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`30,772 bytes`，`a17f8c99...82f`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
 | 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，SHA-256 `10324993...13484f`，MIT） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 
 ---
 
-## 机内功能与菜单一览（4 主页 + 5 原生二级菜单）
+## 机内功能与菜单一览（4 主页 + 6 原生二级菜单）
 
-注入成功后，在相机按下 `MENU` 键，顶栏右侧会出现原厂风格的**第 7 个大类「拓展菜单」**（共 4 主页，其中第 3 页包含 5 个原生 `PAS_MenuListCategorizedItem` 二级菜单，含 1/4 屏实时侧边浮窗与多页细调项）：
+注入成功后，在相机按下 `MENU` 键，顶栏右侧会出现原厂风格的**第 7 个大类「拓展菜单」**（共 4 主页，其中第 1 页包含「相册显示增强」、第 3 页包含 5 个原生 `PAS_MenuListCategorizedItem` 二级菜单，含 1/4 屏实时侧边浮窗与多页细调项）：
 
 | 所在位置 | 菜单项 | 类型 | 功能说明 |
 | --- | --- | --- | --- |
 | 第 1 页 | **水平仪与直方图同显** | 开关 | 在电子水平仪模式下同步叠显实时直方图（支持 `/tmp_bt` 与 SD 卡 `A7R3EXT\DUALHUD.BIN` 运行时载荷，无载荷时自动置灰透传） |
 | 第 1 页 | **实时取景画幅遮罩** | 四档选择 | 在实时取景画面通过原生 `ACT_IconGridLine` GPU 合成叠加 `关闭` / `4:3` / `1:1` / `2.35:1` 构图遮罩 |
 | 第 1 页 | **遮罩显示样式** | 三档选择 | 设置实时取景画幅遮罩的显示风格：`半透明` / `纯黑` / `仅框线` |
-| 第 1 页 | **相册显示焦点位置** | 三模式选择 | 回放照片时自动解析 EXIF Sony MakerNote (`0x2027`) 并叠绘像素级无损对焦框（`关闭` / `小` / `大`）；兼容连拍组、`DISP`、放大与 `MENU` 退让 |
+| 第 1 页 | **相册显示增强** | 原生二级菜单 | 进入二级菜单设置相册回放显示增强，含下面两项；两项均已接入 `A7R3EXT\CONFIG.CFG`（键 `pb_focus` / `pb_wave`），「重置全部」会一并关闭 |
+| 第 1 页 › 相册显示增强 | **相册显示焦点位置** | 三模式选择 | 回放照片时自动解析 EXIF Sony MakerNote (`0x2027`) 并叠绘像素级无损对焦框（`关闭` / `小` / `大`）；兼容连拍组、`DISP`、放大与 `MENU` 退让 |
+| 第 1 页 › 相册显示增强 | **相册显示波形图** | 三模式选择 | 在相册「信息页」（`DISP` 第一页）左下角叠加 256×128 的二维亮度波形（横轴为照片列、纵轴为亮度），`关闭` / `绿色` / `白色`；翻页自动刷新，在连拍组封面、直方图页、无信息页、菜单与 `Fn` 界面自动隐藏；按回放回调给出的照片真实像素尺寸适配 3:2 / 16:9 / 4:3 / APS-C 与竖拍，仅统计照片本体列（竖拍不含两侧黑边） |
 | 第 1 页 | **菜单触摸控制** | 开关 | 为原生按键式界面注入纯内存触摸控制：支持 7 大类直达、标题栏翻页、行项点击、**一级/二级菜单弹窗点选自动切换并关闭**、**屏幕右下角触摸返回**、白平衡滚轮点选、**Fn 菜单 2×6 触摸点选（仅唤出上半屏半透明选择栏而不直接改动参数）与上半屏左右滑动连续模拟后拨轮（常规轮播项自然拖拽，曝光/闪光补偿保持直觉方向）**，以及相册滑动翻页与双指缩放 |
 | 第 1 页 | **屏蔽曝光补偿波轮** | 开关 | 拦截物理 EV 曝光补偿拨盘事件与轮询状态，防止误触改变曝光 |
 | 第 2 页 | **原生 4:3 画幅** | 开关 | 纯内存解锁原生 4:3 画幅及 JPEG 尺寸（基于 `a7r3_fl4.ko` 与用户态节点切换，断电恢复） |
@@ -88,6 +90,7 @@
 - 实时取景画幅遮罩（GPU 合成）：[`src/modules/a7r3_frame_mask.c`](src/modules/a7r3_frame_mask.c)
 - 水平仪与直方图同显：[`src/modules/a7r3_dual_hud.c`](src/modules/a7r3_dual_hud.c) —— 运行时优先从 `/tmp_bt/dual_hud_payload.bin` 读取载荷，缺失时回退至 SD 卡 `A7R3EXT\DUALHUD.BIN`，加载前执行 `DHUD` 魔数、`2380` 长度与 FNV-1a-32 校验，失败即降级透传；**编译出的 `.so` 本身含零字节 Sony 布局数据**
 - 回放对焦点显示：[`src/modules/a7r3_pb_focus.c`](src/modules/a7r3_pb_focus.c)
+- 相册信息页二维亮度波形图（读取回放缓冲环、OSD 叠加层，细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 第 7.1 节）：[`src/modules/a7r3_pb_wave.c`](src/modules/a7r3_pb_wave.c) / [`src/modules/a7r3_pb_wave.h`](src/modules/a7r3_pb_wave.h)
 - 电子快门自定义音效与 SD 卡读写通道：[`src/modules/a7r3_shutter_sfx.c`](src/modules/a7r3_shutter_sfx.c)
 - 底层系统调用、显存采样、Toast/侧边浮窗合成、绘制与输入钩子：[`src/core/`](src/core/)
 

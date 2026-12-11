@@ -1,4 +1,5 @@
 #include "a7r3_pb_focus.h"
+#include "a7r3_pb_wave.h"
 #include "a7r3_fb.h"
 #include "a7r3_input.h"
 #include "a7r3_sys.h"
@@ -521,6 +522,15 @@ static int feacore_send_cb_hook(void *self, unsigned cb_id, void *cb_data, unsig
     return g_real_send_cb(self, cb_id, cb_data, cb_len);
 }
 
+unsigned a7r3_pb_focus_main_info(unsigned *w, unsigned *h, unsigned *rot, unsigned *orient)
+{
+    if (w) *w = g_last_main_w;
+    if (h) *h = g_last_main_h;
+    if (rot) *rot = g_last_main_rot;
+    if (orient) *orient = g_exif_orient;
+    return g_cb_seq;
+}
+
 __attribute__((noinline))
 static int play_still_single_hook(void *self, unsigned long media,
                                   unsigned e0, unsigned e1, unsigned e2, unsigned e3,
@@ -550,6 +560,7 @@ static int pb_get_disp_type_hook(void)
     int t = g_real_get_disp_type();
     g_pb_group_type = t;
     a7r3_dsb();
+    a7r3_pb_wave_note_group_type(t);
     return t;
 }
 

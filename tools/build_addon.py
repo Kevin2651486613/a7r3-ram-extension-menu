@@ -34,6 +34,7 @@ CORE_SRCS = [
 MODULE_SRCS = [
     MODULES_DIR / "a7r3_dual_hud.c",
     MODULES_DIR / "a7r3_pb_focus.c",
+    MODULES_DIR / "a7r3_pb_wave.c",
     MODULES_DIR / "a7r3_shutter_sfx.c",
     MODULES_DIR / "a7r3_menu_touch.c",
     MODULES_DIR / "a7r3_gesture.c",
