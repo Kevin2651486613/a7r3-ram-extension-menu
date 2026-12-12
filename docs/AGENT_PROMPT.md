@@ -50,3 +50,40 @@
 - Windows 用户无需手动运行 Zadig：将相机设为 **大容量存储 (MSC)** 连线后，直接双击 `一键注入拓展菜单.bat`（自动提权 → 自动绑定临时 `libusb-win32` → 如缺失则自动只读初始化并编译 → 纯 RAM 注入 → 自动卸载全部临时驱动并恢复原生 `USBSTOR`）。
 - 命令行等效指令：`python tools/a7r3_addon_console.py one-click`；手动清理恢复驱动：`python tools/a7r3_addon_console.py restore-driver`。
 - `.env.local`、`firmware/` 与 `experiments/` 都是每台机器自己准备的，不随仓库分发；USB 通信层已内置于 `tools/vendor/pmca/`。
+
+---
+
+## 自定义 `.cube` LUT 批量转换与打包（给 Agent 的操作手册）
+
+当用户要求「转换 `.cube`」「打包自定义 LUT」或把 `.cube` 文件放进了仓库根目录的 `lut_cubes/` 时，**直接按以下步骤执行**，不要手写临时转换脚本：
+
+1. **确认输入位置与源色彩空间规则**：
+   - 默认输入目录为 `lut_cubes/`（如不存在先创建；单包最多 `64` 个 `.cube`）。
+   - `tools/cube_to_zplook.py` 默认使用 `--source auto`，优先级如下：
+     1. **子目录分类**（推荐且优先级最高）：`lut_cubes/std/`（常规创意风格/Rec.709）、`lut_cubes/slog2/`、`lut_cubes/slog3/`、`lut_cubes/hlg/`；
+     2. **文件名关键词识别**（大小写不敏感）：含 `slog3` / `s-log3` / `s_log3` / `sl3` → `slog3`；含 `slog2` / `s-log2` / `s_log2` / `sl2` → `slog2`；含 `hlg` → `hlg`；其余 → `std`；
+     3. 如果用户明确告知了全部 `.cube` 的输入色彩空间（例如全都是 S-Log3），显式传入 `--source slog3`（或 `std` / `slog2` / `hlg`）覆盖自动判断。
+
+2. **检查依赖与一键打包**：
+   - 运行 `python -c "import numpy"` 检查 `numpy`；若未安装，提示用户或征得同意后执行 `pip install numpy`。
+   - **默认目录无参一键打包**（扫描 `lut_cubes/`，输出到 `build/custom-cubes.zplook`，若 `sd_card/LUT/` 已存在还会自动同步拷贝一份过去）：
+     ```bash
+     python tools/cube_to_zplook.py
+     ```
+   - 如需指定源空间、输出路径或单文件转换：
+     ```bash
+     python tools/cube_to_zplook.py --source slog3 -o build/my-slog3.zplook
+     python tools/cube_to_zplook.py path/to/look.cube --source std --name "Kodak 2383" -o build/kodak.zplook
+     ```
+   - 如需连同固件/插件整包一起刷新固化入口 SD 卡目录，随后运行：
+     ```bash
+     python tools/export_sd_pack.py --clean
+     ```
+     （只要不传 `--lut`，`export_sd_pack.py` 会自动把 `prebuilt/default-18.bin`、`prebuilt/a7r3-log-rec709.zplook` 以及 `build/custom-cubes.zplook` 一并写入 `sd_card/LUT/`。）
+
+3. **回报输出并指引用户上机使用**：
+   - 读取命令打印的每个 LUT 的 `id`、`name`、`flags` 与 OKLab `mean_dE` / `skin` / `gray` 指标并向用户汇报。
+   - 告知用户后续操作：把生成的 `.zplook`（或 `sd_card/LUT/`）复制到 SD 卡根目录 **`/LUT/`**，在相机按 `MENU` → 第 7 大类「拓展菜单」→ 第 2 页点击 **「刷新SD卡LUT包」**，再用 **「切换 LUT 包」** 选到对应包即可；若含 S-Log2/3 或 HLG 还原风格，提醒用户在第 3 页「LUT 参数与浮窗」里将 **「影调模式/PP叠加」** 设为 **「全PP+Log直出」**。
+
+4. **红线**：
+   - **禁止**把用户私有的 `.cube` 源文件或 `build/*.zplook` 提交进 git（已在 `.gitignore` 中排除）。

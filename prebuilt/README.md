@@ -4,10 +4,11 @@
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 4 主页 + 6 原生二级菜单、相册显示增强（相册焦点 + 信息页二维波形图）、Fn 菜单触摸与上半屏滑轮、扩展长曝档位、统一 `CONFIG.CFG` 配置持久化、STAPLE 追踪增强开关、机背屏幕校色、1/4 屏 LUT/校色实时浮窗、包围对焦、视频/H.265 增强、UI 60fps 加速、5GHz Wi-Fi、14-bit B门、原生 4:3、ZPLOOK01 多包 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `378,068 bytes` | `3916759b45ade400c05205f2f8837371d17cb73e14613035d0d2a85f7a309039` |
-| `a7r3_fl4.ko` | 纯 RAM 4 管线 Ping-Pong ABI v2 内核模块（`av-cam.bin` 色彩矩阵/系数/3D 网格/Gamma + B 门 14-bit RAW + 原生 4:3 画幅 + 视频/H.265 编码参数 + STAPLE 追踪增强拍照/视频控制 + 拓展长曝 `S2` 机身按键拦截控制，仅运行期生效） | `30,772 bytes` | `a17f8c992b33d2f11374b1237e721a5cc830711364d0ef37c5b599d6eebaf82f` |
+| `demo_native_tab7_ram.so` | 第 7 大类拓展菜单主插件（含 4 主页 + 6 原生二级菜单、相册显示增强（相册焦点 + 信息页二维波形图）、Fn 菜单触摸与上半屏滑轮、扩展长曝档位、统一 `CONFIG.CFG` 配置持久化、STAPLE 追踪增强开关、机背屏幕校色、1/4 屏 LUT/校色实时浮窗（含系统事件同步退让）、包围对焦、视频/H.265 增强、UI 60fps 加速、5GHz Wi-Fi、14-bit B门、原生 4:3、相对影调与 PP/Log 匹配 LUT、SD 自加载兼容，源码入口 [`src/entries/demo_native_tab7.c`](../src/entries/demo_native_tab7.c)） | `384,944 bytes` | `25ddc908f5fbba0279a7a58d1405091a2dad2bc836c530927bc2b9c434392420` |
+| `a7r3_fl4.ko` | 纯 RAM 4 管线 Ping-Pong ABI v2 内核模块（`av-cam.bin` 129 点相对 Gamma / 色彩矩阵 / 系数 / 3D 网格 + 实测 PP/Log 曲线指纹识别 + B 门 14-bit RAW + 原生 4:3 画幅 + 视频/H.265 编码参数 + STAPLE 追踪增强拍照/视频控制 + 拓展长曝 `S2` 机身按键拦截控制，仅运行期生效） | `33,544 bytes` | `3838542e461496a8d77af711227c2e7987ff481515ff30e017fc19193740970d` |
 | `a7r3_lut_probe.ko` | Stage 1 只读内核地址/指令指纹校验探针（全点位匹配校验后自动 `rmmod`） | `6,380 bytes` | `3346b620f554524ea9ef9adfb043af97f35864dbac1bc8c9dea3b79461c4f147` |
 | `default-18.bin` | 默认 18 组胶片/创意 LUT 风格包（`ZVLOOK01` 格式，来自 `dino2048/ZV-E10-Custom-LUT`，MIT 许可详见 [`LICENSE-default-18-MIT.txt`](LICENSE-default-18-MIT.txt)） | `38,832 bytes` | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |
+| `a7r3-log-rec709.zplook` | 内置 7 组 S-Log2 / S-Log3 / HLG 直出 Rec.709 与胶片还原 LUT 包（`ZPLOOK01` 格式，由 [`tools/cube_to_zplook.py`](../tools/cube_to_zplook.py) 基于真机实测 PP 曲线生成，GPL-3.0） | `18,256 bytes` | `c03659b50059045ba776a37c93b8ca7a5ab0e24fd0bb429e3b2cc0604d4b48f4` |
 
 ## 合规与使用说明
 

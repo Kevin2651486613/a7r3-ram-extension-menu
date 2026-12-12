@@ -13,6 +13,7 @@
 | 中文点阵生成 | **Pillow** (`PIL`) + 系统字体 | `tools/gen_lut_view_font.py` / `tools/gen_dcal_font.py` 生成 LUT 浮窗与屏幕校色浮窗的 4-bit CJK 字模头文件（`src/modules/a7r3_lut_view_font.h` / `a7r3_display_cal_font.h`，仅改字面文案时需重跑）；归档路线 `tools/gen_md3_assets.py` 生成 `src/md3_demo_labels.h`（Windows/macOS/Linux 自动探测） |
 | 内核模块构建 | `tools/build_lut_kmod.py`（clang + `ld.lld -r`） | freestanding 构建 `a7r3_fl4.ko`（LUT / B门14bit / 原生4:3 / 视频控制）与 `a7r3_lut_probe.ko` 只读探针，并校验重定位与未定义符号 |
 | SD 卡拷卡包 | `tools/export_sd_pack.py` | 一键生成 `sd_card/`（`A7R3EXT/` + `LUT/`），供固化入口 SD 自加载使用 |
+| `.cube` LUT 打包 | `tools/cube_to_zplook.py` + `lut_cubes/` + `打包自定义LUT.bat`（需 `numpy`） | 将放入 `lut_cubes/` 的 `.cube` 文件自动识别源空间（`std`/`slog2`/`slog3`/`hlg`）并批量 OKLab 拟合打包为 `build/custom-cubes.zplook` |
 | 远程注入与跳板 | **Keystone Engine** (`keystone-engine`) + **内置 `tools/ram_loader/`（GPL-3.0）** | 自包含生成 ARM `dlopen` 跳板、`/proc/<pid>/mem` (`ptrace` 自动回退) 写入器、流式十六进制读取器与终端命令封装 |
 | USB 通信层 | **内置精简版 `tools/vendor/pmca/`**（源自 [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE), MIT）+ `pyusb` / `pycryptodomex` | 通过 USB Service Mode 与相机建立 BusyBox 终端并传输文件至 `/tmp_bt`（已内置最小闭环，无需用户单独克隆） |
 | 音频转码 | **FFmpeg** (`ffmpeg`) | 将任意音乐/快门声转为机内兼容的 24 kHz 单声道 16-bit 未压缩 PCM `.wav` |
@@ -92,8 +93,14 @@ python tools/build_addon.py --src src/entries/demo_native_tab7.c --out build/dem
 # 构建内核模块（build/a7r3_fl4.ko、build/a7r3_lut_probe.ko 等）
 python tools/build_lut_kmod.py
 
-# 生成 SD 卡固化入口拷卡包 sd_card/（A7R3EXT/PLUGIN.SO、FL4.KO、LUT_PRB.KO、DUALHUD.BIN、README.txt、LUT/default-18.bin；已 gitignore）
+# 生成 SD 卡固化入口拷卡包 sd_card/（A7R3EXT/PLUGIN.SO、FL4.KO、LUT_PRB.KO、DUALHUD.BIN、README.txt、LUT/；已 gitignore）
 python tools/export_sd_pack.py --clean
+
+# 批量把 lut_cubes/ 下的 .cube 转为 build/custom-cubes.zplook（自动同步到 sd_card/LUT/）
+python tools/cube_to_zplook.py
+
+# 重新生成内置 S-Log2/S-Log3/HLG -> Rec.709 风格包
+python tools/cube_to_zplook.py --builtin-log-pack -o prebuilt/a7r3-log-rec709.zplook
 
 # 仅在修改浮窗中文文案时重新生成字模头文件
 python tools/gen_lut_view_font.py

@@ -28,11 +28,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步最新源码构建，在 v3.1 基础上新增 **Fn 菜单触摸与上半屏滑轮**、**扩展长曝档位**、**STAPLE 追踪增强** 与 **统一 `CONFIG.CFG` SD 卡自动持久化**，以及新的 **「相册显示增强」二级菜单（相册焦点 + 相册信息页二维亮度波形图）**） |
-| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`378,068 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
-| `.so` SHA-256 | `3916759b45ade400c05205f2f8837371d17cb73e14613035d0d2a85f7a309039` |
-| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`30,772 bytes`，`a17f8c99...82f`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...147`） |
-| 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，SHA-256 `10324993...13484f`，MIT） |
+| 当前版本 | [`v3.1`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.1)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；`prebuilt/` 已同步最新源码构建，在 v3.1 基础上新增 **Fn 菜单触摸与上半屏滑轮**、**扩展长曝档位**、**STAPLE 追踪增强**、**统一 `CONFIG.CFG` SD 卡自动持久化**、**「相册显示增强」二级菜单（相册焦点 + 信息页二维亮度波形图）**，以及 **LUT 相对影调/PP-Log 直出匹配、浮窗自动退让与一键 `.cube` 批量转包**） |
+| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`384,944 bytes`，纯原创零 Sony 固件字节，开箱即用且兼容固化入口 SD 自加载） |
+| `.so` SHA-256 | `25ddc908f5fbba0279a7a58d1405091a2dad2bc836c530927bc2b9c434392420` |
+| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`33,544 bytes`，`3838542e...970d`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`6,380 bytes`，`3346b620...c4f147`） |
+| 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，`10324993...13484f`，MIT）与 [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook)（`18,256 bytes`，7 组 S-Log2/S-Log3/HLG 直出 Rec.709 还原包，`c03659b5...4b48f4`） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 
 ---
@@ -213,22 +213,31 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 
 ---
 
-## 纯 RAM 自定义 LUT（已内置 18 组风格，开箱即用）
+## 纯 RAM 自定义 LUT（内置风格 + 一键 `.cube` 转包）
 
-双击 [`一键注入拓展菜单.bat`](一键注入拓展菜单.bat) 或运行 `python tools/a7r3_addon_console.py one-click` 时，现已**默认自动部署** `a7r3_fl4.ko` 与内置 18 组风格包 [`prebuilt/default-18.bin`](prebuilt/default-18.bin)，同步作用于实时取景、EVF 与直出 JPEG，**不改动任何 Flash 分区**：
+双击 [`一键注入拓展菜单.bat`](一键注入拓展菜单.bat) 或运行 `python tools/a7r3_addon_console.py one-click` 时，现已**默认自动部署** `a7r3_fl4.ko` 与内置 18 组风格包 [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（同时 [sd_card/](sd_card/) 默认附带 [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook) Log/HLG 直出还原包），同步作用于实时取景、EVF 与直出 JPEG，**不改动任何 Flash 分区**：
 
-1. **只读探针预检（可选，确认 6/6 点位匹配）**：
+1. **三步无脑转换你自己的 `.cube` 文件（离线批量拟合）**：
+   1. **丢入目录**：把 `.cube` 3D LUT 文件放进根目录 [`lut_cubes/`](lut_cubes/)（最多 64 个打进同一包）：
+      - **自动识别输入源**：文件名包含 `slog3` / `sl3` → S-Log3，`slog2` / `sl2` → S-Log2，`hlg` → HLG，其余 → 创意风格（`std`）；也可建 `lut_cubes/slog3/`、`lut_cubes/slog2/`、`lut_cubes/hlg/`、`lut_cubes/std/` 子目录按目录归类（子目录优先级高于文件名）。
+   2. **一键打包**：Windows 直接双击 **[打包自定义LUT.bat](打包自定义LUT.bat)**（缺 `numpy` 会自动安装），或命令行执行：
+      ```powershell
+      python tools/cube_to_zplook.py
+      ```
+      默认会输出到 **`build/custom-cubes.zplook`**；如果本地存在 `sd_card/LUT/`，还会自动同步一份到 **`sd_card/LUT/custom-cubes.zplook`**。
+   3. **拷卡生效**：将生成的 `custom-cubes.zplook` 放到相机存储卡 **`/LUT/`** 目录（也可直接运行 `python tools/export_sd_pack.py --clean` 一并打包到 `sd_card/`），在相机菜单第 2 页点 **「刷新SD卡LUT包」** 并 **「切换 LUT 包」** 即可（若是 S-Log/HLG 包，在第 3 页「LUT 参数与浮窗 → 影调模式/PP叠加」选 **「全PP+Log直出」**）。
+2. **只读探针预检（可选，确认点位匹配）**：
    ```powershell
    python tools/deploy_ram.py probe-lut
    ```
-2. **自定义包或仅纯用户态模式**：
-   - 使用自定义 `ZVLOOK01` `.bin` 包：`python tools/a7r3_addon_console.py one-click --lut-bundle <path/to/bundle.bin>`（也可将 `.bin` 放入相机存储卡 `/LUT/` 或 `/ZVC/` 目录，并在菜单第 2 页点 **刷新SD卡LUT包** 热加载，支持 FAT32 与 exFAT）。
+3. **CLI 自定义包或仅纯用户态模式**：
+   - 使用指定 `.bin` / `.zplook` 包：`python tools/a7r3_addon_console.py one-click --lut-bundle <path/to/bundle.bin>`（也可将 `.bin` / `.zplook` 放入相机存储卡 `/LUT/` 或 `/ZVC/` 目录，并在菜单第 2 页点 **刷新SD卡LUT包** 热加载，支持 FAT32 与 exFAT）。
    - 跳过 LUT 内核模块（仅部署纯用户态插件，可通过 `quit` 无重启完整卸载）：`python tools/a7r3_addon_console.py one-click --no-lut`。
-3. **查询机内内核态命中与校准状态**：
+4. **查询机内内核态命中与校准状态**：
    ```powershell
    python tools/a7r3_addon_console.py lut-stat
    ```
-   - **PP（S-Log / HLG）自动旁路保护**：检测到非标准创意风格 Gamma 分段轴（S-Log2/3、HLG 等）时自动旁路 4 条 LUT 管线，防止 Log 灰片被误套风格。
+   - **影调模式与 PP/Log 匹配**：支持在第 3 页「LUT 参数与浮窗」内切换 `经典(仅创意)` / `相对(保DRO)` / `叠加常规PP` / `全PP+Log直出`，按曲线指纹实时区分创意风格、Cine1/2、Rec.709、S-Log2、S-Log3 与 HLG2，默认对未知或未适配的 Log/HLG 曲线自动旁路保护，并在侧边浮窗右上角实时显示当前曲线状态徽标（`CS` / `709` / `CINE` / `SL2` / `SL3` / `HLG`，旁路时带 `!`）。
    - **断电清除边界**：`a7r3_fl4.ko` 为避免 `rmmod` 瞬间图像线程滞留跳板而标记为 `[permanent]`；菜单切回「关闭」可即时直通原厂，彻底清除该内核模块需完全断电冷重启（关机后拔电池）。
 
 ---
@@ -268,7 +277,9 @@ a7r3-ram-extension-menu/
 ├── .github/                           # Issue 表单模板与 PR 模板
 ├── 一键注入拓展菜单.bat                # Windows 一键全自动闭环入口（自动 UAC / 换驱 / 注入 / 还原，CRLF）
 ├── 启动拓展菜单工具.bat                # Windows 交互式控制台入口（CRLF）
-├── prebuilt/                          # 随仓库内置纯原创预编译 .so / .ko / default-18.bin（开箱即用，零专有固件字节）
+├── 打包自定义LUT.bat                  # Windows 一键将 lut_cubes/ 下的 .cube 转为 custom-cubes.zplook（CRLF）
+├── lut_cubes/                         # 放置用户自己的 .cube LUT（按 std/slog2/slog3/hlg 子目录或文件名自动识别；内容 gitignore）
+├── prebuilt/                          # 随仓库内置纯原创预编译 .so / .ko / default-18.bin / a7r3-log-rec709.zplook（开箱即用，零专有固件字节）
 ├── sd_card/                           # （gitignore，由 export_sd_pack.py 生成）固化入口拷卡目录 A7R3EXT/ + LUT/
 ├── src/
 │   ├── core/                          # 核心 SDK：系统调用、显存读取、绘制、输入与按键钩子
@@ -285,6 +296,7 @@ a7r3-ram-extension-menu/
 │   ├── build_lut_kmod.py              # freestanding 编译 .ko（a7r3_fl4.ko / 探针）与符号校验
 │   ├── deploy_ram.py                  # 多重边界校验纯 RAM (/tmp_bt) 部署器
 │   ├── export_sd_pack.py              # 一键打包固化入口所需的 sd_card/ (A7R3EXT/ + LUT/) 目录
+│   ├── cube_to_zplook.py              # 离线批量拟合 lut_cubes/*.cube（或 --builtin-log-pack）为 ZPLOOK01 .zplook 包
 │   ├── gen_dual_hud_payload.py        # 提取并校验 viewStlrec.uxc 生成运行时 dual_hud_payload.bin
 │   ├── gen_lut_view_font.py           # 生成 LUT 侧边浮窗 4-bit CJK 字模头文件（仅改字面文案时运行）
 │   ├── gen_dcal_font.py               # 生成机背屏幕校色侧边浮窗 4-bit CJK 字模头文件
