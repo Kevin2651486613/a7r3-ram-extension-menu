@@ -947,6 +947,7 @@ static void toast_tick(void)
 #define PANEL_MAX_H 424u
 
 static volatile int g_panel_req_on;
+static volatile int g_panel_drop_req;
 static volatile unsigned g_panel_req_seq;
 static unsigned g_panel_req_x;
 static unsigned g_panel_req_y;
@@ -979,6 +980,7 @@ void a7r3_fb_panel_set(int x0, int y0, int w, int h, const uint16_t *src_rgba444
     total = (unsigned)w * (unsigned)h;
     g_panel_req_seq++;
     a7r3_dsb();
+    g_panel_drop_req = 0;
     g_panel_req_x = (unsigned)x0;
     g_panel_req_y = (unsigned)y0;
     g_panel_req_w = (unsigned)w;
@@ -1001,29 +1003,121 @@ void a7r3_fb_panel_hide(void)
     a7r3_dsb();
 }
 
+void a7r3_fb_panel_drop(void)
+{
+    g_panel_drop_req = 1;
+    g_panel_req_on = 0;
+    a7r3_dsb();
+}
+
 int a7r3_fb_panel_is_active(void)
 {
+    if (g_panel_drop_req)
+        return 0;
     return g_panel_req_on || g_panel_on;
 }
 
 static int panel_pending(void)
 {
+    if (g_panel_drop_req) {
+        g_panel_drop_req = 0;
+        g_panel_painted = 0;
+        g_panel_on = 0;
+        g_panel_applied_seq = g_panel_req_seq;
+        a7r3_dsb();
+        return 0;
+    }
     return g_panel_req_on || g_panel_on;
+}
+
+static void panel_write_linear(volatile uint16_t *surf, const uint16_t *src)
+{
+    unsigned y, x;
+    int aligned2 = (((g_panel_x | g_panel_w) & 1u) == 0u);
+
+    if (!surf)
+        return;
+    for (y = 0u; y < g_panel_h; y++) {
+        const uint16_t *srow = src + y * g_panel_w;
+        unsigned base = (g_panel_y + y) * A7R3_FB_W + g_panel_x;
+        if (g_panel_drop_req)
+            return;
+        if (aligned2) {
+            volatile uint32_t *d32 = (volatile uint32_t *)(surf + base);
+            for (x = 0u; x < g_panel_w; x += 2u) {
+                uint32_t pair = (uint32_t)srow[x] | ((uint32_t)srow[x + 1u] << 16);
+                d32[x >> 1] = pair;
+            }
+        } else {
+            for (x = 0u; x < g_panel_w; x++)
+                surf[base + x] = srow[x];
+        }
+    }
+    a7r3_dsb();
+}
+
+static void panel_write_morton(const uint16_t *src)
+{
+    unsigned y, x;
+    int aligned2 = (((g_panel_x | g_panel_w) & 1u) == 0u);
+
+    if (!g_ren_va)
+        return;
+    for (y = 0u; y < g_panel_h; y++) {
+        const uint16_t *srow = src + y * g_panel_w;
+        unsigned sy = g_panel_y + y;
+        unsigned yy = (A7R3_FB_H - 1u) - sy;
+        unsigned rowbase = (yy >> 3) * (A7R3_FB_W >> 3);
+        unsigned zy = ((yy & 1u) << 1) | ((yy & 2u) << 2) | ((yy & 4u) << 3);
+        if (g_panel_drop_req)
+            return;
+        if (aligned2) {
+            for (x = 0u; x < g_panel_w; x += 2u) {
+                unsigned sx = g_panel_x + x;
+                unsigned mi = ((rowbase + (sx >> 3)) * 64u) +
+                              (zy | ((sx & 2u) << 1) | ((sx & 4u) << 2));
+                volatile uint32_t *d32 = (volatile uint32_t *)(g_ren_va + mi);
+                uint32_t pair = (uint32_t)srow[x] | ((uint32_t)srow[x + 1u] << 16);
+                *d32 = pair;
+            }
+        } else {
+            for (x = 0u; x < g_panel_w; x++)
+                g_ren_va[a7r3_morton_index(g_panel_x + x, sy)] = srow[x];
+        }
+    }
+    a7r3_dsb();
 }
 
 static void panel_restore(void)
 {
-    if (g_panel_painted && g_panel_w > 0u && g_panel_h > 0u)
-        fb_write_rect(g_panel_x, g_panel_y, g_panel_w, g_panel_h,
-                      g_panel_under, g_panel_w);
+    if (g_panel_drop_req) {
+        g_panel_painted = 0;
+        g_panel_on = 0;
+        return;
+    }
+    if (g_panel_painted && g_panel_w > 0u && g_panel_h > 0u) {
+        panel_write_linear(g_flip_va, g_panel_under);
+        panel_write_linear(g_flip_vb, g_panel_under);
+        panel_write_morton(g_panel_under);
+    }
     g_panel_painted = 0;
     g_panel_on = 0;
 }
 
 static void panel_tick(void)
 {
-    unsigned seq1 = g_panel_req_seq;
+    unsigned seq1;
 
+    if (g_panel_drop_req) {
+        g_panel_drop_req = 0;
+        g_panel_painted = 0;
+        g_panel_on = 0;
+        g_panel_applied_seq = g_panel_req_seq;
+        a7r3_dsb();
+        return;
+    }
+
+    seq1 = g_panel_req_seq;
     if ((seq1 & 1u) == 0u) {
         int req_on = g_panel_req_on;
         if (!req_on) {
@@ -1058,7 +1152,7 @@ static void panel_tick(void)
         }
     }
 
-    if (!g_panel_on)
+    if (!g_panel_on || g_panel_drop_req)
         return;
 
     if (!g_panel_painted) {
@@ -1069,8 +1163,12 @@ static void panel_tick(void)
                     g_flip_va[(g_panel_y + y) * A7R3_FB_W + g_panel_x + x];
         g_panel_painted = 1;
     }
-    fb_write_rect(g_panel_x, g_panel_y, g_panel_w, g_panel_h,
-                  g_panel_stage, g_panel_w);
+    if (!g_panel_drop_req)
+        panel_write_linear(g_flip_va, g_panel_stage);
+    if (!g_panel_drop_req)
+        panel_write_linear(g_flip_vb, g_panel_stage);
+    if (!g_panel_drop_req)
+        panel_write_morton(g_panel_stage);
 }
 
 /* ---- persistent bitmap overlay (waveform) ----

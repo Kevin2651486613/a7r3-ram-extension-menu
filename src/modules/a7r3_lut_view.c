@@ -52,6 +52,8 @@
 #define COL_DIM             A7R3_RGBA4444(9, 9, 0xa, 0xf)
 #define COL_DIS             A7R3_RGBA4444(5, 5, 6, 0xf)
 #define COL_FILL_MUTED      A7R3_RGBA4444(9, 9, 0xa, 0xf)
+#define COL_BADGE_OK        A7R3_RGBA4444(0x4, 0xe, 0x8, 0xf)
+#define COL_BADGE_WARN      A7R3_RGBA4444(0xf, 0x5, 0x3, 0xf)
 
 static int g_installed;
 static int g_ready;
@@ -71,6 +73,9 @@ static int g_cur_sat;
 static int g_cur_hi;
 static int g_cur_sh;
 static int g_cur_fade;
+static int g_cur_prof;
+static int g_cur_active;
+static unsigned g_last_stat_ms;
 
 /* Snapshot for MENU cancel-restore */
 static int g_snap_lut;
@@ -99,6 +104,9 @@ static volatile int g_rep_down;
 static volatile unsigned g_rep_key;
 static volatile unsigned g_rep_next_ms;
 static volatile int g_req_confirm_close;
+static volatile int g_req_yield_close;
+static volatile int g_yield_save_cfg;
+static volatile unsigned g_yield_code;
 
 static uint16_t g_stage[LV_PANEL_W * LV_PANEL_H];
 
@@ -153,20 +161,6 @@ static char *append_uint(char *dst, int val)
     return dst;
 }
 
-static char *append_2digits(char *dst, int val)
-{
-    int tens = 0;
-    if (val < 0)
-        val = 0;
-    while (val >= 10) {
-        tens++;
-        val -= 10;
-    }
-    *dst++ = (char)('0' + tens);
-    *dst++ = (char)('0' + val);
-    return dst;
-}
-
 static int str_len_max(const char *s, int limit)
 {
     int n = 0;
@@ -186,6 +180,8 @@ static void read_current_lut_state(void)
     g_cur_hi   = a7r3_lut_get_highlights();
     g_cur_sh   = a7r3_lut_get_shadows();
     g_cur_fade = a7r3_lut_get_fade();
+    (void)a7r3_lut_get_live_status(&g_cur_prof, &g_cur_active);
+    g_last_stat_ms = a7r3_now_ms();
 }
 
 static void save_lut_snapshot(void)
@@ -233,10 +229,13 @@ static void draw_right_ascii(int right_x, int y, const char *s, uint16_t color, 
 
 static void render_header(void)
 {
-    int total = a7r3_lut_count();
-    int max_idx = (total > 1) ? (total - 1) : 0;
-    char badge[12];
-    char *p = badge;
+    static const char *const k_prof_names[7] = {
+        "CS", "709", "CINE", "SL2", "SL3", "HLG", "PP?"
+    };
+    int p_idx = (g_cur_prof >= 0 && g_cur_prof < 7) ? g_cur_prof : 6;
+    char pill[8];
+    char *pp = pill;
+    uint16_t pill_col;
 
     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
                           0, 0, LV_PANEL_W, 30, COL_HDR_BG);
@@ -245,17 +244,55 @@ static void render_header(void)
 
     draw_glyph(10, 5, &LV_GLYPH_TITLE, COL_TEXT);
 
-    if (g_cur_lut <= 0 || max_idx <= 0) {
-        p = append_str(p, "OFF");
-        *p = '\0';
-        draw_right_ascii(LV_PANEL_W - 10, 11, badge, COL_DIM, 1);
+    pp = append_str(pp, k_prof_names[p_idx]);
+    if (g_cur_lut > 0 && !g_cur_active) {
+        *pp++ = '!';
+        pill_col = COL_BADGE_WARN;
+    } else if (g_cur_lut > 0 && g_cur_prof > 0) {
+        pill_col = COL_BADGE_OK;
     } else {
-        p = append_2digits(p, g_cur_lut);
-        *p++ = '/';
-        p = append_2digits(p, max_idx);
-        *p = '\0';
-        draw_right_ascii(LV_PANEL_W - 10, 11, badge, COL_ACCENT, 1);
+        pill_col = COL_DIM;
     }
+    *pp = '\0';
+    draw_right_ascii(LV_PANEL_W - 10, 11, pill, pill_col, 1);
+}
+
+static int sanitize_lut_ascii(const char *src, int idx, char *dst, int cap)
+{
+    int out = 0;
+    int prev_space = 1;
+    if (!dst || cap <= 1)
+        return 0;
+    if (src) {
+        while (*src && out < cap - 1) {
+            unsigned char c = (unsigned char)*src++;
+            if (c == ' ') {
+                if (!prev_space) {
+                    dst[out++] = ' ';
+                    prev_space = 1;
+                }
+            } else if (c > 0x20u && c <= 0x7eu) {
+                dst[out++] = (char)c;
+                prev_space = 0;
+            }
+            /* Skip UTF-8 multi-byte / non-ASCII / control bytes instead of drawing '?' */
+        }
+    }
+    while (out > 0 && dst[out - 1] == ' ')
+        out--;
+    if (out == 0) {
+        char *p = dst;
+        if (cap > 6) {
+            p = append_str(p, "LUT #");
+            p = append_uint(p, idx);
+            *p = '\0';
+            return (int)(p - dst);
+        }
+        dst[0] = '\0';
+        return 0;
+    }
+    dst[out] = '\0';
+    return out;
 }
 
 static void render_lut_row(void)
@@ -304,18 +341,12 @@ static void render_lut_row(void)
         draw_glyph(rx + 6, ry + 26, &LV_GLYPH_LUT_OFF, sel ? COL_TEXT : COL_DIM);
     } else {
         const char *name = a7r3_lut_get_name(g_cur_lut);
-        int len = str_len_max(name, 28);
-        if (!name || len == 0)
-            name = "LUT";
+        char clean[25];
+        int len = sanitize_lut_ascii(name, g_cur_lut, clean, (int)sizeof(clean));
         if (len <= 12) {
-            draw_text_ascii(rx + 6, ry + 27, name, COL_TEXT, 2);
+            draw_text_ascii(rx + 6, ry + 27, clean, COL_TEXT, 2);
         } else {
-            char clipped[25];
-            int i;
-            for (i = 0; i < 24 && name[i]; i++)
-                clipped[i] = name[i];
-            clipped[i] = '\0';
-            draw_text_ascii(rx + 6, ry + 31, clipped, COL_TEXT, 1);
+            draw_text_ascii(rx + 6, ry + 31, clean, COL_TEXT, 1);
         }
     }
 }
@@ -478,6 +509,8 @@ static void open_panel(void)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_confirm_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_dirty = 0;
     g_open = 1;
     a7r3_dsb();
@@ -488,6 +521,17 @@ static void open_panel(void)
 
 static void close_panel(int commit)
 {
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_LUTVIEW_YIELD=", (unsigned long)yc);
+    }
+
     if (!g_open)
         return;
 
@@ -503,6 +547,8 @@ static void close_panel(int commit)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_confirm_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_dirty = 0;
     g_nav_head = g_nav_tail;
     a7r3_dsb();
@@ -616,6 +662,17 @@ static void adjust_focused(int delta)
 
 static void handle_nav_key(unsigned code)
 {
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_LUTVIEW_YIELD=", (unsigned long)yc);
+    }
+
     if (!g_open)
         return;
 
@@ -685,12 +742,13 @@ static int lutview_shortcut_cb(unsigned code, unsigned status)
             return 1;
         }
 
-        if (code == A7R3_KEY_S1 || code == A7R3_KEY_REMOTE_S1) {
+        if (code == A7R3_KEY_S1 || code == A7R3_KEY_REMOTE_S1 ||
+            code == A7R3_KEY_S2 || code == A7R3_KEY_REMOTE_S2) {
             if (status == 1u && g_s1_exit) {
-                g_req_confirm_close = 1;
-                a7r3_dsb();
+                g_yield_code = code;
+                a7r3_lut_view_force_close(1);
             }
-            return 0; /* always pass shutter half-press through to Sony */
+            return 0; /* always pass shutter press/release through to Sony */
         }
 
         if (code == A7R3_KEY_UP || code == A7R3_KEY_DOWN ||
@@ -713,6 +771,14 @@ static int lutview_shortcut_cb(unsigned code, unsigned status)
             }
             return 1;
         }
+
+        if (a7r3_input_is_passive_sensor(code) ||
+            code == A7R3_KEY_EV_DIAL1 || code == A7R3_KEY_EV_DIAL2)
+            return 0;
+
+        /* Auto-yield immediately on EVF/LCD switch, power off, mode dial, playback, etc. */
+        g_yield_code = code;
+        a7r3_lut_view_force_close(1);
         return 0;
     }
 
@@ -768,6 +834,8 @@ int a7r3_lut_view_install(void)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_confirm_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
 
     if (a7r3_fb_open() < 0)
         a7r3_log_str("SDK_LUTVIEW_FB_WARN=1\n");
@@ -804,6 +872,8 @@ void a7r3_lut_view_remove(void)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_confirm_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_focus = LV_ROW_LUT;
     a7r3_dsb();
     g_installed = 0;
@@ -825,6 +895,26 @@ void a7r3_lut_view_request_open_from_menu(void)
     if (!g_ready || !a7r3_lut_is_ready() || g_open || a7r3_display_cal_is_view_open())
         return;
     a7r3_menu_exit_begin(&g_menu_exit);
+}
+
+void a7r3_lut_view_force_close(int save_cfg)
+{
+    a7r3_menu_exit_cancel(&g_menu_exit);
+    g_hold_down = 0;
+    g_hold_fired = 0;
+    if (!g_open)
+        return;
+    g_open = 0;
+    g_rep_down = 0;
+    g_rep_key = 0u;
+    g_dirty = 0;
+    g_req_confirm_close = 0;
+    g_nav_head = g_nav_tail;
+    g_yield_save_cfg = save_cfg ? 1 : 0;
+    a7r3_dsb();
+    g_req_yield_close = 1;
+    a7r3_dsb();
+    a7r3_fb_panel_drop();
 }
 
 int a7r3_lut_view_get_shortcut(void)
@@ -908,6 +998,17 @@ void a7r3_lut_view_tick(void)
         return;
     }
 
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_LUTVIEW_YIELD=", (unsigned long)yc);
+    }
+
     if (!g_open)
         return;
 
@@ -933,6 +1034,17 @@ void a7r3_lut_view_tick(void)
         g_rep_next_ms = now + REP_INTERVAL_MS;
         a7r3_dsb();
         handle_nav_key(rk);
+    }
+
+    if (g_open && (unsigned)(now - g_last_stat_ms) >= 250u) {
+        int np = g_cur_prof, na = g_cur_active;
+        g_last_stat_ms = now;
+        if (a7r3_lut_get_live_status(&np, &na) >= 0 &&
+            (np != g_cur_prof || na != g_cur_active)) {
+            g_cur_prof = np;
+            g_cur_active = na;
+            g_dirty = 1;
+        }
     }
 
     if (g_open && g_dirty) {

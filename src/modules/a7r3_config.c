@@ -381,6 +381,7 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("lut.highlights",   0, 6,  a7r3_lut_is_ready,             a7r3_lut_get_highlights,           a7r3_lut_set_highlights),
     CFG_INT("lut.shadows",      0, 6,  a7r3_lut_is_ready,             a7r3_lut_get_shadows,              a7r3_lut_set_shadows),
     CFG_INT("lut.fade",         0, 9,  a7r3_lut_is_ready,             a7r3_lut_get_fade,                 a7r3_lut_set_fade),
+    CFG_INT("lut.mode",         0, A7R3_LUT_MODE_COUNT - 1, a7r3_lut_is_ready, a7r3_lut_get_mode,      a7r3_lut_set_mode),
     CFG_STR("lut.item",                a7r3_lut_is_ready,             cfg_lut_item_get,                  cfg_lut_item_set),
     CFG_INT("lut.shortcut",     0, 6,  cfg_lut_view_ready,            a7r3_lut_view_get_shortcut,        cfg_lut_shortcut_set),
     CFG_INT("lut.side",         0, 1,  cfg_lut_view_ready,            a7r3_lut_view_get_side,            a7r3_lut_view_set_side),

@@ -86,6 +86,7 @@ void a7r3_fb_toast_hide(void);
  * Painted after each GPU present while active; underlying pixels restored on hide(). */
 void a7r3_fb_panel_set(int x0, int y0, int w, int h, const uint16_t *src_rgba4444);
 void a7r3_fb_panel_hide(void);
+void a7r3_fb_panel_drop(void);
 int  a7r3_fb_panel_is_active(void);
 
 /* Persistent bitmap overlay (e.g. waveform), max 256x128. `pix` is w*h RGBA4444 row-major and is copied.

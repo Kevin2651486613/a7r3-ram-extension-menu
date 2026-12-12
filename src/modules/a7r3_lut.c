@@ -82,11 +82,14 @@ struct decoded_look_raw {
 static int g_lut_installed;
 static int g_kmod_ready;
 static int g_kmod_abi; /* 0=none, 1=legacy v1, 2=ping-pong v2 */
+static uint32_t g_kmod_caps;
+static int g_lut_mode = A7R3_LUT_MODE_RELATIVE;
 static int g_bundle_fmt;
 static int g_num_looks;
 static uint32_t g_active_digest;
 
 static int g_selected_idx;
+static int g_selected_target;
 static int g_strength_idx   = 9; /* 100% (index 9 in 10%..200%) */
 static int g_contrast_idx   = 3; /* 0 */
 static int g_sat_idx        = 3; /* 0 */
@@ -234,9 +237,23 @@ static long kmod_write(unsigned fd, unsigned long buf_arg, unsigned long count)
     return a7r3_sys3(A7R3_SYS_WRITE, (long)fd, (long)buf_arg, (long)count);
 }
 
+static void probe_kmod_caps(void)
+{
+    if (g_kmod_abi == 2) {
+        long caps = kmod_write(A7R3_LUT_FD_BANK, 0UL, A7R3_LUT_BANK_CMD_CAPS);
+        g_kmod_caps = (caps > 0L) ? (uint32_t)caps : 0u;
+    } else {
+        g_kmod_caps = 0u;
+    }
+    if (!(g_kmod_caps & A7R3_LUT_CAP_GAMMA_REL))
+        g_lut_mode = A7R3_LUT_MODE_CLASSIC;
+    else if (g_lut_mode == A7R3_LUT_MODE_PP_LOG && !(g_kmod_caps & A7R3_LUT_CAP_PROF_MATCH))
+        g_lut_mode = A7R3_LUT_MODE_PP_OVERLAY;
+}
+
 static int detect_kmod_abi(void)
 {
-    if (kmod_write(A7R3_LUT_FD_BANK, 0UL, 0UL) == 0L)
+    if (kmod_write(A7R3_LUT_FD_BANK, 0UL, A7R3_LUT_BANK_CMD_PROBE) == 0L)
         return 2;
     if (kmod_write(A7R3_LUT_FD_STAT, 0UL, 0UL) == 0L)
         return 1;
@@ -336,7 +353,7 @@ static int decode_entry_raw(int fmt, const uint8_t *buf, unsigned idx, struct de
         mem_copy_u8(look_id, e, 32u);
         look_id[32] = '\0';
         raw->mask = rd_le32(e + 112u) & 15u;
-        raw->flags = rd_le32(e + 116u) & A7R3_LUT_FLAG_MATRIX_MUL;
+        raw->flags = rd_le32(e + 116u) & (A7R3_LUT_FLAG_MATRIX_MUL | A7R3_LUT_TARGET_MASK);
         raw->grid_enabled = (raw->mask & 8u) ? 1u : 0u;
         mem_copy_u8(raw->matrix, e + 120u, (unsigned)sizeof(raw->matrix));
         mem_copy_u8(raw->coef, e + 156u, (unsigned)sizeof(raw->coef));
@@ -455,11 +472,108 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
     return -1;
 }
 
+static uint32_t u32_div_round(uint32_t num, uint32_t den)
+{
+    uint32_t q = 0u, r = 0u, n;
+    int bit;
+    if (den == 0u)
+        return 0u;
+    n = num + (den >> 1);
+    for (bit = 31; bit >= 0; bit--) {
+        r = (r << 1) | ((n >> (unsigned)bit) & 1u);
+        if (r >= den) {
+            r -= den;
+            q |= (1u << (unsigned)bit);
+        }
+    }
+    return q;
+}
+
+static int interp_signed(int y0, int x_off, int x_span, int dy)
+{
+    uint32_t mag = (dy < 0) ? (uint32_t)(-dy) : (uint32_t)dy;
+    uint32_t step = u32_div_round((uint32_t)x_off * mag, (uint32_t)x_span);
+    return y0 + ((dy < 0) ? -(int)step : (int)step);
+}
+
+static int eval_look_rel_x(const uint32_t gamma96[96], int x)
+{
+    int y0 = 2 * (int)gamma96[0] - (int)gamma96[1];
+    int s0 = (int)A7R3_STOCK_GAMMA[0];
+    unsigned j;
+
+    if (y0 < 0)
+        y0 = 0;
+    else if (y0 > (int)gamma96[0])
+        y0 = (int)gamma96[0];
+
+    if (x <= 0)
+        return y0;
+    if (x <= s0)
+        return interp_signed(y0, x, s0, (int)gamma96[0] - y0);
+
+    for (j = 1u; j < 80u; j++) {
+        int sx0 = (int)A7R3_STOCK_GAMMA[j - 1u];
+        int sx1 = (int)A7R3_STOCK_GAMMA[j];
+        if (x <= sx1 && sx1 > sx0)
+            return interp_signed((int)gamma96[j - 1u], x - sx0, sx1 - sx0,
+                                 (int)gamma96[j] - (int)gamma96[j - 1u]);
+    }
+    return (int)gamma96[79];
+}
+
+static int eval_target_baseline(uint32_t target, unsigned idx)
+{
+    static const uint8_t knots[9] = { 0u, 15u, 31u, 47u, 63u, 71u, 79u, 87u, 95u };
+    static const uint16_t tbl_slog2[9] = { 38u, 269u, 366u, 471u, 692u, 805u, 871u, 918u, 918u };
+    static const uint16_t tbl_slog3[9] = { 84u, 336u, 412u, 489u, 646u, 724u, 770u, 803u, 803u };
+    static const uint16_t tbl_hlg[9]   = { 15u,  77u, 176u, 267u, 571u, 716u, 796u, 850u, 850u };
+    const uint16_t *tbl;
+    unsigned k;
+
+    if (target == A7R3_LUT_TARGET_SLOG2)
+        tbl = tbl_slog2;
+    else if (target == A7R3_LUT_TARGET_SLOG3)
+        tbl = tbl_slog3;
+    else if (target == A7R3_LUT_TARGET_HLG)
+        tbl = tbl_hlg;
+    else
+        return (int)A7R3_STOCK_GAMMA[idx];
+
+    if (idx >= 95u)
+        return (int)tbl[8];
+    for (k = 1u; k < 9u; k++) {
+        if (idx <= (unsigned)knots[k]) {
+            int k0 = (int)knots[k - 1u];
+            int k1 = (int)knots[k];
+            return interp_signed((int)tbl[k - 1u], (int)idx - k0, k1 - k0,
+                                 (int)tbl[k] - (int)tbl[k - 1u]);
+        }
+    }
+    return (int)tbl[8];
+}
+
 static inline int scale_s7(int v, int s_q10)
 {
+    static const uint8_t soft_s7_tbl[64] = {
+        48u, 49u, 50u, 51u, 51u, 52u, 52u, 53u,
+        53u, 54u, 54u, 54u, 55u, 55u, 55u, 56u,
+        56u, 56u, 56u, 56u, 57u, 57u, 57u, 57u,
+        57u, 57u, 58u, 58u, 58u, 58u, 58u, 58u,
+        58u, 58u, 58u, 59u, 59u, 59u, 59u, 59u,
+        59u, 59u, 59u, 59u, 59u, 59u, 59u, 59u,
+        59u, 59u, 60u, 60u, 60u, 60u, 60u, 60u,
+        60u, 60u, 60u, 60u, 60u, 60u, 60u, 60u
+    };
     int mag = (v < 0) ? -v : v;
     int sc = (mag * s_q10 + 512) >> 10;
-    int res = (v < 0) ? -sc : sc;
+    int res;
+
+    if (s_q10 > 1024 && sc > 48) {
+        int e = sc - 48;
+        sc = (e < 64) ? (int)soft_s7_tbl[e] : 62;
+    }
+    res = (v < 0) ? -sc : sc;
     if (res < -64)
         return -64;
     if (res > 63)
@@ -480,7 +594,10 @@ static void build_bank_packet(const struct decoded_look_raw *raw, uint32_t sel, 
     int hi = g_highlights_idx;
     int wi = g_shadows_idx;
     int blend, contrast, sat, hl, sh, low, high, gain;
+    int use_rel, use_pp, allow_log;
+    uint32_t target;
     unsigned int floor_v, i, row, col, k;
+    int raw_sum[3];
     int matrix[9];
     uint32_t prev = 0u;
 
@@ -500,14 +617,51 @@ static void build_bank_packet(const struct decoded_look_raw *raw, uint32_t sel, 
     high     = contrast + hl;
     floor_v  = (unsigned int)fi * 18u;
 
+    target = (raw->flags & A7R3_LUT_TARGET_MASK) >> A7R3_LUT_TARGET_SHIFT;
+    if (target != A7R3_LUT_TARGET_STD) {
+        use_rel = 0;
+        use_pp = 0;
+        allow_log = (g_lut_mode == A7R3_LUT_MODE_PP_LOG) &&
+                    ((g_kmod_caps & A7R3_LUT_CAP_PROF_MATCH) != 0u);
+    } else {
+        use_rel = (g_lut_mode != A7R3_LUT_MODE_CLASSIC) &&
+                  ((g_kmod_caps & A7R3_LUT_CAP_GAMMA_REL) != 0u);
+        use_pp  = (g_lut_mode >= A7R3_LUT_MODE_PP_OVERLAY) && use_rel &&
+                  ((g_kmod_caps & A7R3_LUT_CAP_PP_ALLOW) != 0u);
+        allow_log = 0;
+    }
+
     pkt->sel = sel;
     pkt->mask = raw->mask & 15u;
-    pkt->flags = raw->flags;
+    pkt->flags = raw->flags |
+                 (use_rel   ? A7R3_LUT_FLAG_GAMMA_REL : 0u) |
+                 (use_pp    ? A7R3_LUT_FLAG_PP_ALLOW  : 0u) |
+                 (allow_log ? A7R3_LUT_FLAG_LOG_MATCH : 0u);
     pkt->grid_enabled = raw->grid_enabled ? 1u : 0u;
     pkt->pad0 = 0u;
 
+    for (row = 0u; row < 3u; row++)
+        raw_sum[row] = (int)raw->matrix[row * 3u] +
+                       (int)raw->matrix[row * 3u + 1u] +
+                       (int)raw->matrix[row * 3u + 2u];
+
     for (i = 0u; i < 9u; i++)
         matrix[i] = eye[i] + (((raw->matrix[i] - eye[i]) * blend + 512) >> 10);
+
+    if (blend > 1024) {
+        for (row = 0u; row < 3u; row++) {
+            int cur_sum = matrix[row * 3u] + matrix[row * 3u + 1u] + matrix[row * 3u + 2u];
+            if (raw_sum[row] > 256 && cur_sum > 256 && cur_sum != raw_sum[row]) {
+                for (col = 0u; col < 3u; col++) {
+                    int v = matrix[row * 3u + col];
+                    uint32_t mag = (v < 0) ? (uint32_t)(-v) : (uint32_t)v;
+                    uint32_t sc = u32_div_round(mag * (uint32_t)raw_sum[row], (uint32_t)cur_sum);
+                    matrix[row * 3u + col] = (v < 0) ? -(int)sc : (int)sc;
+                }
+            }
+        }
+    }
+
     gain = 1024 + sat * 64;
     for (row = 0u; row < 3u; row++) {
         for (col = 0u; col < 3u; col++) {
@@ -539,17 +693,34 @@ static void build_bank_packet(const struct decoded_look_raw *raw, uint32_t sel, 
         pkt->coef[i] = (int16_t)val;
     }
 
-    for (i = 0u; i < 96u; i++) {
-        int base = (int)A7R3_STOCK_GAMMA[i];
-        int target = (int)raw->gamma96[i];
-        int x = base + (((target - base) * blend + 512) >> 10);
-        uint32_t y;
-        if (x < 0) x = 0; else if (x > 1023) x = 1023;
-        y = a7r3_lut_tone_ordinate(x, low, high, floor_v);
-        if (y > 1023u) y = 1023u;
-        if (y < prev) y = prev;
-        pkt->gamma96[i] = y;
-        prev = y;
+    if (use_rel) {
+        uint16_t *rel = (uint16_t *)pkt->gamma96;
+        mem_zero_u8(pkt->gamma96, (unsigned)sizeof(pkt->gamma96));
+        for (i = 0u; i < 129u; i++) {
+            int x = (i == 128u) ? 1023 : (int)(i * 8u);
+            int y_look = eval_look_rel_x(raw->gamma96, x);
+            int xb = x + (((y_look - x) * blend + 512) >> 10);
+            uint32_t y;
+            if (xb < 0) xb = 0; else if (xb > 1023) xb = 1023;
+            y = a7r3_lut_tone_ordinate(xb, low, high, floor_v);
+            if (y > 1023u) y = 1023u;
+            if (y < prev) y = prev;
+            rel[i] = (uint16_t)y;
+            prev = y;
+        }
+    } else {
+        for (i = 0u; i < 96u; i++) {
+            int base = eval_target_baseline(target, i);
+            int dst_v = (int)raw->gamma96[i];
+            int x = base + (((dst_v - base) * blend + 512) >> 10);
+            uint32_t y;
+            if (x < 0) x = 0; else if (x > 1023) x = 1023;
+            y = a7r3_lut_tone_ordinate(x, low, high, floor_v);
+            if (y > 1023u) y = 1023u;
+            if (y < prev) y = prev;
+            pkt->gamma96[i] = y;
+            prev = y;
+        }
     }
 
     if (pkt->grid_enabled) {
@@ -607,16 +778,19 @@ static void push_live_apply(void)
 
     if (g_kmod_abi == 2) {
         if (sel == 0) {
-            kmod_write(A7R3_LUT_FD_BANK, 0UL, 1UL);
+            g_selected_target = 0;
+            kmod_write(A7R3_LUT_FD_BANK, 0UL, A7R3_LUT_BANK_CMD_OFF);
             return;
         }
         if (decode_entry_raw(g_bundle_fmt, g_bundle_buf, (unsigned)(sel - 1), &g_raw_tmp) != 0)
             return;
+        g_selected_target = (int)((g_raw_tmp.flags & A7R3_LUT_TARGET_MASK) >> A7R3_LUT_TARGET_SHIFT);
         build_bank_packet(&g_raw_tmp, (uint32_t)sel, &g_bank);
         kmod_write(A7R3_LUT_FD_BANK, (unsigned long)(uintptr_t)&g_bank, sizeof(g_bank));
         return;
     }
 
+    g_selected_target = 0;
     if (g_kmod_abi == 1) {
         kmod_write(A7R3_LUT_FD_APPLY,
                    (unsigned long)a7r3_lut_pack_adjust(current_adjust_v1()),
@@ -1049,6 +1223,7 @@ int a7r3_lut_install(void)
     g_pack_selected = -1;
     g_kmod_abi = detect_kmod_abi();
     g_kmod_ready = (g_kmod_abi > 0);
+    probe_kmod_caps();
 
     fsys_base = a7r3_mod_base("/libInfraFsys.so");
     if (fsys_base) {
@@ -1110,6 +1285,9 @@ void a7r3_lut_reset(void)
     g_fade_idx       = 0;
     g_highlights_idx = 3;
     g_shadows_idx    = 3;
+    g_lut_mode       = (g_kmod_caps & A7R3_LUT_CAP_GAMMA_REL)
+                       ? A7R3_LUT_MODE_RELATIVE
+                       : A7R3_LUT_MODE_CLASSIC;
     push_live_apply();
 }
 
@@ -1122,6 +1300,7 @@ int a7r3_lut_is_ready(void)
         if (abi > 0) {
             g_kmod_abi = abi;
             g_kmod_ready = 1;
+            probe_kmod_caps();
             try_load_bundle_internal(0);
         }
     }
@@ -1131,6 +1310,68 @@ int a7r3_lut_is_ready(void)
 int a7r3_lut_get_abi(void)
 {
     return g_kmod_abi;
+}
+
+int a7r3_lut_get_caps(void)
+{
+    return (int)g_kmod_caps;
+}
+
+int a7r3_lut_get_mode(void)
+{
+    return g_lut_mode;
+}
+
+void a7r3_lut_set_mode(int mode)
+{
+    if (mode < 0 || mode >= A7R3_LUT_MODE_COUNT)
+        mode = A7R3_LUT_MODE_CLASSIC;
+    if (!(g_kmod_caps & A7R3_LUT_CAP_GAMMA_REL))
+        mode = A7R3_LUT_MODE_CLASSIC;
+    else if (mode == A7R3_LUT_MODE_PP_LOG && !(g_kmod_caps & A7R3_LUT_CAP_PROF_MATCH))
+        mode = A7R3_LUT_MODE_PP_OVERLAY;
+    g_lut_mode = mode;
+    push_live_apply();
+}
+
+int a7r3_lut_get_pp_active(void)
+{
+    int st = a7r3_lut_get_live_status(NULL, NULL);
+    if (st < 0)
+        return 0;
+    return ((uint32_t)st & 1u) ? 1 : 0;
+}
+
+int a7r3_lut_get_live_status(int *out_prof, int *out_active)
+{
+    long st;
+    if (out_prof)
+        *out_prof = 0;
+    if (out_active)
+        *out_active = 0;
+    if (!g_kmod_ready || g_kmod_abi != 2)
+        return -1;
+    st = kmod_write(A7R3_LUT_FD_BANK, 0UL, A7R3_LUT_BANK_CMD_STATUS);
+    if (st < 0L)
+        return -1;
+    if (out_prof) {
+        if (g_kmod_caps & A7R3_LUT_CAP_PROF_MATCH)
+            *out_prof = (int)(((uint32_t)st >> 4) & 7u);
+        else
+            *out_prof = ((uint32_t)st & 1u) ? (int)A7R3_GAMMA_PROF_UNKNOWN : 0;
+    }
+    if (out_active) {
+        if (g_kmod_caps & A7R3_LUT_CAP_PROF_MATCH)
+            *out_active = (((uint32_t)st & 0x80u) != 0u) ? 1 : 0;
+        else
+            *out_active = (g_selected_idx > 0 && (((uint32_t)st & 1u) == 0u || g_lut_mode >= A7R3_LUT_MODE_PP_OVERLAY)) ? 1 : 0;
+    }
+    return (int)st;
+}
+
+int a7r3_lut_get_selected_target(void)
+{
+    return (g_selected_idx > 0) ? g_selected_target : 0;
 }
 
 int a7r3_lut_count(void)

@@ -95,6 +95,21 @@ static inline int a7r3_input_match_shortcut(int mode, unsigned code)
     }
 }
 
+static inline int a7r3_input_is_passive_sensor(unsigned code)
+{
+    return code == 0x18000001u || /* KEY_DIGITALLEVEL_ANGLE */
+           code == 0x17000001u || code == 0x17000002u || code == 0x17000003u || /* KEY_ILLUMI_LEVEL_* */
+           code == 0x06000001u || code == 0x06000002u || code == 0x06000081u;   /* KEY_TP_* */
+}
+
+static inline int a7r3_input_is_display_switch(unsigned code)
+{
+    return code == A7R3_KEY_EYE_CONTACT || code == A7R3_KEY_FINDER_LCD ||
+           code == A7R3_KEY_EVF_OPEN    || code == A7R3_KEY_EVF_CLOSE ||
+           code == A7R3_KEY_PANEL_TILT  ||
+           code == 0x70a6u || code == 0x70a7u || code == 0x70a8u || code == 0x70d1u;
+}
+
 /* Shield physical EV compensation dial (0x70d2/0x70d3) so firmware always sees 0. */
 void a7r3_input_set_ev_dial_shield(int enable);
 int  a7r3_input_get_ev_dial_shield(void);

@@ -47,6 +47,13 @@ volatile uint32_t a7r3_gamma_applied[2];
 volatile uint32_t a7r3_gamma_bypassed[2];
 volatile uint32_t a7r3_obs_preview_native[96];
 volatile uint32_t a7r3_obs_preview_nat_ok;
+volatile int16_t  a7r3_obs_stock_mat[9];
+volatile uint32_t a7r3_obs_stock_mat_ok;
+volatile uint32_t a7r3_obs_grid_en;
+volatile uint32_t a7r3_obs_grid_ptr;
+volatile uint32_t a7r3_gamma_rel_hits[2];
+volatile uint32_t a7r3_gamma_profile;
+volatile uint32_t a7r3_lut_active_now;
 extern volatile uint32_t a7r3_mat_mul_hits;
 extern volatile uint32_t a7r3_mat_restore_hits;
 
@@ -390,6 +397,7 @@ static void publish_off(uint32_t mask)
     out->grid = A7R3_ZERO_GRID_1620;
     data_barrier();
     generation = next;
+    a7r3_lut_active_now = 0u;
 }
 
 static void publish_bank(const A7r3BankPacket *pkt)
@@ -434,11 +442,21 @@ static long write_bank_packet(const void *buf, unsigned long count)
 {
     unsigned int i;
 
-    if (!buf && count == 0UL)
+    if (!buf && count == A7R3_LUT_BANK_CMD_PROBE)
         return 0; /* ABI v2 probe */
+    if (!buf && count == A7R3_LUT_BANK_CMD_CAPS)
+        return (long)(A7R3_LUT_CAP_GAMMA_REL | A7R3_LUT_CAP_PP_ALLOW | A7R3_LUT_CAP_PROF_MATCH);
+    if (!buf && count == A7R3_LUT_BANK_CMD_STATUS) {
+        uint32_t st = (a7r3_pp_active ? 1u : 0u) |
+                      ((a7r3_obs_preview_ok ? 1u : 0u) << 1) |
+                      ((a7r3_obs_photo_ok ? 1u : 0u) << 2) |
+                      ((a7r3_gamma_profile & 7u) << 4) |
+                      ((a7r3_lut_active_now ? 1u : 0u) << 7);
+        return (long)st;
+    }
     if (!fn_capable(21)) /* CAP_SYS_ADMIN */
         return -1;
-    if (!buf && count == 1UL) {
+    if (!buf && count == A7R3_LUT_BANK_CMD_OFF) {
         if (generation == UINT32_MAX)
             return -75;
         publish_off(snapshots[generation & 1u].mask);
@@ -461,9 +479,17 @@ static long write_bank_packet(const void *buf, unsigned long count)
     for (i = 0u; i < 8u; i++)
         if (bank_rx.coef[i] < (i < 4u ? -256 : 0) || bank_rx.coef[i] > 255)
             return -22;
-    for (i = 0u; i < 96u; i++)
-        if (bank_rx.gamma96[i] > 1023u || (i && bank_rx.gamma96[i] < bank_rx.gamma96[i - 1u]))
-            return -22;
+    if (bank_rx.flags & A7R3_LUT_FLAG_GAMMA_REL) {
+        const uint16_t *t = (const uint16_t *)bank_rx.gamma96;
+        for (i = 0u; i < 129u; i++) {
+            if (t[i] > 1023u || (i && t[i] < t[i - 1u]))
+                return -22;
+        }
+    } else {
+        for (i = 0u; i < 96u; i++)
+            if (bank_rx.gamma96[i] > 1023u || (i && bank_rx.gamma96[i] < bank_rx.gamma96[i - 1u]))
+                return -22;
+    }
 
     if (!bank_rx.sel)
         publish_off(bank_rx.mask);
@@ -769,14 +795,16 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
         uint32_t cur = generation & 1u;
         uint32_t fmt_asp = *(const volatile uint32_t *)(uintptr_t)A7R3_STILL_FMT_ASPECT_VA;
         uint32_t fmt_dim = *(const volatile uint32_t *)(uintptr_t)A7R3_STILL_FMT_DIM_VA;
-        printk("a7r3_fl4: abi=2 gen=%u sel=%u mask=%x fl=%x hooks=%u,%u,%u,%u pp=%u gappl=%u,%u gbyp=%u,%u mm=%u,%u bulb14=%d a43=%d a43_bk=%u fmt_asp=%u fmt_dim=%ux%u vid=%d fl=%x mbps=%u os=%u gop=%u enc=%u/%u dm=%u/%u st=%d st_h=%u st_a=%u\n",
+        printk("a7r3_fl4: abi=2 gen=%u sel=%u mask=%x fl=%x hooks=%u,%u,%u,%u pp=%u prof=%u act=%u gappl=%u,%u grel=%u,%u gbyp=%u,%u mm=%u,%u bulb14=%d a43=%d a43_bk=%u fmt_asp=%u fmt_dim=%ux%u vid=%d fl=%x mbps=%u os=%u gop=%u enc=%u/%u dm=%u/%u st=%d st_h=%u st_a=%u\n",
                generation, snapshots[cur].sel, snapshots[cur].mask, snapshots[cur].flags,
                a7r3_last_sampled[A7R3_HOOK_COORD],
                a7r3_last_sampled[A7R3_HOOK_PHOTO_GAMMA],
                a7r3_last_sampled[A7R3_HOOK_PREVIEW_GAMMA],
                a7r3_last_sampled[A7R3_HOOK_GRID],
                a7r3_pp_active,
+               a7r3_gamma_profile, a7r3_lut_active_now,
                a7r3_gamma_applied[0], a7r3_gamma_applied[1],
+               a7r3_gamma_rel_hits[0], a7r3_gamma_rel_hits[1],
                a7r3_gamma_bypassed[0], a7r3_gamma_bypassed[1],
                a7r3_mat_mul_hits, a7r3_mat_restore_hits,
                bulb14_state, aspect43_state, a7r3_aspect43_bk_hits,
@@ -808,12 +836,19 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
                    a7r3_obs_photo_seg[6], a7r3_obs_photo_seg[7], a7r3_obs_photo_seg[8]);
         }
         if (a7r3_obs_preview_nat_ok) {
-            printk("a7r3_fl4: pnat=0:%u,31:%u,47:%u,63:%u,71:%u,75:%u,79:%u,80:%u,87:%u,95:%u\n",
-                   a7r3_obs_preview_native[0], a7r3_obs_preview_native[31],
-                   a7r3_obs_preview_native[47], a7r3_obs_preview_native[63],
-                   a7r3_obs_preview_native[71], a7r3_obs_preview_native[75],
-                   a7r3_obs_preview_native[79], a7r3_obs_preview_native[80],
-                   a7r3_obs_preview_native[87], a7r3_obs_preview_native[95]);
+            printk("a7r3_fl4: pnat=0:%u,15:%u,31:%u,47:%u,63:%u,71:%u,79:%u,87:%u,95:%u\n",
+                   a7r3_obs_preview_native[0], a7r3_obs_preview_native[15],
+                   a7r3_obs_preview_native[31], a7r3_obs_preview_native[47],
+                   a7r3_obs_preview_native[63], a7r3_obs_preview_native[71],
+                   a7r3_obs_preview_native[79], a7r3_obs_preview_native[87],
+                   a7r3_obs_preview_native[95]);
+        }
+        if (a7r3_obs_stock_mat_ok) {
+            printk("a7r3_fl4: smat=%d,%d,%d,%d,%d,%d,%d,%d,%d ngrid=en:%u ptr:%08x\n",
+                   a7r3_obs_stock_mat[0], a7r3_obs_stock_mat[1], a7r3_obs_stock_mat[2],
+                   a7r3_obs_stock_mat[3], a7r3_obs_stock_mat[4], a7r3_obs_stock_mat[5],
+                   a7r3_obs_stock_mat[6], a7r3_obs_stock_mat[7], a7r3_obs_stock_mat[8],
+                   a7r3_obs_grid_en, a7r3_obs_grid_ptr);
         }
         return 0;
     }

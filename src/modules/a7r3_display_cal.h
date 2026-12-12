@@ -50,6 +50,7 @@ void a7r3_display_cal_set_side(int side);
 int  a7r3_display_cal_get_s1_exit(void);
 void a7r3_display_cal_set_s1_exit(int enable);
 void a7r3_display_cal_request_open_from_menu(void);
+void a7r3_display_cal_view_force_close(int save_cfg);
 void a7r3_display_cal_request_save_sd(void);
 int  a7r3_display_cal_is_view_open(void);
 void a7r3_display_cal_reset(void);

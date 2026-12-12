@@ -147,9 +147,7 @@ static void record_ev_real(unsigned code, unsigned w1, unsigned w2)
 
 static int is_passive_sensor_event(unsigned code)
 {
-    return code == 0x18000001u || /* KEY_DIGITALLEVEL_ANGLE */
-           code == 0x17000001u || code == 0x17000002u || code == 0x17000003u || /* KEY_ILLUMI_LEVEL_* */
-           code == 0x06000001u || code == 0x06000002u || code == 0x06000081u;   /* KEY_TP_* */
+    return a7r3_input_is_passive_sensor(code);
 }
 
 static int is_nav_key(unsigned code)
@@ -161,10 +159,7 @@ static int is_nav_key(unsigned code)
 
 static int is_display_switch_event(unsigned code)
 {
-    return code == A7R3_KEY_EYE_CONTACT || code == A7R3_KEY_FINDER_LCD ||
-           code == A7R3_KEY_EVF_OPEN    || code == A7R3_KEY_EVF_CLOSE ||
-           code == A7R3_KEY_PANEL_TILT  ||
-           code == 0x70a6u || code == 0x70a7u || code == 0x70a8u || code == 0x70d1u;
+    return a7r3_input_is_display_switch(code);
 }
 
 static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)

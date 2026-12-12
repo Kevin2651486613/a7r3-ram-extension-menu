@@ -5,12 +5,24 @@
 #define A7R3_LUT_MAX_TOTAL (1 + A7R3_LUT_MAX_LOOKS)
 #define A7R3_LUT_MAX_PACKS 16
 
+#define A7R3_LUT_MODE_CLASSIC    0
+#define A7R3_LUT_MODE_RELATIVE   1
+#define A7R3_LUT_MODE_PP_OVERLAY 2
+#define A7R3_LUT_MODE_PP_LOG     3
+#define A7R3_LUT_MODE_COUNT      4
+
 int  a7r3_lut_install(void);
 void a7r3_lut_remove(void);
 void a7r3_lut_reset(void);
 
 int  a7r3_lut_is_ready(void);
 int  a7r3_lut_get_abi(void);          /* 0=none, 1=legacy v1, 2=ping-pong v2 */
+int  a7r3_lut_get_caps(void);
+int  a7r3_lut_get_mode(void);
+void a7r3_lut_set_mode(int mode);
+int  a7r3_lut_get_pp_active(void);
+int  a7r3_lut_get_live_status(int *out_prof, int *out_active);
+int  a7r3_lut_get_selected_target(void);
 int  a7r3_lut_count(void);
 const char *a7r3_lut_get_name(int idx);
 

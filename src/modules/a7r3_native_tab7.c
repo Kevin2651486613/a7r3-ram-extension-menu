@@ -130,7 +130,8 @@
 #define PROC_ID_EXT_LONG_EXP         0x7f40
 #define PROC_ID_EXT_PB_WAVE          0x7f41
 #define PROC_ID_EXT_PBE_SUBMENU      0x7f42
-#define PROC_ID_EXT_MAX              0x7f42
+#define PROC_ID_EXT_LUT_MODE         0x7f43
+#define PROC_ID_EXT_MAX              0x7f43
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -307,6 +308,9 @@
 #define STR_SYN_PBWAVE_WHITE      0x7f010463u
 #define STR_SYN_PBE_SUB_T         0x7f010464u
 #define STR_SYN_PBE_SUB_G         0x7f010465u
+#define STR_SYN_LUT_MODE_T        0x7f010470u
+#define STR_SYN_LUT_MODE_G        0x7f010471u
+#define STR_SYN_LUT_MODE_BASE     0x7f010472u /* 4 items */
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
 struct cmn_setting_prop_rec {
@@ -552,6 +556,7 @@ DECL_EXEC_ITEM  (g_p4_lut_open, STR_SYN_LUTVIEW_OPEN_T,STR_SYN_LUTVIEW_OPEN_G,PR
 DECL_TOGGLE_ITEM(g_p4_lut_key,  STR_SYN_LUTVIEW_KEY_T, STR_SYN_LUTVIEW_KEY_G, PROC_ID_EXT_LUT_SHORTCUT)
 DECL_TOGGLE_ITEM(g_p4_lut_side, STR_SYN_LUTVIEW_SIDE_T,STR_SYN_LUTVIEW_SIDE_G,PROC_ID_EXT_LUT_SIDE)
 DECL_TOGGLE_ITEM(g_p4_lut_s1,   STR_SYN_LUTVIEW_S1_T,  STR_SYN_LUTVIEW_S1_G,  PROC_ID_EXT_LUT_S1_EXIT)
+DECL_TOGGLE_ITEM(g_sub_lut_mode, STR_SYN_LUT_MODE_T,   STR_SYN_LUT_MODE_G,    PROC_ID_EXT_LUT_MODE)
 
 #define DECL_OPT_REC(TAG, STR_T, STR_G, ICON, STAT, VAL) \
     static const struct cmn_setting_prop_rec TAG##_recs[] = { \
@@ -746,6 +751,11 @@ static struct cmn_setting_props g_lutview_side_props[A7R3_LUTVIEW_SIDE_COUNT];
 static struct cmn_setting_node g_lutview_side_nodes[A7R3_LUTVIEW_SIDE_COUNT];
 static void *g_lutview_side_ptrs[A7R3_LUTVIEW_SIDE_COUNT];
 
+static struct cmn_setting_prop_rec g_lut_mode_recs[A7R3_LUT_MODE_COUNT][8];
+static struct cmn_setting_props g_lut_mode_props[A7R3_LUT_MODE_COUNT];
+static struct cmn_setting_node g_lut_mode_nodes[A7R3_LUT_MODE_COUNT];
+static void *g_lut_mode_ptrs[A7R3_LUT_MODE_COUNT];
+
 static struct cmn_setting_prop_rec g_dcal_key_opt_recs[A7R3_DCAL_SHORTCUT_COUNT][8];
 static struct cmn_setting_props g_dcal_key_opt_props[A7R3_DCAL_SHORTCUT_COUNT];
 static struct cmn_setting_node g_dcal_key_nodes[A7R3_DCAL_SHORTCUT_COUNT];
@@ -847,10 +857,11 @@ static void *g_sub_vid_ptrs[5] = {
 static struct cmn_setting_node g_sub_vid_page;
 static void *g_sub_vid_page_ptrs[1] = { &g_sub_vid_page };
 
-static struct cmn_setting_node g_sub_lut_p1_nodes[4];
-static void *g_sub_lut_p1_ptrs[4] = {
+static struct cmn_setting_node g_sub_lut_p1_nodes[5];
+static void *g_sub_lut_p1_ptrs[5] = {
     &g_sub_lut_p1_nodes[0], &g_sub_lut_p1_nodes[1],
-    &g_sub_lut_p1_nodes[2], &g_sub_lut_p1_nodes[3]
+    &g_sub_lut_p1_nodes[2], &g_sub_lut_p1_nodes[3],
+    &g_sub_lut_p1_nodes[4]
 };
 static struct cmn_setting_node g_sub_lut_p2_nodes[6];
 static void *g_sub_lut_p2_ptrs[6] = {
@@ -1077,6 +1088,9 @@ static void build_native_tree_nodes(unsigned node_vptr)
     init_seq_opt_table(node_vptr, g_lutview_side_recs, g_lutview_side_props,
                        g_lutview_side_nodes, g_lutview_side_ptrs,
                        A7R3_LUTVIEW_SIDE_COUNT, STR_SYN_LUTVIEW_SIDE_BASE, STR_SYN_LUTVIEW_SIDE_G);
+    init_seq_opt_table(node_vptr, g_lut_mode_recs, g_lut_mode_props,
+                       g_lut_mode_nodes, g_lut_mode_ptrs,
+                       A7R3_LUT_MODE_COUNT, STR_SYN_LUT_MODE_BASE, STR_SYN_LUT_MODE_G);
     init_seq_opt_table(node_vptr, g_dcal_key_opt_recs, g_dcal_key_opt_props,
                        g_dcal_key_nodes, g_dcal_key_ptrs,
                        A7R3_DCAL_SHORTCUT_COUNT, STR_SYN_LUTVIEW_KEY_BASE, STR_SYN_DCAL_KEY_G);
@@ -1126,12 +1140,13 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_vid_nodes[4], node_vptr, g_vid_codec_ptrs,   A7R3_VID_CODEC_OPT_COUNT, &g_vid_codec_props);
     zero_node(&g_sub_vid_page, node_vptr, g_sub_vid_ptrs, 5, &g_subpage_props);
 
-    /* Sub-menu 1 Page 1: Live-view 1/4-screen LUT sidebar settings */
+    /* Sub-menu 1 Page 1: Live-view 1/4-screen LUT sidebar settings + Tone/PP mode */
     zero_node(&g_sub_lut_p1_nodes[0], node_vptr, NULL,                  0,                           &g_p4_lut_open_props);
     zero_node(&g_sub_lut_p1_nodes[1], node_vptr, g_lutview_key_ptrs,    A7R3_LUTVIEW_SHORTCUT_COUNT, &g_p4_lut_key_props);
     zero_node(&g_sub_lut_p1_nodes[2], node_vptr, g_lutview_side_ptrs,   A7R3_LUTVIEW_SIDE_COUNT,     &g_p4_lut_side_props);
     zero_node(&g_sub_lut_p1_nodes[3], node_vptr, g_lutview_s1_opt_ptrs, 2,                           &g_p4_lut_s1_props);
-    zero_node(&g_sub_lut_pages[0], node_vptr, g_sub_lut_p1_ptrs, 4, &g_subpage_props);
+    zero_node(&g_sub_lut_p1_nodes[4], node_vptr, g_lut_mode_ptrs,       A7R3_LUT_MODE_COUNT,         &g_sub_lut_mode_props);
+    zero_node(&g_sub_lut_pages[0], node_vptr, g_sub_lut_p1_ptrs, 5, &g_subpage_props);
 
     /* Sub-menu 1 Page 2: All 6 LUT tone/color fine-tuning parameters */
     zero_node(&g_sub_lut_p2_nodes[0], node_vptr, g_lut_str_ptrs,  20, &g_p3_lut_str_props);
@@ -1336,6 +1351,9 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     static const char *const lexp_preset_labels[A7R3_LEXP_PRESET_COUNT] = {
         "关", "实用 (45\"-300\")", "1/3档 (40\"-120\")", "整档 (60\"-480\")"
     };
+    static const char *const lut_mode_labels[A7R3_LUT_MODE_COUNT] = {
+        "经典(仅创意)", "相对(保DRO)", "叠加常规PP", "全PP+Log直出"
+    };
 
     if (res_id >= STR_SYN_SFX_ITEM_BASE &&
         res_id < STR_SYN_SFX_ITEM_BASE + A7R3_SFX_MAX_TOTAL) {
@@ -1396,6 +1414,9 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     if (res_id >= STR_SYN_LEXP_OPT_BASE &&
         res_id < STR_SYN_LEXP_OPT_BASE + (unsigned)A7R3_LEXP_PRESET_COUNT)
         return lexp_preset_labels[res_id - STR_SYN_LEXP_OPT_BASE];
+    if (res_id >= STR_SYN_LUT_MODE_BASE &&
+        res_id < STR_SYN_LUT_MODE_BASE + (unsigned)A7R3_LUT_MODE_COUNT)
+        return lut_mode_labels[res_id - STR_SYN_LUT_MODE_BASE];
     if (res_id >= STR_SYN_VID_PRESET_BASE && res_id <= 0x7f0103ffu)
         return a7r3_video_mod_lookup_utf8(res_id);
 
@@ -1639,6 +1660,13 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return a7r3_long_exp_is_ready()
             ? "M档在30\"与BULB间插入定时长曝档位，单按快门自动定时结束B门（再按可取消）"
             : "未找到 viewUnified2 快门控制符号，当前不可用";
+    case STR_SYN_LUT_MODE_T:   return "影调模式/PP叠加";
+    case STR_SYN_LUT_MODE_G:
+        return (a7r3_lut_get_caps() & 4)
+            ? "经典:仅创意; 相对:保DRO; 叠加PP:支持Cine/709; 全PP+Log:自动匹配S-Log/HLG包"
+            : ((a7r3_lut_get_caps() & 1)
+                ? "经典:仅创意风格; 相对:保DRO/底色; 叠加PP:支持Cine等PP(需更新FL4解锁Log)"
+                : "需加载新版 a7r3_fl4.ko 后支持相对影调与 PP/Log 叠加");
     default:                  return NULL;
     }
 }
@@ -1762,7 +1790,8 @@ static int is_lut_proc(int proc_id)
 {
     return (proc_id >= PROC_ID_EXT_LUT_SELECT && proc_id <= PROC_ID_EXT_LUT_RESCAN) ||
            (proc_id >= PROC_ID_EXT_LUT_HIGHLIGHTS && proc_id <= PROC_ID_EXT_LUT_PACK) ||
-           proc_id == PROC_ID_EXT_LUT_SUBMENU;
+           proc_id == PROC_ID_EXT_LUT_SUBMENU ||
+           proc_id == PROC_ID_EXT_LUT_MODE;
 }
 
 static int is_fb_proc(int proc_id)
@@ -1916,6 +1945,9 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
             return 1;
         case PROC_ID_EXT_LONG_EXP:
             *out_val = a7r3_long_exp_get_preset();
+            return 1;
+        case PROC_ID_EXT_LUT_MODE:
+            *out_val = a7r3_lut_get_mode();
             return 1;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
@@ -2085,6 +2117,9 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         case PROC_ID_EXT_LONG_EXP:
             a7r3_long_exp_set_preset(val);
             break;
+        case PROC_ID_EXT_LUT_MODE:
+            a7r3_lut_set_mode(val);
+            break;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 a7r3_display_cal_set_param(proc_id - PROC_ID_EXT_DCAL_TEMP, val - 10);
@@ -2213,6 +2248,14 @@ static int mgr_is_disable_val_hook(void *mgr, int proc_id, int val)
         if (vis > A7R3_LUT_MAX_PACKS)
             vis = A7R3_LUT_MAX_PACKS;
         return (val >= 0 && val < vis) ? 0 : 1;
+    }
+    if (proc_id == PROC_ID_EXT_LUT_MODE) {
+        int caps = a7r3_lut_get_caps();
+        if (val > 0 && !(caps & 1))
+            return 1;
+        if (val == A7R3_LUT_MODE_PP_LOG && !(caps & 4))
+            return 1;
+        return (val >= 0 && val < A7R3_LUT_MODE_COUNT) ? 0 : 1;
     }
     if (is_ext_proc(proc_id))
         return 0;

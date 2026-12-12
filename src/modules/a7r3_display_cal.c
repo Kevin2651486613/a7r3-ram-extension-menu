@@ -106,6 +106,9 @@ static volatile unsigned g_hold_start_ms;
 static volatile unsigned g_hold_key;
 static volatile unsigned g_short_reinject_key;
 static volatile int g_req_s1_close;
+static volatile int g_req_yield_close;
+static volatile int g_yield_save_cfg;
+static volatile unsigned g_yield_code;
 static volatile unsigned g_nav_ring[NAV_RING_SZ];
 static volatile unsigned g_nav_head;
 static volatile unsigned g_nav_tail;
@@ -622,12 +625,13 @@ static int dcal_panel_cb(unsigned code, unsigned status)
             return 1;
         }
 
-        if (code == A7R3_KEY_S1 || code == A7R3_KEY_REMOTE_S1) {
+        if (code == A7R3_KEY_S1 || code == A7R3_KEY_REMOTE_S1 ||
+            code == A7R3_KEY_S2 || code == A7R3_KEY_REMOTE_S2) {
             if (status == 1u && g_s1_exit) {
-                g_req_s1_close = 1;
-                a7r3_dsb();
+                g_yield_code = code;
+                a7r3_display_cal_view_force_close(1);
             }
-            return 0; /* always pass half-shutter through to Sony */
+            return 0; /* always pass shutter press/release through to Sony */
         }
 
         if (code == A7R3_KEY_UP || code == A7R3_KEY_DOWN ||
@@ -652,6 +656,14 @@ static int dcal_panel_cb(unsigned code, unsigned status)
             }
             return 1;
         }
+
+        if (a7r3_input_is_passive_sensor(code) ||
+            code == A7R3_KEY_EV_DIAL1 || code == A7R3_KEY_EV_DIAL2)
+            return 0;
+
+        /* Auto-yield immediately on EVF/LCD switch, power off, mode dial, playback, etc. */
+        g_yield_code = code;
+        a7r3_display_cal_view_force_close(1);
         return 0;
     }
 
@@ -705,6 +717,8 @@ static void open_view(void)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_s1_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_view_dirty = 0;
     g_view_open = 1;
     a7r3_dsb();
@@ -717,6 +731,23 @@ static void close_view(int commit)
 {
     int i;
 
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (g_compare_stock) {
+            dcal_lock_acquire();
+            g_compare_stock = 0;
+            (void)apply_current_locked();
+            dcal_lock_release();
+        }
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_DCAL_VIEW_YIELD=", (unsigned long)yc);
+    }
+
     if (!g_view_open)
         return;
 
@@ -724,6 +755,8 @@ static void close_view(int commit)
     g_rep_down = 0;
     g_rep_key = 0u;
     g_req_s1_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_view_dirty = 0;
     g_nav_head = g_nav_tail;
     a7r3_dsb();
@@ -750,6 +783,23 @@ static void close_view(int commit)
 static void handle_view_key(unsigned code)
 {
     int nv;
+
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (g_compare_stock) {
+            dcal_lock_acquire();
+            g_compare_stock = 0;
+            (void)apply_current_locked();
+            dcal_lock_release();
+        }
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_DCAL_VIEW_YIELD=", (unsigned long)yc);
+    }
 
     if (!g_view_open)
         return;
@@ -821,6 +871,8 @@ int a7r3_display_cal_install(void)
     g_hold_fired = 0;
     g_short_reinject_key = 0u;
     g_req_s1_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_rep_down = 0;
     g_rep_key = 0u;
     g_nav_head = 0u;
@@ -891,6 +943,8 @@ void a7r3_display_cal_remove(void)
     g_hold_fired = 0;
     g_short_reinject_key = 0u;
     g_req_s1_close = 0;
+    g_req_yield_close = 0;
+    g_yield_code = 0u;
     g_rep_down = 0;
     g_rep_key = 0u;
     if (g_view_open) {
@@ -1033,6 +1087,26 @@ void a7r3_display_cal_request_open_from_menu(void)
     a7r3_menu_exit_begin(&g_menu_exit);
 }
 
+void a7r3_display_cal_view_force_close(int save_cfg)
+{
+    a7r3_menu_exit_cancel(&g_menu_exit);
+    g_hold_down = 0;
+    g_hold_fired = 0;
+    if (!g_view_open)
+        return;
+    g_view_open = 0;
+    g_rep_down = 0;
+    g_rep_key = 0u;
+    g_view_dirty = 0;
+    g_req_s1_close = 0;
+    g_nav_head = g_nav_tail;
+    g_yield_save_cfg = save_cfg ? 1 : 0;
+    a7r3_dsb();
+    g_req_yield_close = 1;
+    a7r3_dsb();
+    a7r3_fb_panel_drop();
+}
+
 void a7r3_display_cal_request_save_sd(void)
 {
     a7r3_config_request_save_now();
@@ -1137,6 +1211,23 @@ void a7r3_display_cal_view_tick(void)
     if (a7r3_menu_exit_step(&g_menu_exit, now)) {
         open_view();
         return;
+    }
+
+    if (g_req_yield_close) {
+        unsigned yc = g_yield_code;
+        int save = g_yield_save_cfg;
+        g_req_yield_close = 0;
+        g_yield_code = 0u;
+        a7r3_dsb();
+        if (g_compare_stock) {
+            dcal_lock_acquire();
+            g_compare_stock = 0;
+            (void)apply_current_locked();
+            dcal_lock_release();
+        }
+        if (save)
+            a7r3_config_mark_dirty();
+        a7r3_log_hex("SDK_DCAL_VIEW_YIELD=", (unsigned long)yc);
     }
 
     if (!g_view_open)

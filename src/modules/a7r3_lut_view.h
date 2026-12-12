@@ -20,6 +20,7 @@ int  a7r3_lut_view_is_ready(void);
 int  a7r3_lut_view_is_open(void);
 
 void a7r3_lut_view_request_open_from_menu(void);
+void a7r3_lut_view_force_close(int save_cfg);
 int  a7r3_lut_view_get_shortcut(void);
 void a7r3_lut_view_set_shortcut(int mode);
 int  a7r3_lut_view_get_side(void);

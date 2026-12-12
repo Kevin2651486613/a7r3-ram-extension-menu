@@ -15,6 +15,13 @@ extern volatile uint32_t a7r3_gamma_applied[2];
 extern volatile uint32_t a7r3_gamma_bypassed[2];
 extern volatile uint32_t a7r3_obs_preview_native[96];
 extern volatile uint32_t a7r3_obs_preview_nat_ok;
+extern volatile int16_t  a7r3_obs_stock_mat[9];
+extern volatile uint32_t a7r3_obs_stock_mat_ok;
+extern volatile uint32_t a7r3_obs_grid_en;
+extern volatile uint32_t a7r3_obs_grid_ptr;
+extern volatile uint32_t a7r3_gamma_rel_hits[2];
+extern volatile uint32_t a7r3_gamma_profile;
+extern volatile uint32_t a7r3_lut_active_now;
 extern volatile uint32_t a7r3_aspect43_enabled;
 extern volatile uint32_t a7r3_aspect43_bk_hits;
 extern volatile A7r3VideoConfig a7r3_video_cfg;
@@ -111,6 +118,60 @@ static MatCacheEntry *find_mat_cache(uint32_t b3, int create)
     return &mat_cache[(b3 >> 4) & 7u];
 }
 
+static inline int target_matches_profile(uint32_t target, uint32_t prof)
+{
+    if (target == A7R3_LUT_TARGET_SLOG2)
+        return prof == A7R3_GAMMA_PROF_SLOG2;
+    if (target == A7R3_LUT_TARGET_SLOG3)
+        return prof == A7R3_GAMMA_PROF_SLOG3;
+    if (target == A7R3_LUT_TARGET_HLG)
+        return prof == A7R3_GAMMA_PROF_HLG;
+    return 0;
+}
+
+static inline int lut_allowed_in_current_mode(const A7r3LiveSnapshot *live)
+{
+    uint32_t prof, target;
+    if (!live->sel)
+        return 0;
+    prof = a7r3_gamma_profile;
+    target = (live->flags & A7R3_LUT_TARGET_MASK) >> A7R3_LUT_TARGET_SHIFT;
+    if (target != A7R3_LUT_TARGET_STD) {
+        if (!(live->flags & A7R3_LUT_FLAG_LOG_MATCH))
+            return 0;
+        return target_matches_profile(target, prof);
+    }
+    if (prof == A7R3_GAMMA_PROF_CS_STD)
+        return 1;
+    if (prof == A7R3_GAMMA_PROF_REC709 || prof == A7R3_GAMMA_PROF_CINE)
+        return (live->flags & A7R3_LUT_FLAG_PP_ALLOW) != 0u;
+    return 0;
+}
+
+static inline int gamma_can_apply(const A7r3LiveSnapshot *live)
+{
+    uint32_t target;
+    if (!lut_allowed_in_current_mode(live) || !(live->mask & 4u))
+        return 0;
+    target = (live->flags & A7R3_LUT_TARGET_MASK) >> A7R3_LUT_TARGET_SHIFT;
+    if (target != A7R3_LUT_TARGET_STD)
+        return (live->flags & A7R3_LUT_FLAG_GAMMA_REL) == 0u;
+    if (a7r3_gamma_profile == A7R3_GAMMA_PROF_CS_STD)
+        return 1;
+    return (live->flags & (A7R3_LUT_FLAG_PP_ALLOW | A7R3_LUT_FLAG_GAMMA_REL)) ==
+           (A7R3_LUT_FLAG_PP_ALLOW | A7R3_LUT_FLAG_GAMMA_REL);
+}
+
+static inline uint32_t eval_rel_gamma129(const uint16_t *t, uint32_t y)
+{
+    uint32_t idx, frac;
+    if (y >= 1023u)
+        return (uint32_t)t[128];
+    idx = y >> 3;
+    frac = y & 7u;
+    return ((uint32_t)t[idx] * (8u - frac) + (uint32_t)t[idx + 1u] * frac + 4u) >> 3;
+}
+
 /* ---- Hook 1: Matrix + Coef at COORD_VA (0x63d7dd12) ---- */
 static void stub_coord_impl(uint32_t C, uint32_t B)
 {
@@ -119,7 +180,8 @@ static void stub_coord_impl(uint32_t C, uint32_t B)
     MatCacheEntry *mc;
     int16_t cur[9];
     int16_t final_mat[9];
-    int i;
+    const int16_t *obs_mat;
+    int allowed, i;
 
     (void)C;
     if (!B)
@@ -131,25 +193,29 @@ static void stub_coord_impl(uint32_t C, uint32_t B)
     if (b3 == 0u)
         return;
 
-    if (!live.sel || a7r3_pp_active || !(mask & 1u)) {
-        mc = find_mat_cache(b3, 0);
+    for (i = 0; i < 9; i++)
+        cur[i] = rd16(b3 + 0x50u + (uint32_t)(2 * i));
+    mc = find_mat_cache(b3, 0);
+    obs_mat = (mc && mc->valid == 2u && mat_eq9(cur, mc->post)) ? mc->stock : cur;
+    for (i = 0; i < 9; i++)
+        a7r3_obs_stock_mat[i] = obs_mat[i];
+    a7r3_obs_stock_mat_ok = 1u;
+
+    allowed = lut_allowed_in_current_mode(&live);
+    if (!allowed || !(mask & 1u)) {
         if (mc && mc->valid == 2u) {
-            for (i = 0; i < 9; i++)
-                cur[i] = rd16(b3 + 0x50u + (uint32_t)(2 * i));
             if (mat_eq9(cur, mc->post)) {
                 write_mat_pair(b3, B, mc->stock);
                 a7r3_mat_restore_hits++;
             }
             mc->valid = 0u;
         }
-        if (!live.sel || a7r3_pp_active)
+        if (!allowed)
             return;
     } else {
         if (live.flags & A7R3_LUT_FLAG_MATRIX_MUL) {
             const int16_t *stock;
             int r, c, k;
-            for (i = 0; i < 9; i++)
-                cur[i] = rd16(b3 + 0x50u + (uint32_t)(2 * i));
             mc = find_mat_cache(b3, 1);
             if (mc->valid == 2u && mc->b3 == b3 && mat_eq9(cur, mc->post)) {
                 stock = mc->stock;
@@ -176,7 +242,6 @@ static void stub_coord_impl(uint32_t C, uint32_t B)
             mc->valid = 2u;
             a7r3_mat_mul_hits++;
         } else {
-            mc = find_mat_cache(b3, 0);
             if (mc)
                 mc->valid = 0u;
             write_mat_pair(b3, B, live.matrix);
@@ -211,6 +276,7 @@ __attribute__((naked, noinline)) void stub_entry(void)
         "ldmia sp!, {r4,r5,r6,lr}\n"
         "ldr  r12, =0x63d7df39\n"   /* 0x7b7f38 | 1: tail publish block */
         "bx   r12\n"
+        ".ltorg\n"
     );
 }
 
@@ -227,51 +293,60 @@ static void record_seg(volatile uint32_t dst[9], volatile uint32_t *flag, const 
 static void record_native_gamma(const uint32_t *native)
 {
     unsigned i;
-    if (!native || a7r3_obs_preview_nat_ok)
+    if (!native)
         return;
     for (i = 0u; i < 96u; i++)
         a7r3_obs_preview_native[i] = native[i];
     a7r3_obs_preview_nat_ok = 1u;
 }
 
+static int seg_eq9(const uint32_t *segment, const uint32_t ref[9])
+{
+    unsigned i;
+    for (i = 0u; i < 9u; i++) {
+        if (segment[i] != ref[i])
+            return 0;
+    }
+    return 1;
+}
+
 static int known_segments(const uint32_t *segment)
 {
-    unsigned r, i;
+    unsigned r;
     unsigned n_segs = (unsigned)(sizeof(A7R3_KNOWN_SEGS) / sizeof(A7R3_KNOWN_SEGS[0]));
     if (!segment)
         return 0;
     for (r = 0u; r < n_segs; r++) {
-        int match = 1;
-        for (i = 0u; i < 9u; i++) {
-            if (segment[i] != A7R3_KNOWN_SEGS[r][i]) {
-                match = 0;
-                break;
-            }
-        }
-        if (match)
+        if (seg_eq9(segment, A7R3_KNOWN_SEGS[r]))
             return 1;
     }
     return 0;
 }
 
-static const uint32_t *gamma_source(A7r3LiveSnapshot *live, const uint32_t *native,
-                                    const uint32_t *segment, int is_photo)
+static uint32_t classify_gamma_profile(const uint32_t *segment, const uint32_t *native)
 {
-    int known = segment ? known_segments(segment) : 0;
+    static const uint32_t seg_rec709[9] = { 2u, 2u, 4u, 3u, 4u, 3u, 4u, 4u, 3u };
+    static const uint32_t seg_cine_log[9] = { 3u, 3u, 4u, 4u, 3u, 3u, 4u, 3u, 3u };
+    static const uint32_t seg_hlg[9] = { 3u, 4u, 4u, 3u, 3u, 3u, 4u, 3u, 3u };
 
-    if (segment)
-        a7r3_pp_active = known ? 0u : 1u;
-    if (known && !is_photo && native)
-        record_native_gamma(native);
-
-    if (!live->sel || !(live->mask & 4u))
-        return native;
-    if (known) {
-        a7r3_gamma_applied[is_photo ? 1u : 0u]++;
-        return live->gamma;
+    if (!segment)
+        return A7R3_GAMMA_PROF_UNKNOWN;
+    if (known_segments(segment))
+        return A7R3_GAMMA_PROF_CS_STD;
+    if (seg_eq9(segment, seg_rec709))
+        return A7R3_GAMMA_PROF_REC709;
+    if (seg_eq9(segment, seg_hlg))
+        return A7R3_GAMMA_PROF_HLG;
+    if (seg_eq9(segment, seg_cine_log)) {
+        if (!native)
+            return A7R3_GAMMA_PROF_UNKNOWN;
+        if (native[0] >= 58u && native[15] >= 300u && native[95] <= 845u)
+            return A7R3_GAMMA_PROF_SLOG3;
+        if (native[15] >= 225u && native[47] >= 420u)
+            return A7R3_GAMMA_PROF_SLOG2;
+        return A7R3_GAMMA_PROF_CINE;
     }
-    a7r3_gamma_bypassed[is_photo ? 1u : 0u]++;
-    return native;
+    return A7R3_GAMMA_PROF_UNKNOWN;
 }
 
 /* ---- Hook 2: Photo (CAP) Gamma at GAMMA_SITE_VA (0x63db22d8 -> cave 0x63db7984) ---- */
@@ -280,9 +355,30 @@ void photo_gamma_submit(const uint32_t *ordinates, const uint32_t *segment,
 {
     A7r3LiveSnapshot live;
     record_seg(a7r3_obs_photo_seg, &a7r3_obs_photo_ok, segment);
+    if (segment) {
+        uint32_t prof = classify_gamma_profile(segment, ordinates);
+        a7r3_gamma_profile = prof;
+        a7r3_pp_active = (prof != A7R3_GAMMA_PROF_CS_STD) ? 1u : 0u;
+    }
     a7r3_read_snapshot(&live);
     a7r3_last_sampled[A7R3_HOOK_PHOTO_GAMMA] = live.generation;
-    ordinates = gamma_source(&live, ordinates, segment, 1);
+    a7r3_lut_active_now = lut_allowed_in_current_mode(&live) ? 1u : 0u;
+    if (gamma_can_apply(&live)) {
+        a7r3_gamma_applied[1]++;
+        if ((live.flags & A7R3_LUT_FLAG_GAMMA_REL) && ordinates) {
+            uint16_t rel_t[129];
+            const uint16_t *src_rel = (const uint16_t *)live.gamma;
+            unsigned i;
+            a7r3_gamma_rel_hits[1]++;
+            for (i = 0u; i < 129u; i++)
+                rel_t[i] = src_rel[i];
+            for (i = 0u; i < 96u; i++)
+                live.gamma[i] = eval_rel_gamma129(rel_t, ordinates[i]);
+        }
+        ordinates = live.gamma;
+    } else if (live.sel && (live.mask & 4u)) {
+        a7r3_gamma_bypassed[1]++;
+    }
     ((void (*)(const uint32_t *, const uint32_t *, void *, uint32_t))(uintptr_t)0x63bcf6cdu)(
         ordinates, segment, context, arg);
 }
@@ -318,7 +414,9 @@ void grid_adapter_entry(uint8_t *dest, const uint8_t *compact)
                  ((uint32_t)compact[0xafu] << 24);
     pointer = native_ptr;
     enabled = compact[0xb0u];
-    if (live.sel && (live.mask & 8u) && !a7r3_pp_active) {
+    a7r3_obs_grid_en = enabled;
+    a7r3_obs_grid_ptr = native_ptr;
+    if (lut_allowed_in_current_mode(&live) && (live.mask & 8u)) {
         pointer = (uint32_t)(uintptr_t)live.grid;
         enabled = 1u;
     } else if (live.restore_grid) {
@@ -334,16 +432,37 @@ void preview_gamma_copy(uint32_t *dest, const uint32_t *native)
 {
     A7r3LiveSnapshot live;
     const uint32_t *seg = native ? (native + 96) : 0;
-    const uint32_t *src;
     unsigned i;
 
     record_seg(a7r3_obs_preview_seg, &a7r3_obs_preview_ok, seg);
+    if (seg) {
+        uint32_t prof = classify_gamma_profile(seg, native);
+        a7r3_gamma_profile = prof;
+        a7r3_pp_active = (prof != A7R3_GAMMA_PROF_CS_STD) ? 1u : 0u;
+    }
+    if (native)
+        record_native_gamma(native);
     a7r3_read_snapshot(&live);
     a7r3_last_sampled[A7R3_HOOK_PREVIEW_GAMMA] = live.generation;
-    src = gamma_source(&live, native, seg, 0);
-    if (src) {
+    a7r3_lut_active_now = lut_allowed_in_current_mode(&live) ? 1u : 0u;
+    if (gamma_can_apply(&live)) {
+        a7r3_gamma_applied[0]++;
+        if ((live.flags & A7R3_LUT_FLAG_GAMMA_REL) && native) {
+            const uint16_t *rel = (const uint16_t *)live.gamma;
+            a7r3_gamma_rel_hits[0]++;
+            for (i = 0u; i < 96u; i++)
+                dest[i] = eval_rel_gamma129(rel, native[i]);
+            return;
+        }
         for (i = 0u; i < 96u; i++)
-            dest[i] = src[i];
+            dest[i] = live.gamma[i];
+        return;
+    }
+    if (live.sel && (live.mask & 4u))
+        a7r3_gamma_bypassed[0]++;
+    if (native) {
+        for (i = 0u; i < 96u; i++)
+            dest[i] = native[i];
     }
 }
 
@@ -358,6 +477,7 @@ __attribute__((naked, noinline)) void preview_gamma_entry(void)
         "pop {r0, r1, r2, r3, r12, lr}\n"
         "ldr r12, =0x63da8ddf\n"    /* 0x7e2dde | 1 */
         "bx r12\n"
+        ".ltorg\n"
     );
 }
 
