@@ -104,7 +104,14 @@ def collect_lut_files(lut_args: list[Path]) -> list[Path]:
         default_bin = PREBUILT_DIR / "default-18.bin"
         if not default_bin.is_file():
             raise FileNotFoundError(f"Missing fallback LUT pack: {default_bin}")
-        return [default_bin]
+        out = [default_bin]
+        log_zplook = PREBUILT_DIR / "a7r3-log-rec709.zplook"
+        if log_zplook.is_file():
+            out.append(log_zplook)
+        custom_zplook = BUILD_DIR / "custom-cubes.zplook"
+        if custom_zplook.is_file():
+            out.append(custom_zplook)
+        return out
 
     selected: list[Path] = []
     seen_names: set[str] = set()

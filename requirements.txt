@@ -13,3 +13,6 @@ pycryptodomex>=3.18.0
 # Pillow is only needed to build the archived/paused MD3 line (src/legacy/, tag v1.0-md3).
 # The maintained Tab7 line does not use it.
 # Pillow>=10.0.0
+
+# Optional: offline .cube -> .zplook converter (tools/cube_to_zplook.py / 打包自定义LUT.bat)
+# numpy>=1.24.0
