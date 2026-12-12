@@ -175,33 +175,74 @@ def validate_arm32_kmod_elf(ko_path: Path) -> bytes:
     return data
 
 
+# Sony firmware build-number prefix -> model. Verified on ILCE-7RM3 v3.10
+# hardware (build 37113_08.2019110603); build prefixes are model-specific.
+_KNOWN_BUILD_MODELS = {
+    "37113": "ILCE-7RM3",
+}
+
+
+def _model_from_senser_productinfo(cam) -> str:
+    """DevInfoSender GetModelInfo (category=1, command=1) via Senser ProductInfo.
+
+    Response layout mirrors SonyExtCmdCamera.getCameraInfo:
+    u32 plistSize, plistData, u32 reserved, u8 modelSize, modelName, ...
+    """
+    data = cam._sendProductInfoPacket(1, 1)
+    if len(data) < 9:
+        raise ValueError(f"response too short ({len(data)}B)")
+    plist_size = int.from_bytes(data[0:4], "little")
+    off = 4 + plist_size + 4
+    if off + 1 > len(data):
+        raise ValueError("bad plist layout")
+    model_size = data[off]
+    off += 1
+    if model_size == 0 or off + model_size > len(data):
+        raise ValueError("bad model field")
+    return data[off:off + model_size].decode("latin1").strip()
+
+
+def _model_from_version_txt(dev) -> str:
+    """Fallback: map the firmware build number in /version.txt to a model."""
+    if shell_command is None:
+        raise RuntimeError("service shell unavailable")
+    txt = shell_command(dev, "/bin/busybox cat /version.txt", timeout=5).strip()
+    build = txt.split()[0] if txt else ""
+    prefix = build.split("_")[0]
+    model = _KNOWN_BUILD_MODELS.get(prefix)
+    if not model:
+        raise ValueError(f"unknown build {build!r}")
+    return f"{model} (build {build})"
+
+
 def check_camera_model(dev, force: bool = False) -> None:
     require_usb_runtime()
     cam = SonySenserCamera(dev)
-    get_model = getattr(cam, "getModel", None)
-    if not callable(get_model):
-        return
-    # Fail closed: if the model cannot be read, refuse to continue unless --force is given.
-    try:
-        model_info = get_model()
-    except Exception as exc:
-        if force:
-            print(f"[!] 无法读取机身型号 ({exc})，已按 --force 跳过校验")
-            return
-        raise RuntimeError(
-            f"无法读取机身型号，无法确认机型 ({exc})。"
-            "当前逆向偏移仅针对 ILCE-7RM3 v3.10；如确需强制实验，请传 --force。"
-        ) from exc
-    model_str = str(model_info or "").strip()
+    model_str = ""
+    source = ""
+    errors = []
+    for name, fn in (
+        ("Senser ProductInfo(1,1)", lambda: _model_from_senser_productinfo(cam)),
+        ("/version.txt build map", lambda: _model_from_version_txt(dev)),
+    ):
+        try:
+            model_str = (fn() or "").strip()
+            if model_str:
+                source = name
+                break
+        except Exception as exc:
+            errors.append(f"{name}: {exc}")
+    # Fail closed (issue #14): never silently pass when no model source works.
     if not model_str:
+        detail = "; ".join(errors) or "no model source available"
         if force:
-            print("[!] 机身型号为空，已按 --force 跳过校验")
+            print(f"[!] 机型校验不可用（{detail}），已按 --force 跳过校验")
             return
         raise RuntimeError(
-            "机身型号为空，无法确认机型。"
+            f"无法读取机身型号，无法确认机型（{detail}）。"
             "当前逆向偏移仅针对 ILCE-7RM3 v3.10；如确需强制实验，请传 --force。"
         )
-    print(f"[*] 检测到机身型号信息: {model_str}")
+    print(f"[*] 检测到机身型号信息: {model_str}（来源: {source}）")
     if "ILCE-7RM3" not in model_str.upper() and not force:
         raise RuntimeError(
             f"机身型号校验未通过: {model_str!r} (当前逆向偏移仅针对 ILCE-7RM3 v3.10)。"

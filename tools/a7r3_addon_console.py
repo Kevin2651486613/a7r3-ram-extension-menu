@@ -394,6 +394,34 @@ def action_check(so_path: Path) -> int:
         helpers_msg = f"加载失败 ({exc})"
     print(f"  [{'OK' if helpers_ok else 'WARN'}] 内置注入助手 (terminal_shell / mem_writer / show_hex): {helpers_msg}")
 
+    # Issue #14 regression guard: the model gate must be fail-closed, never a
+    # silent no-op when the vendored Senser class lacks getModel.
+    try:
+        import inspect
+        from deploy_ram import (
+            check_camera_model,
+            _model_from_senser_productinfo,
+            _model_from_version_txt,
+        )
+
+        gate_src = inspect.getsource(check_camera_model)
+        gate_ok = (
+            'getattr(cam, "getModel"' not in gate_src
+            and "raise RuntimeError" in gate_src
+            and callable(_model_from_senser_productinfo)
+            and callable(_model_from_version_txt)
+        )
+        gate_msg = (
+            "fail-closed（ProductInfo(1,1) + /version.txt 双来源，取不到即中止）"
+            if gate_ok
+            else "疑似回归为静默放行（issue #14），请检查 check_camera_model"
+        )
+    except Exception as exc:
+        gate_ok = False
+        gate_msg = f"自检失败 ({exc})"
+    print(f"  [{'OK' if gate_ok else 'FAIL'}] 机型校验门 (check_camera_model): {gate_msg}")
+    ok_all &= gate_ok
+
     if is_windows_host():
         wdi_ok = WDI_SIMPLE_EXE.is_file()
         print(
