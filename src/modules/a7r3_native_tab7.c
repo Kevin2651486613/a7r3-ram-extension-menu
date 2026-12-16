@@ -1,3 +1,4 @@
+#include "a7r3_ui_locale.h"
 #include "a7r3_native_tab7.h"
 #include "a7r3_dual_hud.h"
 #include "a7r3_input.h"
@@ -1393,14 +1394,14 @@ static void format_scan_strings(int cnt)
     unsigned pos;
 
     pos = append_uint(g_scan_row_msg, 0u, (unsigned)sizeof(g_scan_row_msg), ucnt);
-    append_cstr(g_scan_row_msg, pos, (unsigned)sizeof(g_scan_row_msg), " 个音效");
+    append_cstr(g_scan_row_msg, pos, (unsigned)sizeof(g_scan_row_msg), A7R3_UI_TEXT(" 个音效", " sounds"));
 
     if (cnt > 0) {
-        pos = append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), "刷新成功！找到 ");
+        pos = append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT("刷新成功！找到 ", "Scan complete! Found "));
         pos = append_uint(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), ucnt);
-        append_cstr(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), " 个音效");
+        append_cstr(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT(" 个音效", " sounds"));
     } else {
-        append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), "刷新成功（未找到WAV）");
+        append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT("刷新成功（未找到WAV）", "Scan complete (no WAV)"));
     }
 }
 
@@ -1410,20 +1411,20 @@ static void format_lut_scan_strings(int cnt)
     unsigned pos;
 
     if (!a7r3_lut_is_ready()) {
-        append_cstr(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), "未就绪");
-        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "未加载 a7r3_fl4.ko 内核模块");
+        append_cstr(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), A7R3_UI_TEXT("未就绪", "Not ready"));
+        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块", "a7r3_fl4.ko is not loaded"));
         return;
     }
 
     pos = append_uint(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), ucnt);
-    append_cstr(g_lut_scan_row_msg, pos, (unsigned)sizeof(g_lut_scan_row_msg), " 个LUT");
+    append_cstr(g_lut_scan_row_msg, pos, (unsigned)sizeof(g_lut_scan_row_msg), A7R3_UI_TEXT(" 个LUT", " LUT(s)"));
 
     if (cnt > 0) {
-        pos = append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "加载成功！共 ");
+        pos = append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("加载成功！共 ", "Loaded! Count: "));
         pos = append_uint(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), ucnt);
-        append_cstr(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), " 个 LUT");
+        append_cstr(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT(" 个 LUT", " LUT(s)"));
     } else {
-        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "未找到有效 LUT 包 (/LUT/)");
+        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("未找到有效 LUT 包 (/LUT/)", "No valid LUT bundle (/LUT/)"));
     }
 }
 

@@ -1,5 +1,10 @@
 #include "a7r3_display_cal.h"
+#include "a7r3_ui_locale.h"
+#if A7R3_LOCALE_EN
+#include "a7r3_display_cal_font_en.h"
+#else
 #include "a7r3_display_cal_font.h"
+#endif
 #include "a7r3_config.h"
 #include "a7r3_lut_view.h"
 #include "a7r3_menu_touch.h"

@@ -178,8 +178,14 @@ def main() -> int:
     ap.add_argument(
         "--out",
         type=Path,
-        default=BUILD_DIR / "demo_native_tab7_ram.so",
+        default=None,
         help="Output .so path (default: build/demo_native_tab7_ram.so)",
+    )
+    ap.add_argument(
+        "--locale",
+        choices=["zh", "en"],
+        default="zh",
+        help="Target UI locale (default: zh)",
     )
     ap.add_argument(
         "--llvm-bin",
@@ -194,6 +200,9 @@ def main() -> int:
         help="Path to locally extracted A7R3 v3.10 /lib directory (or set A7R3_FW_LIB_DIR / .env.local)",
     )
     args = ap.parse_args()
+
+    if args.out is None:
+        args.out = BUILD_DIR / ("demo_native_tab7_ram_en.so" if args.locale == "en" else "demo_native_tab7_ram.so")
 
     llvm_bin = resolve_llvm_bin(args.llvm_bin)
     fw_lib_dir = resolve_fw_lib_dir(args.fw_lib_dir)
@@ -271,6 +280,7 @@ def main() -> int:
         f"-I{CORE_DIR}",
         f"-I{MODULES_DIR}",
         *([f"-I{LEGACY_DIR}"] if is_legacy else []),
+        *([ "-DA7R3_LOCALE_EN=1" ] if args.locale == "en" else []),
         "-Wall",
         "-Wextra",
         "-Werror",
