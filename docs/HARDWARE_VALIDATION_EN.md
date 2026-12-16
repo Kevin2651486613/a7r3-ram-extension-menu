@@ -19,12 +19,13 @@
 ## 2. English Artifact & Baseline Integrity
 
 * **Build System:** Generated using the project's compile-time locale selection build system (`python tools/build_addon.py --locale en`).
-* **English Binary:** `build/demo_native_tab7_ram_en.so`
-* **English Binary SHA-256:** `4FDEB5DE0C644AEF07E4EE3305161EB4992225B8AD08A7D7E1D9258B2EC26B3E`
-* **Chinese Baseline Preservation:**
-  * Original Chinese prebuilt binary (`prebuilt/demo_native_tab7_ram.so`) remained 100% preserved (`A5BDBA1726C66B4B2796D9650F3538B8CACC96810ED7B7E4D33286229C97CE09`).
-  * A newly compiled Chinese reference binary (`build/demo_native_tab7_ram_zh_reference.so`) was confirmed byte-for-byte identical to the original prebuilt.
-* **Static Audit:** The English binary underwent an exhaustive static audit against the Chinese reference binary prior to hardware deployment, verifying 100% equivalence in ELF headers, `PT_LOAD` segments, dynamic symbol bindings (2,273 symbols), relocation entry targets (870 entries), and fail-closed camera model checks (`0x71030013`).
+* **Current Upstream Baseline (`upstream/feat/native-tab7-a1` @ `4bbe66b`):**
+  * Official Chinese prebuilt binary (`prebuilt/demo_native_tab7_ram.so`): `466,772` bytes, SHA-256: `C5EC0278EDC3A73CD442A5E92F3E99ED19FEC914869769CE77C84C2443A66567` (updated upstream in commit `4bbe66b` to integrate real-time Live-View scope waveform support).
+  * Current English build (`build/demo_native_tab7_ram_en.so`): `469,852` bytes, SHA-256: `2394D4574F3ED5312F97A8CF172FA59BEE29E037800E6F761E2064D042DF6448`.
+* **Historical Hardware Test Artifacts (Tested Dec 16, 2026):**
+  * Tested English binary (`build/demo_native_tab7_ram_en.so`): `438,088` bytes, SHA-256: `4FDEB5DE0C644AEF07E4EE3305161EB4992225B8AD08A7D7E1D9258B2EC26B3E`.
+  * Pre-`4bbe66b` Chinese reference binary (`build/demo_native_tab7_ram_zh_reference.so`): `438,032` bytes, SHA-256: `A5BDBA1726C66B4B2796D9650F3538B8CACC96810ED7B7E4D33286229C97CE09`.
+* **Static Audit:** The historical English binary underwent an exhaustive static audit against the Chinese reference binary prior to physical deployment, verifying 100% equivalence in ELF headers, `PT_LOAD` segments, dynamic symbol bindings (2,273 symbols), relocation entry targets (870 entries), and fail-closed camera model checks (`0x71030013`).
 
 ---
 
