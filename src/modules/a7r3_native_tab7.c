@@ -1,3 +1,4 @@
+#include "a7r3_ui_locale.h"
 #include "a7r3_native_tab7.h"
 #include "a7r3_dual_hud.h"
 #include "a7r3_input.h"
@@ -1393,14 +1394,14 @@ static void format_scan_strings(int cnt)
     unsigned pos;
 
     pos = append_uint(g_scan_row_msg, 0u, (unsigned)sizeof(g_scan_row_msg), ucnt);
-    append_cstr(g_scan_row_msg, pos, (unsigned)sizeof(g_scan_row_msg), " 个音效");
+    append_cstr(g_scan_row_msg, pos, (unsigned)sizeof(g_scan_row_msg), A7R3_UI_TEXT(" 个音效", " sounds"));
 
     if (cnt > 0) {
-        pos = append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), "刷新成功！找到 ");
+        pos = append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT("刷新成功！找到 ", "Scan complete! Found "));
         pos = append_uint(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), ucnt);
-        append_cstr(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), " 个音效");
+        append_cstr(g_scan_popup_msg, pos, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT(" 个音效", " sounds"));
     } else {
-        append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), "刷新成功（未找到WAV）");
+        append_cstr(g_scan_popup_msg, 0u, (unsigned)sizeof(g_scan_popup_msg), A7R3_UI_TEXT("刷新成功（未找到WAV）", "Scan complete (no WAV)"));
     }
 }
 
@@ -1410,20 +1411,20 @@ static void format_lut_scan_strings(int cnt)
     unsigned pos;
 
     if (!a7r3_lut_is_ready()) {
-        append_cstr(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), "未就绪");
-        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "未加载 a7r3_fl4.ko 内核模块");
+        append_cstr(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), A7R3_UI_TEXT("未就绪", "Not ready"));
+        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块", "a7r3_fl4.ko is not loaded"));
         return;
     }
 
     pos = append_uint(g_lut_scan_row_msg, 0u, (unsigned)sizeof(g_lut_scan_row_msg), ucnt);
-    append_cstr(g_lut_scan_row_msg, pos, (unsigned)sizeof(g_lut_scan_row_msg), " 个LUT");
+    append_cstr(g_lut_scan_row_msg, pos, (unsigned)sizeof(g_lut_scan_row_msg), A7R3_UI_TEXT(" 个LUT", " LUT(s)"));
 
     if (cnt > 0) {
-        pos = append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "加载成功！共 ");
+        pos = append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("加载成功！共 ", "Loaded! Count: "));
         pos = append_uint(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), ucnt);
-        append_cstr(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), " 个 LUT");
+        append_cstr(g_lut_scan_popup_msg, pos, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT(" 个 LUT", " LUT(s)"));
     } else {
-        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), "未找到有效 LUT 包 (/LUT/)");
+        append_cstr(g_lut_scan_popup_msg, 0u, (unsigned)sizeof(g_lut_scan_popup_msg), A7R3_UI_TEXT("未找到有效 LUT 包 (/LUT/)", "No valid LUT bundle (/LUT/)"));
     }
 }
 
@@ -1455,38 +1456,38 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"
     };
     static const char *const wifi5g_mode_labels[A7R3_WIFI5G_MODE_COUNT] = {
-        "关闭", "自动", "信道 36", "信道 44", "信道 149", "信道 161"
+        A7R3_UI_TEXT("关闭", "Off"), A7R3_UI_TEXT("自动", "Auto"), A7R3_UI_TEXT("信道 36", "Channel 36"), A7R3_UI_TEXT("信道 44", "Channel 44"), A7R3_UI_TEXT("信道 149", "Channel 149"), A7R3_UI_TEXT("信道 161", "Channel 161")
     };
     static const char *const fb_shots_labels[A7R3_FB_SHOTS_COUNT] = {
-        "3张", "5张", "10张", "15张", "20张", "30张", "50张", "99张"
+        A7R3_UI_TEXT("3张", "3 Shots"), A7R3_UI_TEXT("5张", "5 Shots"), A7R3_UI_TEXT("10张", "10 Shots"), A7R3_UI_TEXT("15张", "15 Shots"), A7R3_UI_TEXT("20张", "20 Shots"), A7R3_UI_TEXT("30张", "30 Shots"), A7R3_UI_TEXT("50张", "50 Shots"), A7R3_UI_TEXT("99张", "99 Shots")
     };
     static const char *const fb_step_labels[A7R3_FB_STEP_COUNT] = {
-        "1 步", "2 步", "3 步", "4 步", "5 步",
-        "6 步", "7 步", "8 步", "9 步", "10 步"
+        A7R3_UI_TEXT("1 步", "1 Step"), A7R3_UI_TEXT("2 步", "2 Steps"), A7R3_UI_TEXT("3 步", "3 Steps"), A7R3_UI_TEXT("4 步", "4 Steps"), A7R3_UI_TEXT("5 步", "5 Steps"),
+        A7R3_UI_TEXT("6 步", "6 Steps"), A7R3_UI_TEXT("7 步", "7 Steps"), A7R3_UI_TEXT("8 步", "8 Steps"), A7R3_UI_TEXT("9 步", "9 Steps"), A7R3_UI_TEXT("10 步", "10 Steps")
     };
     static const char *const vid_os_labels[A7R3_VID_OS_OPT_COUNT] = {
-        "跟随画幅(4K/5K)", "强制全幅 4K", "强制 S35 5K"
+        A7R3_UI_TEXT("跟随画幅(4K/5K)", "Auto (4K/5K)"), A7R3_UI_TEXT("强制全幅 4K", "Force FF 4K"), A7R3_UI_TEXT("强制 S35 5K", "Force S35 5K")
     };
     static const char *const vid_gop_labels[A7R3_VID_GOP_OPT_COUNT] = {
-        "原厂", "短 GOP (半长)", "超短 GOP (6帧)"
+        A7R3_UI_TEXT("原厂", "Original"), A7R3_UI_TEXT("短 GOP (半长)", "GOP 1/2"), A7R3_UI_TEXT("超短 GOP (6帧)", "GOP 6f")
     };
     static const char *const vid_codec_labels[A7R3_VID_CODEC_OPT_COUNT] = {
-        "H.264 (原厂)", "H.265 (4K 60M)"
+        A7R3_UI_TEXT("H.264 (原厂)", "H.264 (Original)"), "H.265 (4K 60M)"
     };
     static const char *const vid_tier_labels[A7R3_VID_TIER_OPT_COUNT] = {
-        "标准 (最高200M)", "极限 (最高250M)"
+        A7R3_UI_TEXT("标准 (最高200M)", "Std (200M Max)"), A7R3_UI_TEXT("极限 (最高250M)", "Extreme (250M Max)")
     };
     static const char *const vid_nr_labels[A7R3_VID_NR_OPT_COUNT] = {
-        "原厂", "关主降噪", "全关降噪"
+        A7R3_UI_TEXT("原厂", "Original"), A7R3_UI_TEXT("关主降噪", "Main NR Off"), A7R3_UI_TEXT("全关降噪", "All NR Off")
     };
     static const char *const vid_dcv_labels[A7R3_VID_DCV_OPT_COUNT] = {
-        "关闭", "柔化 50%"
+        A7R3_UI_TEXT("关闭", "Off"), A7R3_UI_TEXT("柔化 50%", "50% Softening")
     };
     static const char *const vid_chroma_labels[A7R3_VID_CHROMA_OPT_COUNT] = {
-        "原厂 4:2:0 8-bit", "4:2:2 8-bit", "4:2:2 10-bit(伪)"
+        A7R3_UI_TEXT("原厂 4:2:0 8-bit", "Original 4:2:0 8-bit"), "4:2:2 8-bit", A7R3_UI_TEXT("4:2:2 10-bit(伪)", "4:2:2 Pseudo 10-bit")
     };
     static const char *const dcal_opt_labels[A7R3_DCAL_PRESET_COUNT] = {
-        "原厂默认", "轻度去绿", "暖白偏移", "冷白偏移", "轻度增艳", "手动自定义"
+        A7R3_UI_TEXT("原厂默认", "Factory Default"), A7R3_UI_TEXT("轻度去绿", "Slightly Less Green"), A7R3_UI_TEXT("暖白偏移", "Warm Shift"), A7R3_UI_TEXT("冷白偏移", "Cool Shift"), A7R3_UI_TEXT("轻度增艳", "Slightly Vivid"), A7R3_UI_TEXT("手动自定义", "Manual Custom")
     };
     static const char *const dcal_lvl_labels[A7R3_DCAL_SLIDER_STEPS] = {
         "-10", "-9", "-8", "-7", "-6", "-5", "-4", "-3", "-2", "-1",
@@ -1494,19 +1495,19 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         "+1", "+2", "+3", "+4", "+5", "+6", "+7", "+8", "+9", "+10"
     };
     static const char *const lutview_key_labels[A7R3_LUTVIEW_SHORTCUT_COUNT] = {
-        "关闭", "长按 Fn", "长按 MENU", "长按 C1", "长按 C2", "长按 C3", "长按 C4"
+        A7R3_UI_TEXT("关闭", "Off"), A7R3_UI_TEXT("长按 Fn", "Hold Fn"), A7R3_UI_TEXT("长按 MENU", "Hold MENU"), A7R3_UI_TEXT("长按 C1", "Hold C1"), A7R3_UI_TEXT("长按 C2", "Hold C2"), A7R3_UI_TEXT("长按 C3", "Hold C3"), A7R3_UI_TEXT("长按 C4", "Hold C4")
     };
     static const char *const lutview_side_labels[A7R3_LUTVIEW_SIDE_COUNT] = {
-        "左侧", "右侧"
+        A7R3_UI_TEXT("左侧", "Left"), A7R3_UI_TEXT("右侧", "Right")
     };
     static const char *const lexp_preset_labels[A7R3_LEXP_PRESET_COUNT] = {
-        "关", "实用 (45\"-300\")", "1/3档 (40\"-120\")", "整档 (60\"-480\")"
+        A7R3_UI_TEXT("关", "Off"), A7R3_UI_TEXT("实用 (45\"-300\")", "(45\"-300\")"), A7R3_UI_TEXT("1/3档 (40\"-120\")", "(40\"-120\")"), A7R3_UI_TEXT("整档 (60\"-480\")", "(60\"-480\")")
     };
     static const char *const lut_mode_labels[A7R3_LUT_MODE_COUNT] = {
-        "经典(仅创意)", "相对(保DRO)", "叠加常规PP", "全PP+Log直出"
+        A7R3_UI_TEXT("经典(仅创意)", "Creative Only"), A7R3_UI_TEXT("相对(保DRO)", "Rel. + DRO"), A7R3_UI_TEXT("叠加常规PP", "PP Overlay"), A7R3_UI_TEXT("全PP+Log直出", "Full PP + Log")
     };
     static const char *const ev_hold_labels[A7R3_EV_HOLD_COUNT] = {
-        "关闭", "长按 Fn", "长按 MENU", "长按 C1", "长按 C2", "长按 C3", "长按 C4", "长按 AEL", "长按 录像键"
+        A7R3_UI_TEXT("关闭", "Off"), A7R3_UI_TEXT("长按 Fn", "Hold Fn"), A7R3_UI_TEXT("长按 MENU", "Hold MENU"), A7R3_UI_TEXT("长按 C1", "Hold C1"), A7R3_UI_TEXT("长按 C2", "Hold C2"), A7R3_UI_TEXT("长按 C3", "Hold C3"), A7R3_UI_TEXT("长按 C4", "Hold C4"), A7R3_UI_TEXT("长按 AEL", "Hold AEL"), A7R3_UI_TEXT("长按 录像键", "Hold REC")
     };
 
     if (res_id >= STR_SYN_SFX_ITEM_BASE &&
@@ -1518,7 +1519,7 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         res_id < STR_SYN_LUT_ITEM_BASE + A7R3_LUT_MAX_TOTAL) {
         int idx = (int)(res_id - STR_SYN_LUT_ITEM_BASE);
         if (idx >= a7r3_lut_count())
-            return "未找到LUT(点此重扫)";
+            return A7R3_UI_TEXT("未找到LUT(点此重扫)", "No LUT found (tap to rescan)");
         return a7r3_lut_get_name(idx);
     }
     if (res_id >= STR_SYN_LUT_PACK_BASE &&
@@ -1587,43 +1588,43 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return ev_hold_labels[res_id - STR_SYN_EV_HOLD_BASE];
 
     switch (res_id) {
-    case STR_SYN_TAB_TITLE:   return "拓展菜单";
-    case STR_SYN_EV_SUB_T:    return "曝光补偿波轮";
-    case STR_SYN_EV_SUB_G:    return "进入二级菜单设置屏蔽物理曝光波轮与长按按键+波轮调EV";
-    case STR_SYN_EV_SHIELD_T: return "屏蔽物理曝光波轮";
-    case STR_SYN_EV_SHIELD_G: return "将物理曝光补偿拨盘输入始终固定为 0";
-    case STR_SYN_EV_HOLD_T:   return "长按按键调曝光补偿";
+    case STR_SYN_TAB_TITLE:   return A7R3_UI_TEXT("拓展菜单", "Extension Menu");
+    case STR_SYN_EV_SUB_T:    return A7R3_UI_TEXT("曝光补偿波轮", "Exposure Compensation");
+    case STR_SYN_EV_SUB_G:    return A7R3_UI_TEXT("进入二级菜单设置屏蔽物理曝光波轮与长按按键+波轮调EV", "Configure physical EV-dial shielding and long-press EV adjustment");
+    case STR_SYN_EV_SHIELD_T: return A7R3_UI_TEXT("屏蔽物理曝光波轮", "Shield Physical EV Dial");
+    case STR_SYN_EV_SHIELD_G: return A7R3_UI_TEXT("将物理曝光补偿拨盘输入始终固定为 0", "Always keep the physical exposure dial fixed at 0");
+    case STR_SYN_EV_HOLD_T:   return A7R3_UI_TEXT("长按按键调曝光补偿", "Long-Press Key for Exposure Adjustment");
     case STR_SYN_EV_HOLD_G:
         if (!a7r3_ev_dial_is_ready())
-            return "未匹配固件曝光补偿接口，当前不可用";
+            return A7R3_UI_TEXT("未匹配固件曝光补偿接口，当前不可用", "Exposure-compensation interface not matched; unavailable");
         if (!a7r3_input_get_ev_dial_shield())
-            return "请先开启「屏蔽物理曝光波轮」后启用此功能";
-        return "长按此键并转动前后波轮或正面转盘调节曝光补偿，松开即恢复";
-    case STR_SYN_DUAL_HUD_T:  return "水平仪与直方图同显";
+            return A7R3_UI_TEXT("请先开启「屏蔽物理曝光波轮」后启用此功能", "Enable Shield Physical EV Dial before using this option");
+        return A7R3_UI_TEXT("长按此键并转动前后波轮或正面转盘调节曝光补偿，松开即恢复", "Hold this key and turn a dial to adjust exposure compensation; release to restore");
+    case STR_SYN_DUAL_HUD_T:  return A7R3_UI_TEXT("水平仪与直方图同显", "Level and Histogram");
     case STR_SYN_DUAL_HUD_G:
         return a7r3_dual_hud_has_payload()
-            ? "在电子水平仪模式下同步显示实时直方图"
-            : "未加载运行期双显载荷，当前为透传模式";
-    case STR_SYN_PB_FOCUS_T:  return "相册显示焦点位置";
-    case STR_SYN_PB_FOCUS_G:  return "回放照片时在画面上叠加标注对焦点位置";
-    case STR_SYN_PB_SMALL:    return "小";
-    case STR_SYN_PB_LARGE:    return "大";
-    case STR_SYN_TOUCH_T:     return "菜单触摸控制";
-    case STR_SYN_TOUCH_G:     return "开启后支持菜单触摸、左右滑动翻页与回放双指缩放";
-    case STR_SYN_SFX_EN_T:    return "快门自定义音效";
-    case STR_SYN_SFX_EN_G:    return "设置自定义快门音在机械快门或电子快门下的触发模式";
-    case STR_SYN_SFX_MODE_OFF:   return "关闭";
-    case STR_SYN_SFX_MODE_MECH:  return "机械快门启用";
-    case STR_SYN_SFX_MODE_ESHUT: return "电子快门启用";
-    case STR_SYN_SFX_MODE_BOTH:  return "均启用";
-    case STR_SYN_SFX_VOL_T:   return "快门音效音量";
-    case STR_SYN_SFX_VOL_G:   return "调节机身扬声器播放自定义快门音的音量";
-    case STR_SYN_SFX_PREV_T:  return "试听当前快门音效";
-    case STR_SYN_SFX_PREV_G:  return "立即通过机身扬声器试听当前选择的快门音效";
-    case STR_SYN_SFX_SEL_T:   return "选择快门音效";
-    case STR_SYN_SFX_SEL_G:   return "选择内置或内存卡 /SHUTTER_SFX/ 目录中的 WAV 音效";
-    case STR_SYN_SFX_SCAN_T:  return "刷新SD卡音效列表";
-    case STR_SYN_SFX_SCAN_G:  return "重新扫描卡1/卡2 /SHUTTER_SFX/ 下的 PCM WAV 文件";
+            ? A7R3_UI_TEXT("在电子水平仪模式下同步显示实时直方图", "Show a live histogram while using the electronic level")
+            : A7R3_UI_TEXT("未加载运行期双显载荷，当前为透传模式", "Runtime dual-HUD payload not loaded; pass-through mode");
+    case STR_SYN_PB_FOCUS_T:  return A7R3_UI_TEXT("相册显示焦点位置", "Playback Focus Position");
+    case STR_SYN_PB_FOCUS_G:  return A7R3_UI_TEXT("回放照片时在画面上叠加标注对焦点位置", "Overlay the detected focus position on playback photos");
+    case STR_SYN_PB_SMALL:    return A7R3_UI_TEXT("小", "Small");
+    case STR_SYN_PB_LARGE:    return A7R3_UI_TEXT("大", "Large");
+    case STR_SYN_TOUCH_T:     return A7R3_UI_TEXT("菜单触摸控制", "Menu Touch Control");
+    case STR_SYN_TOUCH_G:     return A7R3_UI_TEXT("开启后支持菜单触摸、左右滑动翻页与回放双指缩放", "Enable menu touch, horizontal page swipes, and playback pinch zoom");
+    case STR_SYN_SFX_EN_T:    return A7R3_UI_TEXT("快门自定义音效", "Custom Shutter Sound");
+    case STR_SYN_SFX_EN_G:    return A7R3_UI_TEXT("设置自定义快门音在机械快门或电子快门下的触发模式", "Choose when custom shutter sounds trigger");
+    case STR_SYN_SFX_MODE_OFF:   return A7R3_UI_TEXT("关闭", "Off");
+    case STR_SYN_SFX_MODE_MECH:  return A7R3_UI_TEXT("机械快门启用", "Mechanical Shutter");
+    case STR_SYN_SFX_MODE_ESHUT: return A7R3_UI_TEXT("电子快门启用", "Electronic Shutter");
+    case STR_SYN_SFX_MODE_BOTH:  return A7R3_UI_TEXT("均启用", "Both");
+    case STR_SYN_SFX_VOL_T:   return A7R3_UI_TEXT("快门音效音量", "Shutter Sound Volume");
+    case STR_SYN_SFX_VOL_G:   return A7R3_UI_TEXT("调节机身扬声器播放自定义快门音的音量", "Adjust custom shutter-sound playback volume");
+    case STR_SYN_SFX_PREV_T:  return A7R3_UI_TEXT("试听当前快门音效", "Preview Shutter Sound");
+    case STR_SYN_SFX_PREV_G:  return A7R3_UI_TEXT("立即通过机身扬声器试听当前选择的快门音效", "Play the selected custom shutter sound through the camera speaker");
+    case STR_SYN_SFX_SEL_T:   return A7R3_UI_TEXT("选择快门音效", "Select Shutter Sound");
+    case STR_SYN_SFX_SEL_G:   return A7R3_UI_TEXT("选择内置或内存卡 /SHUTTER_SFX/ 目录中的 WAV 音效", "Select a built-in or SD-card /SHUTTER_SFX/ WAV sound");
+    case STR_SYN_SFX_SCAN_T:  return A7R3_UI_TEXT("刷新SD卡音效列表", "Refresh SD Card Sounds");
+    case STR_SYN_SFX_SCAN_G:  return A7R3_UI_TEXT("重新扫描卡1/卡2 /SHUTTER_SFX/ 下的 PCM WAV 文件", "Rescan slots 1 and 2 for PCM WAV files in /SHUTTER_SFX/");
     case STR_SYN_SFX_SCAN_DONE: {
         int in_popup = any_popup_open();
         if (in_popup) {
@@ -1634,248 +1635,248 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         format_scan_strings(a7r3_shutter_sfx_sd_count());
         return g_scan_row_msg;
     }
-    case STR_SYN_SFX_SCAN_OK: return "确定";
+    case STR_SYN_SFX_SCAN_OK: return A7R3_UI_TEXT("确定", "OK");
     case STR_SYN_LUT_SCAN_DONE: {
         int cnt = a7r3_lut_count() - 1;
         int in_popup = any_popup_open();
         format_lut_scan_strings(cnt);
         return in_popup ? g_lut_scan_popup_msg : g_lut_scan_row_msg;
     }
-    case STR_SYN_LUT_SCAN_OK: return "确定";
-    case STR_SYN_LUT_SEL_T:   return "自定义 LUT 风格";
+    case STR_SYN_LUT_SCAN_OK: return A7R3_UI_TEXT("确定", "OK");
+    case STR_SYN_LUT_SEL_T:   return A7R3_UI_TEXT("自定义 LUT 风格", "Custom LUT Style");
     case STR_SYN_LUT_SEL_G:
         return a7r3_lut_is_ready()
-            ? "在取景与直出JPEG实时应用 SD 卡 /LUT/ 或 /ZVC/ 滤镜包 (.zplook/.bin)"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_STR_T:   return "LUT 强度";
+            ? A7R3_UI_TEXT("在取景与直出JPEG实时应用 SD 卡 /LUT/ 或 /ZVC/ 滤镜包 (.zplook/.bin)", "Apply SD-card /LUT/ or /ZVC/ LUT packages (.zplook/.bin) to live view and JPEG")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_STR_T:   return A7R3_UI_TEXT("LUT 强度", "LUT Strength");
     case STR_SYN_LUT_STR_G:
-        return a7r3_lut_is_ready() ? "调整当前 LUT 与原厂色彩的混合强度 (10%-200%)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_CON_T:   return "LUT 对比度";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("调整当前 LUT 与原厂色彩的混合强度 (10%-200%)", "Adjust LUT blending with original color from 10% to 200%") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_CON_T:   return A7R3_UI_TEXT("LUT 对比度", "LUT Contrast");
     case STR_SYN_LUT_CON_G:
-        return a7r3_lut_is_ready() ? "调整 LUT 色调对比度微调 (-6 至 +6)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_SAT_T:   return "LUT 饱和度";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("调整 LUT 色调对比度微调 (-6 至 +6)", "Adjust LUT contrast from -6 to +6") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_SAT_T:   return A7R3_UI_TEXT("LUT 饱和度", "LUT Saturation");
     case STR_SYN_LUT_SAT_G:
-        return a7r3_lut_is_ready() ? "调整 LUT 色彩饱和度微调 (-6 至 +6)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_FADE_T:  return "LUT 褪色";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("调整 LUT 色彩饱和度微调 (-6 至 +6)", "Adjust LUT saturation from -6 to +6") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_FADE_T:  return A7R3_UI_TEXT("LUT 褪色", "LUT Fade");
     case STR_SYN_LUT_FADE_G:
-        return a7r3_lut_is_ready() ? "提升暗部黑位营造胶片褪色感 (0 至 9)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_SCAN_T:  return "刷新SD卡LUT包";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("提升暗部黑位营造胶片褪色感 (0 至 9)", "Adjust shadow lift and film fade from 0 to 9") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_SCAN_T:  return A7R3_UI_TEXT("刷新SD卡LUT包", "Refresh SD Card LUT Bundles");
     case STR_SYN_LUT_SCAN_G:
-        return a7r3_lut_is_ready() ? "扫描卡1/卡2 /LUT/ 与 /ZVC/ 下的 .zplook 与 .bin 滤镜包" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_HL_T:    return "LUT 高光";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("扫描卡1/卡2 /LUT/ 与 /ZVC/ 下的 .zplook 与 .bin 滤镜包", "Scan slots 1 and 2 for /LUT/ and /ZVC/ .zplook and .bin packages") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_HL_T:    return A7R3_UI_TEXT("LUT 高光", "LUT Highlights");
     case STR_SYN_LUT_HL_G:
-        return a7r3_lut_is_ready() ? "微调 LUT 曲线高光压缩或提亮 (-6 至 +6)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_SH_T:    return "LUT 阴影";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("微调 LUT 曲线高光压缩或提亮 (-6 至 +6)", "Adjust LUT highlight compression or lift from -6 to +6") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_SH_T:    return A7R3_UI_TEXT("LUT 阴影", "LUT Shadows");
     case STR_SYN_LUT_SH_G:
-        return a7r3_lut_is_ready() ? "微调 LUT 曲线暗部提亮或压暗 (-6 至 +6)" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_PACK_T:  return "切换 LUT 包";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("微调 LUT 曲线暗部提亮或压暗 (-6 至 +6)", "Adjust LUT shadow lift or darkening from -6 to +6") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_PACK_T:  return A7R3_UI_TEXT("切换 LUT 包", "Switch LUT Bundle");
     case STR_SYN_LUT_PACK_G:
-        return a7r3_lut_is_ready() ? "在 SD 卡 /LUT/、/ZVC/ 或内置多个滤镜包之间即时切换" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_LUT_SUB_T:   return "自定义 LUT 设置";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("在 SD 卡 /LUT/、/ZVC/ 或内置多个滤镜包之间即时切换", "Switch instantly between /LUT/, /ZVC/, and built-in bundles") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_LUT_SUB_T:   return A7R3_UI_TEXT("自定义 LUT 设置", "Custom LUT Settings");
     case STR_SYN_LUT_SUB_G:
-        return a7r3_lut_is_ready() ? "进入二级菜单选择 LUT 风格与风格包、微调色调参数并配置实时浮窗" : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_SFX_SUB_T:   return "快门音效设置";
-    case STR_SYN_SFX_SUB_G:   return "进入二级菜单设置自定义快门音开关、音效选择、音量、试听与扫描";
-    case STR_SYN_BULB14_T:    return "B门 14-bit RAW";
+        return a7r3_lut_is_ready() ? A7R3_UI_TEXT("进入二级菜单选择 LUT 风格与风格包、微调色调参数并配置实时浮窗", "Select LUT styles and bundles, fine-tune tone parameters, and configure the live overlay") : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_SFX_SUB_T:   return A7R3_UI_TEXT("快门音效设置", "Shutter Sound Settings");
+    case STR_SYN_SFX_SUB_G:   return A7R3_UI_TEXT("进入二级菜单设置自定义快门音开关、音效选择、音量、试听与扫描", "Configure custom shutter sound, selection, volume, preview, and scan");
+    case STR_SYN_BULB14_T:    return A7R3_UI_TEXT("B门 14-bit RAW", "Bulb 14-bit RAW");
     case STR_SYN_BULB14_G:
         return a7r3_bulb14_is_ready()
-            ? "纯内存解锁 B 门 14-bit RAW（长曝降噪开自动回落 12-bit）"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_ASPECT43_T:  return "原生 4:3 画幅";
+            ? A7R3_UI_TEXT("纯内存解锁 B 门 14-bit RAW（长曝降噪开自动回落 12-bit）", "Pure-RAM unlock of Bulb 14-bit RAW; automatically revert to 12-bit when Long Exposure NR is enabled.")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_ASPECT43_T:  return A7R3_UI_TEXT("原生 4:3 画幅", "Native 4:3 Format");
     case STR_SYN_ASPECT43_G:
         return a7r3_aspect43_is_ready()
-            ? "纯内存解锁原生 4:3 画幅及 JPEG 尺寸（不含 1:1，断电恢复）"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_WIFI5G_T:    return "5Ghz WiFi";
+            ? A7R3_UI_TEXT("纯内存解锁原生 4:3 画幅及 JPEG 尺寸（不含 1:1，断电恢复）", "Pure-RAM unlock of native 4:3 format and JPEG size; reset after power-off")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_WIFI5G_T:    return "5 Ghz Wi-Fi";
     case STR_SYN_WIFI5G_G:
         return a7r3_wifi5g_is_ready()
-            ? "免重启切 5GHz 热点并解锁 SDIO 聚合加速与高清无线图传（修改后重开传输生效）"
-            : "未找到无线服务库，当前不可用";
-    case STR_SYN_MASK_T:            return "实时取景画幅遮罩";
-    case STR_SYN_MASK_G:            return "在实时取景画面叠加 4:3、1:1 或 2.35:1 构图遮罩";
+            ? A7R3_UI_TEXT("免重启切 5GHz 热点并解锁 SDIO 聚合加速与高清无线图传（修改后重开传输生效）", "Switch 5 GHz hotspot and enable SDIO acceleration and high-quality wireless transfer; restart transfer after changes")
+            : A7R3_UI_TEXT("未找到无线服务库，当前不可用", "Wireless service library not found; unavailable");
+    case STR_SYN_MASK_T:            return A7R3_UI_TEXT("实时取景画幅遮罩", "Live-View Frame Mask");
+    case STR_SYN_MASK_G:            return A7R3_UI_TEXT("在实时取景画面叠加 4:3、1:1 或 2.35:1 构图遮罩", "Overlay 4:3, 1:1, or 2.35:1 composition guides on live view");
     case STR_SYN_MASK_43:           return "4:3";
     case STR_SYN_MASK_11:           return "1:1";
     case STR_SYN_MASK_235:          return "2.35:1";
-    case STR_SYN_MASK_STYLE_T:      return "遮罩显示样式";
-    case STR_SYN_MASK_STYLE_G:      return "设置画幅遮罩的显示风格：半透明黑边、纯黑遮罩或仅显示框线";
-    case STR_SYN_MASK_STYLE_SEMI:   return "半透明";
-    case STR_SYN_MASK_STYLE_SOLID:  return "纯黑";
-    case STR_SYN_MASK_STYLE_LINE:   return "仅框线";
-    case STR_SYN_RESET_T:     return "恢复全部默认设置";
-    case STR_SYN_RESET_G:     return "将拓展菜单所有增强开关与音效选项恢复为默认关闭";
-    case STR_SYN_VOL_LOW:     return "低";
-    case STR_SYN_VOL_MID:     return "中";
-    case STR_SYN_VOL_HIGH:    return "高";
-    case STR_SYN_FB_SUB_T:    return "包围对焦设置";
-    case STR_SYN_FB_SUB_G:    return "进入二级菜单设置包围对焦张数、步幅、方向、间隔并启动拍摄";
+    case STR_SYN_MASK_STYLE_T:      return A7R3_UI_TEXT("遮罩显示样式", "Mask Display Style");
+    case STR_SYN_MASK_STYLE_G:      return A7R3_UI_TEXT("设置画幅遮罩的显示风格：半透明黑边、纯黑遮罩或仅显示框线", "Choose semi-transparent, solid, or border-only frame-mask style");
+    case STR_SYN_MASK_STYLE_SEMI:   return A7R3_UI_TEXT("半透明", "Semi-Transparent");
+    case STR_SYN_MASK_STYLE_SOLID:  return A7R3_UI_TEXT("纯黑", "Solid Black");
+    case STR_SYN_MASK_STYLE_LINE:   return A7R3_UI_TEXT("仅框线", "Border Only");
+    case STR_SYN_RESET_T:     return A7R3_UI_TEXT("恢复全部默认设置", "Reset All Defaults");
+    case STR_SYN_RESET_G:     return A7R3_UI_TEXT("将拓展菜单所有增强开关与音效选项恢复为默认关闭", "Turn off all extension features and shutter-sound options, restoring their defaults");
+    case STR_SYN_VOL_LOW:     return A7R3_UI_TEXT("低", "Low");
+    case STR_SYN_VOL_MID:     return A7R3_UI_TEXT("中", "Medium");
+    case STR_SYN_VOL_HIGH:    return A7R3_UI_TEXT("高", "High");
+    case STR_SYN_FB_SUB_T:    return A7R3_UI_TEXT("包围对焦设置", "Focus Bracketing");
+    case STR_SYN_FB_SUB_G:    return A7R3_UI_TEXT("进入二级菜单设置包围对焦张数、步幅、方向、间隔并启动拍摄", "Configure focus-bracketing shot count, step, direction, interval, and start shooting");
     case STR_SYN_FB_START_T:
-        return a7r3_focus_bracket_is_running() ? "停止包围对焦" : "开始包围对焦";
+        return a7r3_focus_bracket_is_running() ? A7R3_UI_TEXT("停止包围对焦", "Stop Focus Bracketing") : A7R3_UI_TEXT("开始包围对焦", "Start Focus Bracketing");
     case STR_SYN_FB_START_G:
-        return "返回取景页并提示等待按快门，对好焦点按快门后自动开始包围对焦";
-    case STR_SYN_FB_SHOTS_T:  return "拍摄张数";
-    case STR_SYN_FB_SHOTS_G:  return "设置包围对焦序列的最大拍摄张数 (到限位自动停机)";
-    case STR_SYN_FB_STEP_T:   return "对焦步幅";
-    case STR_SYN_FB_STEP_G:   return "设置每两张照片之间步进马达移动的步数 (1 至 10 步)";
-    case STR_SYN_FB_DIR_T:    return "步进方向";
-    case STR_SYN_FB_DIR_G:    return "设置对焦点移动方向：由近到远或由远到近";
-    case STR_SYN_FB_DIR_FAR:  return "近 -> 远";
-    case STR_SYN_FB_DIR_NEAR: return "远 -> 近";
-    case STR_SYN_FB_RET_T:    return "拍完回原点";
-    case STR_SYN_FB_RET_G:    return "拍摄结束后自动退回起始焦点并恢复原对焦模式";
-    case STR_SYN_FB_GRP_T:    return "照片以组显示";
-    case STR_SYN_FB_GRP_G:    return "将同一次包围对焦拍摄的照片合并为原生连拍组（需开启相机连拍组显示）";
-    case STR_SYN_VID_SUB_T:   return "视频增强设置";
+        return A7R3_UI_TEXT("返回取景页并提示等待按快门，对好焦点按快门后自动开始包围对焦", "Return to live view, wait for the shutter, and begin bracketing");
+    case STR_SYN_FB_SHOTS_T:  return A7R3_UI_TEXT("拍摄张数", "Shot Count");
+    case STR_SYN_FB_SHOTS_G:  return A7R3_UI_TEXT("设置包围对焦序列的最大拍摄张数 (到限位自动停机)", "Set the maximum shot count; stop automatically at a focus limit");
+    case STR_SYN_FB_STEP_T:   return A7R3_UI_TEXT("对焦步幅", "Focus Step");
+    case STR_SYN_FB_STEP_G:   return A7R3_UI_TEXT("设置每两张照片之间步进马达移动的步数 (1 至 10 步)", "Set motor steps between shots (1 to 10 steps)");
+    case STR_SYN_FB_DIR_T:    return A7R3_UI_TEXT("步进方向", "Step Direction");
+    case STR_SYN_FB_DIR_G:    return A7R3_UI_TEXT("设置对焦点移动方向：由近到远或由远到近", "Set focus direction: near to far or far to near");
+    case STR_SYN_FB_DIR_FAR:  return A7R3_UI_TEXT("近 -> 远", "Near to Far");
+    case STR_SYN_FB_DIR_NEAR: return A7R3_UI_TEXT("远 -> 近", "Far to Near");
+    case STR_SYN_FB_RET_T:    return A7R3_UI_TEXT("拍完回原点", "Return to Start");
+    case STR_SYN_FB_RET_G:    return A7R3_UI_TEXT("拍摄结束后自动退回起始焦点并恢复原对焦模式", "Return to the starting focus and restore the original focus mode");
+    case STR_SYN_FB_GRP_T:    return A7R3_UI_TEXT("照片以组显示", "Group in Playback");
+    case STR_SYN_FB_GRP_G:    return A7R3_UI_TEXT("将同一次包围对焦拍摄的照片合并为原生连拍组（需开启相机连拍组显示）", "Group this sequence as a native continuous-shooting group (enable camera group display first)");
+    case STR_SYN_VID_SUB_T:   return A7R3_UI_TEXT("视频增强设置", "Video Enhancements");
     case STR_SYN_VID_SUB_G:
         return (a7r3_video_mod_is_ready() || a7r3_video_mod_nr_is_ready() ||
                 a7r3_video_mod_dcv_is_ready() || a7r3_frame_mask_rec_frame_is_ready())
-            ? "设置高码率、1080p 超采、关闭录影降噪、DCV 柔和去马赛克与录制红框提示"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_REC_FRAME_T: return "录制红框提示";
+            ? A7R3_UI_TEXT("设置高码率、1080p 超采、关闭录影降噪、DCV 柔和去马赛克与录制红框提示", "Configure bitrate, 1080p oversamp., NR, DCV debayer, and recording frame")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_REC_FRAME_T: return A7R3_UI_TEXT("录制红框提示", "Recording Frame");
     case STR_SYN_REC_FRAME_G:
         return a7r3_frame_mask_rec_frame_is_ready()
-            ? "视频录制时在屏幕外圈叠加半透明红色提示框（支持与画幅遮罩同时开启）"
-            : "未匹配录像状态接口，当前不可用";
-    case STR_SYN_VID_CHROMA_T: return "色度与位深";
+            ? A7R3_UI_TEXT("视频录制时在屏幕外圈叠加半透明红色提示框（支持与画幅遮罩同时开启）", "Overlay a semi-transparent red frame during recording; can combine with frame mask")
+            : A7R3_UI_TEXT("未匹配录像状态接口，当前不可用", "Recording-state interface not matched; unavailable");
+    case STR_SYN_VID_CHROMA_T: return A7R3_UI_TEXT("色度与位深", "Chroma and Bit Depth");
     case STR_SYN_VID_CHROMA_G:
         return a7r3_video_mod_is_ready()
-            ? "4K / 1080p 均生效：H.264 4:2:2 8-bit 或伪 10-bit 编码（切换后需切一次模式或分辨率生效；需开启视频增强）"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_VID_NR_T:    return "录影降噪控制";
+            ? A7R3_UI_TEXT("4K / 1080p 均生效：H.264 4:2:2 8-bit 或伪 10-bit 编码（切换后需切一次模式或分辨率生效；需开启视频增强）", "4K and 1080p: H.264 4:2:2 8-bit or pseudo 10-bit. Switch mode or resolution once to apply; enable Video Enhancements first.")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_VID_NR_T:    return A7R3_UI_TEXT("录影降噪控制", "Recording Noise Reduction");
     case STR_SYN_VID_NR_G:
         return a7r3_video_mod_nr_is_ready()
-            ? "关闭视频机内时域/空间涂抹降噪（仅影响录影，进入摄像模式即生效）"
-            : "未加载新版 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_VID_DCV_T:   return "DCV 柔和去马赛克";
+            ? A7R3_UI_TEXT("关闭视频机内时域/空间涂抹降噪（仅影响录影，进入摄像模式即生效）", "Disable in-camera temporal/spatial recording noise reduction. This affects recording only and takes effect when entering video mode.")
+            : A7R3_UI_TEXT("未加载新版 a7r3_fl4.ko 内核模块，当前不可用", "The new a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_VID_DCV_T:   return A7R3_UI_TEXT("DCV 柔和去马赛克", "Soft DCV Debayer");
     case STR_SYN_VID_DCV_G:
         return a7r3_video_mod_dcv_is_ready()
-            ? "纯内存挂接减半的 /usr/sabin 锐化表以减轻边缘数码硬边（重进摄像模式生效）"
-            : "DCV 表挂载模块未就绪";
-    case STR_SYN_RLCD60_T:    return "机背屏 60fps 取景";
+            ? A7R3_UI_TEXT("纯内存挂接减半的 /usr/sabin 锐化表以减轻边缘数码硬边（重进摄像模式生效）", "Pure-RAM substitute a 50%-reduced /usr/sabin sharpening table")
+            : A7R3_UI_TEXT("DCV 表挂载模块未就绪", "DCV table-mount module is not ready");
+    case STR_SYN_RLCD60_T:    return A7R3_UI_TEXT("机背屏 60fps 取景", "Rear-LCD 60-fps Live View");
     case STR_SYN_RLCD60_G:
         return a7r3_rear_lcd60_is_ready()
-            ? "「显示质量=高」时解锁机背 LCD 60fps 实时取景（EVF 仍保持高质量，纯内存）"
-            : "未找到 viewUnified2/libObj 备份读取符号，当前不可用";
-    case STR_SYN_VID_EN_T:    return "记录设置扩展选项";
+            ? A7R3_UI_TEXT("「显示质量=高」时解锁机背 LCD 60fps 实时取景（EVF 仍保持高质量，纯内存）", "Unlock rear-LCD 60-fps live view when Display Quality is High; EVF remains high quality")
+            : A7R3_UI_TEXT("未找到 viewUnified2/libObj 备份读取符号，当前不可用", "Required viewUnified2/libObj backup symbols were not found; unavailable");
+    case STR_SYN_VID_EN_T:    return A7R3_UI_TEXT("记录设置扩展选项", "Recording Menu Extensions");
     case STR_SYN_VID_EN_G:
         return a7r3_video_mod_is_ready()
-            ? "开启后在「记录设置」追加 150M/200M/100M/超采选项，不覆盖原厂选项"
-            : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_VID_OS_T:    return "1080p 超采策略";
-    case STR_SYN_VID_OS_G:    return "设置选择「超采」选项时使用的传感器读取模式（最高 30p，S35 为 5.2K 超采）";
-    case STR_SYN_VID_GOP_T:   return "GOP 关键帧间隔";
-    case STR_SYN_VID_GOP_G:   return "缩短 XAVC S 视频 GOP 帧间间隔以增强细节与抗闪烁能力（对原厂选项同样可选）";
-    case STR_SYN_VID_TIER_T:  return "高码率上限";
-    case STR_SYN_VID_CODEC_T: return "视频编码";
-    case STR_SYN_VID_CODEC_G: return "4K XAVC S 录制改为 H.265 (60 Mbps, hvc1 MP4)；机内回放暂不支持，请在电脑播放。需先开启视频增强总开关。";
-    case STR_SYN_VID_TIER_G:  return "设置 4K 扩展高码率档位上限（250M 极限档建议使用高速 UHS-II 卡）";
-    case STR_SYN_DCAL_SUB_T:  return "机背屏幕校色";
+            ? A7R3_UI_TEXT("开启后在「记录设置」追加 150M/200M/100M/超采选项，不覆盖原厂选项", "Add 150M/200M/100M and over-sampling options to Recording Settings")
+            : A7R3_UI_TEXT("未加载 a7r3_fl4.ko 内核模块，当前不可用", "a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_VID_OS_T:    return A7R3_UI_TEXT("1080p 超采策略", "1080p Oversamp.");
+    case STR_SYN_VID_OS_G:    return A7R3_UI_TEXT("设置选择「超采」选项时使用的传感器读取模式（最高 30p，S35 为 5.2K 超采）", "Choose the sensor-read mode used by Over-Sampling (30p max; S35 5.2K)");
+    case STR_SYN_VID_GOP_T:   return A7R3_UI_TEXT("GOP 关键帧间隔", "GOP Keyframe Interval");
+    case STR_SYN_VID_GOP_G:   return A7R3_UI_TEXT("缩短 XAVC S 视频 GOP 帧间间隔以增强细节与抗闪烁能力（对原厂选项同样可选）", "Shorten XAVC S GOP length for detail and flicker resilience");
+    case STR_SYN_VID_TIER_T:  return A7R3_UI_TEXT("高码率上限", "High-Bitrate Limit");
+    case STR_SYN_VID_CODEC_T: return A7R3_UI_TEXT("视频编码", "Video Codec");
+    case STR_SYN_VID_CODEC_G: return A7R3_UI_TEXT("4K XAVC S 录制改为 H.265 (60 Mbps, hvc1 MP4)；机内回放暂不支持，请在电脑播放。需先开启视频增强总开关。", "Record 4K XAVC S as H.265 (60 Mbps, hvc1 MP4). In-camera playback is unsupported; play files on a computer. Enable Video Enhancements first.");
+    case STR_SYN_VID_TIER_G:  return A7R3_UI_TEXT("设置 4K 扩展高码率档位上限（250M 极限档建议使用高速 UHS-II 卡）", "Set the 4K high-bitrate limit; 250M maximum requires a fast UHS-II card");
+    case STR_SYN_DCAL_SUB_T:  return A7R3_UI_TEXT("机背屏幕校色", "Rear-LCD Calibration");
     case STR_SYN_DCAL_SUB_G:
         return a7r3_display_cal_is_ready()
-            ? "进入二级菜单调整预设、色温/色调/RGB 手动校色、实时浮窗与 SD 卡保存"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_DCAL_T:      return "校色预设方案";
+            ? A7R3_UI_TEXT("进入二级菜单调整预设、色温/色调/RGB 手动校色、实时浮窗与 SD 卡保存", "Adjust presets, temperature/tint/RGB calibration, live overlay, and SD-card saving")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_DCAL_T:      return A7R3_UI_TEXT("校色预设方案", "Calibration Preset");
     case STR_SYN_DCAL_G:
         return a7r3_display_cal_is_ready()
-            ? "在原厂默认、4 档常用预设或「手动自定义」之间即时切换（EVF 自动跳过）"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_DCAL_LIVE_T: return "打开实时校色浮窗";
+            ? A7R3_UI_TEXT("在原厂默认、4 档常用预设或「手动自定义」之间即时切换（EVF 自动跳过）", "Switch among factory, four presets, or Manual Custom; EVF is skipped")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_DCAL_LIVE_T: return A7R3_UI_TEXT("打开实时校色浮窗", "Open Live Calibration Overlay");
     case STR_SYN_DCAL_LIVE_G:
         return a7r3_display_cal_is_ready()
-            ? "返回画面并打开 1/4 屏侧边校色浮窗（Fn 一键对比原厂，OK 确认，MENU 取消）"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_DCAL_TEMP_T:  return "色温 (冷-暖)";
-    case STR_SYN_DCAL_TEMP_G:  return "调节机背屏白点冷暖偏移 (-10 偏冷蓝 至 +10 偏暖黄)";
-    case STR_SYN_DCAL_TINT_T:  return "色调 (绿-品红)";
-    case STR_SYN_DCAL_TINT_G:  return "校正机背屏偏绿/偏品红 (-10 偏绿 至 +10 偏品红)";
-    case STR_SYN_DCAL_SAT_T:   return "屏幕饱和度";
-    case STR_SYN_DCAL_SAT_G:   return "调节机背屏色彩鲜艳度 (-10 降低 至 +10 增强，不影响灰阶)";
-    case STR_SYN_DCAL_HUE_T:   return "屏幕色相";
-    case STR_SYN_DCAL_HUE_G:   return "整体旋转色彩角度微调肤色 (-10 至 +10)";
-    case STR_SYN_DCAL_RGAIN_T: return "红通道增益 (R)";
-    case STR_SYN_DCAL_RGAIN_G: return "独立微调红色通道增益 (-10 至 +10)";
-    case STR_SYN_DCAL_GGAIN_T: return "绿通道增益 (G)";
-    case STR_SYN_DCAL_GGAIN_G: return "独立微调绿色通道增益 (-10 至 +10)";
-    case STR_SYN_DCAL_BGAIN_T: return "蓝通道增益 (B)";
-    case STR_SYN_DCAL_BGAIN_G: return "独立微调蓝色通道增益 (-10 至 +10)";
-    case STR_SYN_DCAL_SAVE_T:  return "保存到 SD 卡";
-    case STR_SYN_DCAL_SAVE_G:  return "将拓展菜单与屏幕校色参数写入 SD 卡 A7R3EXT\\CONFIG.CFG，下次启动自动加载";
-    case STR_SYN_DCAL_RESET_T: return "重置屏幕校色";
-    case STR_SYN_DCAL_RESET_G: return "将屏幕校色预设与全部手动微调清零并恢复原厂屏幕色彩";
-    case STR_SYN_DCAL_KEY_T:   return "实时浮窗快捷键";
+            ? A7R3_UI_TEXT("返回画面并打开 1/4 屏侧边校色浮窗（Fn 一键对比原厂，OK 确认，MENU 取消）", "Open the 1/4-screen calibration overlay; Fn compares stock, OK confirms, MENU cancels")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_DCAL_TEMP_T:  return A7R3_UI_TEXT("色温 (冷-暖)", "Temperature (Cool-Warm)");
+    case STR_SYN_DCAL_TEMP_G:  return A7R3_UI_TEXT("调节机背屏白点冷暖偏移 (-10 偏冷蓝 至 +10 偏暖黄)", "Adjust rear-LCD white-point cool/warm shift (-10 cool-blue to +10 warm-yellow)");
+    case STR_SYN_DCAL_TINT_T:  return A7R3_UI_TEXT("色调 (绿-品红)", "Tint (Green-Magenta)");
+    case STR_SYN_DCAL_TINT_G:  return A7R3_UI_TEXT("校正机背屏偏绿/偏品红 (-10 偏绿 至 +10 偏品红)", "Correct green/magenta bias (-10 green to +10 magenta)");
+    case STR_SYN_DCAL_SAT_T:   return A7R3_UI_TEXT("屏幕饱和度", "Screen Saturation");
+    case STR_SYN_DCAL_SAT_G:   return A7R3_UI_TEXT("调节机背屏色彩鲜艳度 (-10 降低 至 +10 增强，不影响灰阶)", "Adjust rear-LCD color vividness (-10 lower to +10 higher; grayscale unchanged)");
+    case STR_SYN_DCAL_HUE_T:   return A7R3_UI_TEXT("屏幕色相", "Screen Hue");
+    case STR_SYN_DCAL_HUE_G:   return A7R3_UI_TEXT("整体旋转色彩角度微调肤色 (-10 至 +10)", "Rotate overall hue for skin-tone adjustment (-10 to +10)");
+    case STR_SYN_DCAL_RGAIN_T: return A7R3_UI_TEXT("红通道增益 (R)", "Red Channel Gain (R)");
+    case STR_SYN_DCAL_RGAIN_G: return A7R3_UI_TEXT("独立微调红色通道增益 (-10 至 +10)", "Adjust red-channel gain independently (-10 to +10)");
+    case STR_SYN_DCAL_GGAIN_T: return A7R3_UI_TEXT("绿通道增益 (G)", "Green Channel Gain (G)");
+    case STR_SYN_DCAL_GGAIN_G: return A7R3_UI_TEXT("独立微调绿色通道增益 (-10 至 +10)", "Adjust green-channel gain independently (-10 to +10)");
+    case STR_SYN_DCAL_BGAIN_T: return A7R3_UI_TEXT("蓝通道增益 (B)", "Blue Channel Gain (B)");
+    case STR_SYN_DCAL_BGAIN_G: return A7R3_UI_TEXT("独立微调蓝色通道增益 (-10 至 +10)", "Adjust blue-channel gain independently (-10 to +10)");
+    case STR_SYN_DCAL_SAVE_T:  return A7R3_UI_TEXT("保存到 SD 卡", "Save to SD Card");
+    case STR_SYN_DCAL_SAVE_G:  return A7R3_UI_TEXT("将拓展菜单与屏幕校色参数写入 SD 卡 A7R3EXT\\CONFIG.CFG，下次启动自动加载", "Save extension and screen-calibration settings to SD-card A7R3EXT\\CONFIG.CFG; load at the next startup");
+    case STR_SYN_DCAL_RESET_T: return A7R3_UI_TEXT("重置屏幕校色", "Reset Screen Calibration");
+    case STR_SYN_DCAL_RESET_G: return A7R3_UI_TEXT("将屏幕校色预设与全部手动微调清零并恢复原厂屏幕色彩", "Reset all calibration presets and manual adjustments to factory screen color");
+    case STR_SYN_DCAL_KEY_T:   return A7R3_UI_TEXT("实时浮窗快捷键", "Live Overlay Shortcut");
     case STR_SYN_DCAL_KEY_G:
         return a7r3_display_cal_is_ready()
-            ? "设置取景时按住 Fn/MENU/C1~C4 键 0.45 秒唤出屏幕校色浮窗（短按原功能不变）"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_DCAL_SIDE_T:  return "浮窗显示位置";
+            ? A7R3_UI_TEXT("设置取景时按住 Fn/MENU/C1~C4 键 0.45 秒唤出屏幕校色浮窗（短按原功能不变）", "Hold Fn/MENU/C1-C4 for 0.45 seconds in live view to open calibration; short press remains unchanged")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_DCAL_SIDE_T:  return A7R3_UI_TEXT("浮窗显示位置", "Overlay Position");
     case STR_SYN_DCAL_SIDE_G:
         return a7r3_display_cal_is_ready()
-            ? "选择实时屏幕校色侧边浮窗停靠在屏幕左侧或右侧"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_DCAL_S1_T:    return "半按快门退出浮窗";
+            ? A7R3_UI_TEXT("选择实时屏幕校色侧边浮窗停靠在屏幕左侧或右侧", "Choose the live calibration overlay position: left or right")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_DCAL_S1_T:    return A7R3_UI_TEXT("半按快门退出浮窗", "Exit Overlay with Half-Press");
     case STR_SYN_DCAL_S1_G:
         return a7r3_display_cal_is_ready()
-            ? "开启时半按快门(S1)对焦并确认退出浮窗；关闭时保持浮窗常驻边调边拍"
-            : "无法映射 VPH 屏幕校色寄存器，当前不可用";
-    case STR_SYN_PERF_T:      return "UI 60fps 加速";
+            ? A7R3_UI_TEXT("开启时半按快门(S1)对焦并确认退出浮窗；关闭时保持浮窗常驻边调边拍", "When enabled, half-press the shutter (S1) to focus and exit the overlay; when disabled, the overlay remains open while adjusting and shooting.")
+            : A7R3_UI_TEXT("无法映射 VPH 屏幕校色寄存器，当前不可用", "VPH calibration registers cannot be mapped; unavailable");
+    case STR_SYN_PERF_T:      return A7R3_UI_TEXT("UI 60fps 加速", "60-fps UI Acceleration");
     case STR_SYN_PERF_G:
         return a7r3_perf_fix_is_ready()
-            ? "解除菜单 30fps 锁定并缩短过场动画与按键连发延迟，提升操作跟手度"
-            : "未找到 libObj UI 帧步长符号，当前不可用";
-    case STR_SYN_LUTVIEW_OPEN_T: return "打开实时 LUT 浮窗";
+            ? A7R3_UI_TEXT("解除菜单 30fps 锁定并缩短过场动画与按键连发延迟，提升操作跟手度", "Remove the menu 30-fps limit and shorten animations/key-repeat delay")
+            : A7R3_UI_TEXT("未找到 libObj UI 帧步长符号，当前不可用", "Required libObj UI frame-step symbol was not found; unavailable");
+    case STR_SYN_LUTVIEW_OPEN_T: return A7R3_UI_TEXT("打开实时 LUT 浮窗", "Open Live LUT Overlay");
     case STR_SYN_LUTVIEW_OPEN_G:
         return (a7r3_lut_is_ready() && a7r3_lut_view_is_ready())
-            ? "返回取景并打开 1/4 屏 LUT 侧边浮窗（竖排显示 6 项微调，OK 确认，MENU 取消）"
-            : "需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用";
-    case STR_SYN_LUTVIEW_KEY_T: return "实时浮窗快捷键";
+            ? A7R3_UI_TEXT("返回取景并打开 1/4 屏 LUT 侧边浮窗（竖排显示 6 项微调，OK 确认，MENU 取消）", "Open the 1/4-screen LUT overlay; it shows six adjustments. OK confirms; MENU cancels")
+            : A7R3_UI_TEXT("需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用", "Requires a7r3_fl4.ko and a ready frame-buffer overlay");
+    case STR_SYN_LUTVIEW_KEY_T: return A7R3_UI_TEXT("实时浮窗快捷键", "Live Overlay Shortcut");
     case STR_SYN_LUTVIEW_KEY_G:
         return (a7r3_lut_is_ready() && a7r3_lut_view_is_ready())
-            ? "设置取景时按住 Fn/MENU/C1~C4 键 0.45 秒唤出 LUT 浮窗（短按原功能不受影响）"
-            : "需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用";
-    case STR_SYN_LUTVIEW_SIDE_T: return "浮窗显示位置";
+            ? A7R3_UI_TEXT("设置取景时按住 Fn/MENU/C1~C4 键 0.45 秒唤出 LUT 浮窗（短按原功能不受影响）", "Hold Fn/MENU/C1-C4 for 0.45 seconds in live view to open LUT overlay")
+            : A7R3_UI_TEXT("需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用", "Requires a7r3_fl4.ko and a ready frame-buffer overlay");
+    case STR_SYN_LUTVIEW_SIDE_T: return A7R3_UI_TEXT("浮窗显示位置", "Overlay Position");
     case STR_SYN_LUTVIEW_SIDE_G:
         return (a7r3_lut_is_ready() && a7r3_lut_view_is_ready())
-            ? "选择实时 LUT 侧边浮窗停靠在屏幕左侧或右侧"
-            : "需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用";
-    case STR_SYN_LUTVIEW_S1_T: return "半按快门退出浮窗";
+            ? A7R3_UI_TEXT("选择实时 LUT 侧边浮窗停靠在屏幕左侧或右侧", "Choose the live LUT overlay position: left or right")
+            : A7R3_UI_TEXT("需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用", "Requires a7r3_fl4.ko and a ready frame-buffer overlay");
+    case STR_SYN_LUTVIEW_S1_T: return A7R3_UI_TEXT("半按快门退出浮窗", "Exit Overlay with Half-Press");
     case STR_SYN_LUTVIEW_S1_G:
         return (a7r3_lut_is_ready() && a7r3_lut_view_is_ready())
-            ? "开启时半按快门(S1)对焦并确认退出浮窗；关闭时保持浮窗常驻边调边拍"
-            : "需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用";
-    case STR_SYN_STAPLE_T:     return "STAPLE 追踪增强";
+            ? A7R3_UI_TEXT("开启时半按快门(S1)对焦并确认退出浮窗；关闭时保持浮窗常驻边调边拍", "When enabled, half-press the shutter (S1) to focus and exit the overlay; when disabled, the overlay remains open while adjusting and shooting.")
+            : A7R3_UI_TEXT("需加载 a7r3_fl4.ko 且帧缓冲浮窗就绪后可用", "Requires a7r3_fl4.ko and a ready frame-buffer overlay");
+    case STR_SYN_STAPLE_T:     return A7R3_UI_TEXT("STAPLE 追踪增强", "STAPLE Tracking");
     case STR_SYN_STAPLE_G:
         return a7r3_staple_track_is_ready()
-            ? "用相关滤波+颜色直方图替换原厂 BT 追踪（提升复杂背景/遮挡防跟丢，纯内存可随时还原）"
-            : "未加载支持 STAPLE 的 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_CFG_AUTO_T:   return "自动保存设置到卡";
-    case STR_SYN_CFG_AUTO_G:   return "修改拓展菜单任意参数约 1.5 秒后自动写入 SD 卡 A7R3EXT\\CONFIG.CFG";
-    case STR_SYN_CFG_SAVE_T:   return "立即保存全部设置";
-    case STR_SYN_CFG_SAVE_G:   return "立刻将拓展菜单全部当前设置保存到 SD 卡 A7R3EXT\\CONFIG.CFG";
-    case STR_SYN_PBE_SUB_T:    return "相册显示增强";
-    case STR_SYN_PBE_SUB_G:    return "进入二级菜单设置相册对焦点显示与二维亮度波形图";
-    case STR_SYN_PBWAVE_T:          return "相册显示波形图";
-    case STR_SYN_PBWAVE_G:          return "相册 DISP 循环新增独立示波器页(无文字遮挡)；单击切换模式，双击放大/退出";
-    case STR_SYN_PBWAVE_LUMA:       return "亮度波形";
-    case STR_SYN_PBWAVE_PARADE:     return "RGB 分量图";
-    case STR_SYN_PBWAVE_WAVEVEC:    return "波形 + 矢量图";
-    case STR_SYN_PBWAVE_FALSECOLOR: return "伪色曝光图";
-    case STR_SYN_LVWAVE_T:          return "实时取景示波器";
-    case STR_SYN_LVWAVE_G:          return "取景画面实时叠加示波器/伪色(320x213直读)；单击小窗切换模式，双击放大/退出";
-    case STR_SYN_LVWAVE_LUMA:       return "实时亮度波形";
-    case STR_SYN_LVWAVE_PARADE:     return "实时 RGB 分量图";
-    case STR_SYN_LVWAVE_WAVEVEC:    return "实时波形 + 矢量图";
-    case STR_SYN_LVWAVE_FALSECOLOR: return "实时伪色曝光图";
-    case STR_SYN_LEXP_T:       return "扩展长曝档位";
+            ? A7R3_UI_TEXT("用相关滤波+颜色直方图替换原厂 BT 追踪（提升复杂背景/遮挡防跟丢，纯内存可随时还原）", "Replace the original BT tracker with correlation filtering and color histogram; improves occlusion handling")
+            : A7R3_UI_TEXT("未加载支持 STAPLE 的 a7r3_fl4.ko 内核模块，当前不可用", "STAPLE-compatible a7r3_fl4.ko is not loaded; unavailable");
+    case STR_SYN_CFG_AUTO_T:   return A7R3_UI_TEXT("自动保存设置到卡", "Auto-Save to Card");
+    case STR_SYN_CFG_AUTO_G:   return A7R3_UI_TEXT("修改拓展菜单任意参数约 1.5 秒后自动写入 SD 卡 A7R3EXT\\CONFIG.CFG", "Auto-save any extension setting to SD-card A7R3EXT\\CONFIG.CFG after approximately 1.5 seconds");
+    case STR_SYN_CFG_SAVE_T:   return A7R3_UI_TEXT("立即保存全部设置", "Save All Now");
+    case STR_SYN_CFG_SAVE_G:   return A7R3_UI_TEXT("立刻将拓展菜单全部当前设置保存到 SD 卡 A7R3EXT\\CONFIG.CFG", "Immediately save all current extension settings to SD-card A7R3EXT\\CONFIG.CFG");
+    case STR_SYN_PBE_SUB_T:    return A7R3_UI_TEXT("相册显示增强", "Playback Display Enhancements");
+    case STR_SYN_PBE_SUB_G:    return A7R3_UI_TEXT("进入二级菜单设置相册对焦点显示与二维亮度波形图", "Configure playback focus-position display and a 2D luma waveform");
+    case STR_SYN_PBWAVE_T:          return A7R3_UI_TEXT("相册显示波形图", "Playback Waveform");
+    case STR_SYN_PBWAVE_G:          return A7R3_UI_TEXT("相册 DISP 循环新增独立示波器页(无文字遮挡)；单击切换模式，双击放大/退出", "Add an independent scope page to playback DISP; tap to change mode, double-tap to zoom/exit");
+    case STR_SYN_PBWAVE_LUMA:       return A7R3_UI_TEXT("亮度波形", "Luma Waveform");
+    case STR_SYN_PBWAVE_PARADE:     return A7R3_UI_TEXT("RGB 分量图", "RGB Parade");
+    case STR_SYN_PBWAVE_WAVEVEC:    return A7R3_UI_TEXT("波形 + 矢量图", "WFM + V-Scope");
+    case STR_SYN_PBWAVE_FALSECOLOR: return A7R3_UI_TEXT("伪色曝光图", "False Color");
+    case STR_SYN_LVWAVE_T:          return A7R3_UI_TEXT("实时取景示波器", "Live-View Scopes");
+    case STR_SYN_LVWAVE_G:          return A7R3_UI_TEXT("取景画面实时叠加示波器/伪色(320x213直读)；单击小窗切换模式，双击放大/退出", "Overlay live scopes/false color (320x213 direct); tap to switch mode, double-tap to zoom/exit");
+    case STR_SYN_LVWAVE_LUMA:       return A7R3_UI_TEXT("实时亮度波形", "Live Luma Waveform");
+    case STR_SYN_LVWAVE_PARADE:     return A7R3_UI_TEXT("实时 RGB 分量图", "Live RGB Parade");
+    case STR_SYN_LVWAVE_WAVEVEC:    return A7R3_UI_TEXT("实时波形 + 矢量图", "Live WFM + V-Scope");
+    case STR_SYN_LVWAVE_FALSECOLOR: return A7R3_UI_TEXT("实时伪色曝光图", "Live False Color");
+    case STR_SYN_LEXP_T:       return A7R3_UI_TEXT("扩展长曝档位", "Extended Long Exposure");
     case STR_SYN_LEXP_G:
         return a7r3_long_exp_is_ready()
-            ? "M档在30\"与BULB间插入定时长曝档位，单按快门自动定时结束B门（再按可取消）"
-            : "未找到 viewUnified2 快门控制符号，当前不可用";
-    case STR_SYN_LUT_MODE_T:   return "影调模式/PP叠加";
+            ? A7R3_UI_TEXT("M档在30\"与BULB间插入定时长曝档位，单按快门自动定时结束B门（再按可取消）", "Add timed long-exposure positions between 30 seconds and Bulb in M mode; one shutter press starts and times the exposure")
+            : A7R3_UI_TEXT("未找到 viewUnified2 快门控制符号，当前不可用", "Required viewUnified2 shutter-control symbol was not found; unavailable");
+    case STR_SYN_LUT_MODE_T:   return A7R3_UI_TEXT("影调模式/PP叠加", "Tone Mode / PP Overlay");
     case STR_SYN_LUT_MODE_G:
         return (a7r3_lut_get_caps() & 4)
-            ? "经典:仅创意; 相对:保DRO; 叠加PP:支持Cine/709; 全PP+Log:自动匹配S-Log/HLG包"
+            ? A7R3_UI_TEXT("经典:仅创意; 相对:保DRO; 叠加PP:支持Cine/709; 全PP+Log:自动匹配S-Log/HLG包", "Creative only; Relative preserves DRO; Overlay PP supports Cine/709; Full PP+Log matches S-Log/HLG")
             : ((a7r3_lut_get_caps() & 1)
-                ? "经典:仅创意风格; 相对:保DRO/底色; 叠加PP:支持Cine等PP(需更新FL4解锁Log)"
-                : "需加载新版 a7r3_fl4.ko 后支持相对影调与 PP/Log 叠加");
+                ? A7R3_UI_TEXT("经典:仅创意风格; 相对:保DRO/底色; 叠加PP:支持Cine等PP(需更新FL4解锁Log)", "Creative only; Relative preserves DRO/base; Overlay PP supports Cine PP; Log support requires newer FL4")
+                : A7R3_UI_TEXT("需加载新版 a7r3_fl4.ko 后支持相对影调与 PP/Log 叠加", "A newer a7r3_fl4.ko is required for relative tone and PP/Log overlay"));
     default:                  return NULL;
     }
 }

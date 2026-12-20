@@ -1,3 +1,4 @@
+#include "a7r3_ui_locale.h"
 #include "a7r3_video_mod.h"
 #include "a7r3_hevc_mux.h"
 #include "a7r3_sys.h"
@@ -77,28 +78,28 @@ typedef int (*vid_getsub_fn)(struct vid_cmn_node *self, void ***out_children, in
 
 static const struct vid_preset_desc g_vid_presets[VID_PRESET_COUNT] = {
     /* XAVC S 4K NTSC */
-    { 0x80u, 0x17u, 150u, 0u, {0}, ICON_30P_100M,  "30p 150M",      NULL,        "4K 30p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x81u, 0x17u, 200u, 0u, {0}, ICON_30P_100M,  "30p 200M",      "30p 250M",  "4K 30p 极高码率扩展 (200 Mbps)",           "4K 30p 极限码率扩展 (250 Mbps)" },
-    { 0x82u, 0x11u, 150u, 0u, {0}, ICON_24P_100M,  "24p 150M",      NULL,        "4K 24p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x83u, 0x11u, 200u, 0u, {0}, ICON_24P_100M,  "24p 200M",      "24p 250M",  "4K 24p 极高码率扩展 (200 Mbps)",           "4K 24p 极限码率扩展 (250 Mbps)" },
+    { 0x80u, 0x17u, 150u, 0u, {0}, ICON_30P_100M,  "30p 150M",      NULL,        A7R3_UI_TEXT("4K 30p 高码率扩展 (150 Mbps)", "4K 30p High-Bitrate Extension (150 Mbps)"),             NULL },
+    { 0x81u, 0x17u, 200u, 0u, {0}, ICON_30P_100M,  "30p 200M",      "30p 250M",  A7R3_UI_TEXT("4K 30p 极高码率扩展 (200 Mbps)", "4K 30p Very-High-Bitrate Extension (200 Mbps)"),           A7R3_UI_TEXT("4K 30p 极限码率扩展 (250 Mbps)", "4K 30p Maximum-Bitrate Extension (250 Mbps)") },
+    { 0x82u, 0x11u, 150u, 0u, {0}, ICON_24P_100M,  "24p 150M",      NULL,        A7R3_UI_TEXT("4K 24p 高码率扩展 (150 Mbps)", "4K 24p High-Bitrate Extension (150 Mbps)"),             NULL },
+    { 0x83u, 0x11u, 200u, 0u, {0}, ICON_24P_100M,  "24p 200M",      "24p 250M",  A7R3_UI_TEXT("4K 24p 极高码率扩展 (200 Mbps)", "4K 24p Very-High-Bitrate Extension (200 Mbps)"),           A7R3_UI_TEXT("4K 24p 极限码率扩展 (250 Mbps)", "4K 24p Maximum-Bitrate Extension (250 Mbps)") },
     /* XAVC S 4K PAL */
-    { 0x84u, 0x14u, 150u, 0u, {0}, ICON_25P_100M,  "25p 150M",      NULL,        "4K 25p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x85u, 0x14u, 200u, 0u, {0}, ICON_25P_100M,  "25p 200M",      "25p 250M",  "4K 25p 极高码率扩展 (200 Mbps)",           "4K 25p 极限码率扩展 (250 Mbps)" },
+    { 0x84u, 0x14u, 150u, 0u, {0}, ICON_25P_100M,  "25p 150M",      NULL,        A7R3_UI_TEXT("4K 25p 高码率扩展 (150 Mbps)", "4K 25p High-Bitrate Extension (150 Mbps)"),             NULL },
+    { 0x85u, 0x14u, 200u, 0u, {0}, ICON_25P_100M,  "25p 200M",      "25p 250M",  A7R3_UI_TEXT("4K 25p 极高码率扩展 (200 Mbps)", "4K 25p Very-High-Bitrate Extension (200 Mbps)"),           A7R3_UI_TEXT("4K 25p 极限码率扩展 (250 Mbps)", "4K 25p Maximum-Bitrate Extension (250 Mbps)") },
     /* XAVC S HD NTSC */
-    { 0x86u, 0x19u, 100u, 0u, {0}, ICON_60P_50M,   "60p 100M",      NULL,        "1080p 60p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x87u, 0x15u, 100u, 0u, {0}, ICON_30P_50M,   "30p 100M",      NULL,        "1080p 30p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x88u, 0x0fu, 100u, 0u, {0}, ICON_24P_50M,   "24p 100M",      NULL,        "1080p 24p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x89u, 0x1cu, 150u, 0u, {0}, ICON_120P_100M, "120p 150M",     NULL,        "1080p 120p 高码率扩展 (150 Mbps)",         NULL },
-    { 0x8au, 0x15u, 0u,   1u, {0}, ICON_30P_50M,   "30p 50M 超采",  NULL,        "1080p 30p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x8bu, 0x15u, 100u, 1u, {0}, ICON_30P_50M,   "30p 100M 超采", NULL,        "1080p 30p 100M + 4K/5K 传感器超采模式",    NULL },
-    { 0x8cu, 0x0fu, 0u,   1u, {0}, ICON_24P_50M,   "24p 50M 超采",  NULL,        "1080p 24p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x8du, 0x0fu, 100u, 1u, {0}, ICON_24P_50M,   "24p 100M 超采", NULL,        "1080p 24p 100M + 4K/5K 传感器超采模式",    NULL },
+    { 0x86u, 0x19u, 100u, 0u, {0}, ICON_60P_50M,   "60p 100M",      NULL,        A7R3_UI_TEXT("1080p 60p 高码率扩展 (100 Mbps)", "1080p 60p High-Bitrate Extension (100 Mbps)"),          NULL },
+    { 0x87u, 0x15u, 100u, 0u, {0}, ICON_30P_50M,   "30p 100M",      NULL,        A7R3_UI_TEXT("1080p 30p 高码率扩展 (100 Mbps)", "1080p 30p High-Bitrate Extension (100 Mbps)"),          NULL },
+    { 0x88u, 0x0fu, 100u, 0u, {0}, ICON_24P_50M,   "24p 100M",      NULL,        A7R3_UI_TEXT("1080p 24p 高码率扩展 (100 Mbps)", "1080p 24p High-Bitrate Extension (100 Mbps)"),          NULL },
+    { 0x89u, 0x1cu, 150u, 0u, {0}, ICON_120P_100M, "120p 150M",     NULL,        A7R3_UI_TEXT("1080p 120p 高码率扩展 (150 Mbps)", "1080p 120p High-Bitrate Extension (150 Mbps)"),         NULL },
+    { 0x8au, 0x15u, 0u,   1u, {0}, ICON_30P_50M,   A7R3_UI_TEXT("30p 50M 超采", "30p 50M Over-Sampling"),  NULL,        A7R3_UI_TEXT("1080p 30p 50M + 4K/5K 传感器超采模式", "1080p 30p 50M + 4K/5K Sensor Over-Sampling Mode"),     NULL },
+    { 0x8bu, 0x15u, 100u, 1u, {0}, ICON_30P_50M,   A7R3_UI_TEXT("30p 100M 超采", "30p 100M Over-Sampling"), NULL,        A7R3_UI_TEXT("1080p 30p 100M + 4K/5K 传感器超采模式", "1080p 30p 100M + 4K/5K Sensor Over-Sampling Mode"),    NULL },
+    { 0x8cu, 0x0fu, 0u,   1u, {0}, ICON_24P_50M,   A7R3_UI_TEXT("24p 50M 超采", "24p 50M Over-Sampling"),  NULL,        A7R3_UI_TEXT("1080p 24p 50M + 4K/5K 传感器超采模式", "1080p 24p 50M + 4K/5K Sensor Over-Sampling Mode"),     NULL },
+    { 0x8du, 0x0fu, 100u, 1u, {0}, ICON_24P_50M,   A7R3_UI_TEXT("24p 100M 超采", "24p 100M Over-Sampling"), NULL,        A7R3_UI_TEXT("1080p 24p 100M + 4K/5K 传感器超采模式", "1080p 24p 100M + 4K/5K Sensor Over-Sampling Mode"),    NULL },
     /* XAVC S HD PAL */
-    { 0x8eu, 0x18u, 100u, 0u, {0}, ICON_50P_50M,   "50p 100M",      NULL,        "1080p 50p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x8fu, 0x12u, 100u, 0u, {0}, ICON_25P_50M,   "25p 100M",      NULL,        "1080p 25p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x90u, 0x1eu, 150u, 0u, {0}, ICON_100P_100M, "100p 150M",     NULL,        "1080p 100p 高码率扩展 (150 Mbps)",         NULL },
-    { 0x91u, 0x12u, 0u,   1u, {0}, ICON_25P_50M,   "25p 50M 超采",  NULL,        "1080p 25p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x92u, 0x12u, 100u, 1u, {0}, ICON_25P_50M,   "25p 100M 超采", NULL,        "1080p 25p 100M + 4K/5K 传感器超采模式",    NULL },
+    { 0x8eu, 0x18u, 100u, 0u, {0}, ICON_50P_50M,   "50p 100M",      NULL,        A7R3_UI_TEXT("1080p 50p 高码率扩展 (100 Mbps)", "1080p 50p High-Bitrate Extension (100 Mbps)"),          NULL },
+    { 0x8fu, 0x12u, 100u, 0u, {0}, ICON_25P_50M,   "25p 100M",      NULL,        A7R3_UI_TEXT("1080p 25p 高码率扩展 (100 Mbps)", "1080p 25p High-Bitrate Extension (100 Mbps)"),          NULL },
+    { 0x90u, 0x1eu, 150u, 0u, {0}, ICON_100P_100M, "100p 150M",     NULL,        A7R3_UI_TEXT("1080p 100p 高码率扩展 (150 Mbps)", "1080p 100p High-Bitrate Extension (150 Mbps)"),         NULL },
+    { 0x91u, 0x12u, 0u,   1u, {0}, ICON_25P_50M,   A7R3_UI_TEXT("25p 50M 超采", "25p 50M Over-Sampling"),  NULL,        A7R3_UI_TEXT("1080p 25p 50M + 4K/5K 传感器超采模式", "1080p 25p 50M + 4K/5K Sensor Over-Sampling Mode"),     NULL },
+    { 0x92u, 0x12u, 100u, 1u, {0}, ICON_25P_50M,   A7R3_UI_TEXT("25p 100M 超采", "25p 100M Over-Sampling"), NULL,        A7R3_UI_TEXT("1080p 25p 100M + 4K/5K 传感器超采模式", "1080p 25p 100M + 4K/5K Sensor Over-Sampling Mode"),    NULL },
 };
 
 static struct vid_prop_rec g_preset_prop_recs[VID_PRESET_COUNT][7];

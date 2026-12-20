@@ -1,3 +1,4 @@
+#include "a7r3_ui_locale.h"
 #include "a7r3_shutter_sfx.h"
 #include "a7r3_input.h"
 #include "a7r3_lut_view.h"
@@ -1881,11 +1882,11 @@ int a7r3_shutter_sfx_select(int idx)
 const char *a7r3_shutter_sfx_name(int idx)
 {
     if (idx == 0)
-        return "内置测试音效";
+        return A7R3_UI_TEXT("内置测试音效", "Built-In Test Sound");
     if (idx >= A7R3_SFX_BUILTIN_CNT && idx < A7R3_SFX_BUILTIN_CNT + g_sd_count)
         return g_sd_files[idx - A7R3_SFX_BUILTIN_CNT].name;
     if (idx == A7R3_SFX_BUILTIN_CNT && g_sd_count == 0)
-        return "SD卡暂无WAV (点击刷新)";
+        return A7R3_UI_TEXT("SD卡暂无WAV (点击刷新)", "No SD WAV Files (Tap to Refresh)");
     return "";
 }
 
