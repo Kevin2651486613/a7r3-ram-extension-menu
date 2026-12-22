@@ -470,6 +470,7 @@ void a7r3_loader_trigger(void)
 /* libObj.so TextSprite::SetString hook: rename CertificationLogo to "一键注入" in RAM. */
 #define LIBOBJ_NEEDLE               "/libObj.so"
 #define LIBOBJ_TEXT_SETSTR_ID_GOT   0x0121aa9cUL
+#define LIBOBJ_PLT0_OFF             0x000fc3dcUL  /* R_ARM_JUMP_SLOT lazy PLT0 before first call */
 #define LIBOBJ_TEXT_SETSTR_ID_REAL  0x005dbe09UL  /* Thumb */
 #define LIBOBJ_TEXT_SETSTR_CSTR_REAL 0x005dbfa1UL /* Thumb */
 #define STR_ID_CERT_LOGO            0x0204ecbau
@@ -551,12 +552,14 @@ static int pre_patch_text_hook(unsigned long obj_base)
 {
     volatile uint32_t *slot = (volatile uint32_t *)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_GOT);
     uint32_t want = (uint32_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_REAL);
+    uint32_t plt0 = (uint32_t)(obj_base + LIBOBJ_PLT0_OFF);
     uint32_t cur;
 
     if (!a7r3_pm_writable((const void *)(uintptr_t)slot, 4u))
         return -1;
     cur = *slot;
-    if (cur == want) {
+    /* Accept either resolved target OR cold-boot lazy PLT0 stub (R_ARM_JUMP_SLOT). */
+    if (cur == want || cur == plt0) {
         g_pre_real_text_id = (pre_text_id_fn)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_REAL);
         g_pre_real_text_cstr = (pre_text_cstr_fn)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_CSTR_REAL);
         a7r3_dsb();
@@ -566,7 +569,9 @@ static int pre_patch_text_hook(unsigned long obj_base)
             return -3;
         return 0;
     }
-    if (cur == 0u || cur == (uint32_t)LIBOBJ_TEXT_SETSTR_ID_REAL)
+    if (cur == 0u ||
+        cur == (uint32_t)LIBOBJ_TEXT_SETSTR_ID_REAL ||
+        cur == (uint32_t)LIBOBJ_PLT0_OFF)
         return 1;                           /* relocation still in progress */
     return -2;                              /* already hooked or other firmware build */
 }

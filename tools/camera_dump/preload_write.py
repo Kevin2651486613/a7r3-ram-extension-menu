@@ -4,7 +4,7 @@
 Stages (run one at a time, each needs its own flag):
   ram       RAM-only test: upload the lib to /tmp_bt (tmpfs), run one busybox command with LD_PRELOAD, remove it.
             No flash write.
-  lib       FLASH WRITE: create /etc/A7R3PRE.SO (13740 B). ld.so does not read it yet, so no effect on processes.
+  lib       FLASH WRITE: create /etc/A7R3PRE.SO (13776 B). ld.so does not read it yet, so no effect on processes.
   upgrade   FLASH WRITE: atomically replace existing /etc/A7R3PRE.SO via /etc/A7R3PRE.NEW (verify md5 -> mv -> verify md5).
             Does NOT touch /etc/ld.so.preload.
   activate  FLASH WRITE: create /etc/ld.so.preload with "/etc/A7R3PRE.SO\\n". From now on every NEW dynamic
@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LIB = REPO / "build" / "a7r3_loader_preload.so"
-LIB_SHA = "4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120"
+LIB_SHA = "bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4"
 RAM_LIB = "/tmp_bt/a7r3pre_test.so"
 ETC_LIB = "/etc/A7R3PRE.SO"
 ETC_NEW = "/etc/A7R3PRE.NEW"
