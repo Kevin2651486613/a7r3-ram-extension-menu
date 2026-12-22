@@ -51,7 +51,7 @@ python tools/install_persistent_entry.py restore
 ### `install` 自动执行的步骤
 0. **运行前风险提示与首次确认**：打印闪存写入/失保/变砖/`nflasha5` 清零风险声明，需输入大写 **`AGREE`** 才会开始连接相机（`check` 只读模式不提示）；实际写闪存前还需输入大写 **`YES`** 二次确认。
 1. **连接并校验机型**：必须为 ILCE-7RM3 v3.10，取不到型号直接中止。
-2. **校验本地入口库**：确认 `build/a7r3_loader_preload.so` SHA-256 等于 `bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4`（如缺失请先运行 `tools/build_entry_artifacts.sh preload`）。
+2. **校验本地入口库**：优先使用 `build/a7r3_loader_preload.so`，缺失时自动回退到仓库自带的 `prebuilt/a7r3_loader_preload.so`（开箱即用，无需安装 LLVM），校验 SHA-256 等于 `bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4`。
 3. **只读巡检现状**：输出 `/etc/A7R3PRE.SO`、`/etc/ld.so.preload`、`/etc/a7r3_off`、`/dev/nflasha5` 头部 64B 是否全零、以及 `im.elf` 是否加载了最新 inode。
 4. **完整备份 `/dev/nflasha10`**（仅写 `/tmp_bt` 内存，输出到 `build/camera_dump/`，可通过 `--skip-backup` 跳过）。
 5. **RAM-only 自检**：临时上传至 `/tmp_bt` 并执行 `LD_PRELOAD` 探测，必须返回 `ram_md5_ok: True` 和 `PRELOAD_OK`；失败则立即中止，绝不写入闪存。

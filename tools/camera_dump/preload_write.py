@@ -26,7 +26,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LIB = REPO / "build" / "a7r3_loader_preload.so"
+PREBUILT_LIB = REPO / "prebuilt" / "a7r3_loader_preload.so"
 LIB_SHA = "bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4"
+
+
+def resolve_lib_path() -> Path:
+    """Prefer freshly built build/ artifact; fall back to bundled prebuilt/."""
+    if LIB.is_file():
+        return LIB
+    return PREBUILT_LIB
 RAM_LIB = "/tmp_bt/a7r3pre_test.so"
 ETC_LIB = "/etc/A7R3PRE.SO"
 ETC_NEW = "/etc/A7R3PRE.NEW"
@@ -94,7 +102,7 @@ def must_not_exist(sh, path: str, probe_rx_key: str) -> None:
 
 def run_stage(sh, stage: str) -> dict:
     result = {"stage": stage}
-    lib = LIB.read_bytes()
+    lib = resolve_lib_path().read_bytes()
     if hashlib.sha256(lib).hexdigest() != LIB_SHA:
         raise RuntimeError("preload lib sha mismatch; refuse to stage")
 

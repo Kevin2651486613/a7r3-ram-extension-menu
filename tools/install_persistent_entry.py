@@ -118,20 +118,21 @@ def zero_nflasha5_head64(backend, sh, backup_dir: Path) -> dict:
     return {"changed": True, "backup": str(bak_path), "before_md5": before_md5, "md5": after_md5}
 
 
-def verify_local_lib() -> tuple[bytes, str, str]:
-    lib_path = preload_write.LIB
+def verify_local_lib() -> tuple[Path, bytes, str, str]:
+    lib_path = preload_write.resolve_lib_path()
     if not lib_path.is_file():
         raise FileNotFoundError(
-            f"未找到入口库 {lib_path}。请先运行 tools/build_entry_artifacts.sh preload 构建。"
+            f"未找到入口库 {preload_write.LIB} 或 {preload_write.PREBUILT_LIB}。"
+            "请先运行 tools/build_entry_artifacts.sh preload 构建。"
         )
     data = lib_path.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
     md5 = hashlib.md5(data).hexdigest()
     if sha != preload_write.LIB_SHA:
         raise RuntimeError(
-            f"入口库 SHA-256 不匹配: got={sha}, expected={preload_write.LIB_SHA}"
+            f"入口库 SHA-256 不匹配 ({lib_path}): got={sha}, expected={preload_write.LIB_SHA}"
         )
-    return data, sha, md5
+    return lib_path, data, sha, md5
 
 
 def collect_status(sh, want_lib_md5: str | None = None) -> dict:
@@ -251,8 +252,8 @@ def confirm_flash(prompt: str, approved_flag: bool) -> bool:
 
 
 def cmd_install(args: argparse.Namespace) -> int:
-    _, lib_sha, lib_md5 = verify_local_lib()
-    print(f"[+] 本地入口库校验通过: {preload_write.LIB} (sha256={lib_sha[:16]}..., md5={lib_md5})")
+    lib_path, _, lib_sha, lib_md5 = verify_local_lib()
+    print(f"[+] 本地入口库校验通过: {lib_path} (sha256={lib_sha[:16]}..., md5={lib_md5})")
 
     driver_ctx, backend, sh = con.open_service_session(force=args.force)
     try:
@@ -375,8 +376,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.action == "check":
         want_md5 = None
-        if preload_write.LIB.is_file():
-            want_md5 = hashlib.md5(preload_write.LIB.read_bytes()).hexdigest()
+        lib_path = preload_write.resolve_lib_path()
+        if lib_path.is_file():
+            want_md5 = hashlib.md5(lib_path.read_bytes()).hexdigest()
         driver_ctx, _, sh = con.open_service_session(force=args.force)
         try:
             print_status(collect_status(sh, want_lib_md5=want_md5), want_lib_md5=want_md5)
