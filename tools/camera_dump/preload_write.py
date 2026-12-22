@@ -4,7 +4,9 @@
 Stages (run one at a time, each needs its own flag):
   ram       RAM-only test: upload the lib to /tmp_bt (tmpfs), run one busybox command with LD_PRELOAD, remove it.
             No flash write.
-  lib       FLASH WRITE: create /etc/A7R3PRE.SO (12808 B). ld.so does not read it yet, so no effect on processes.
+  lib       FLASH WRITE: create /etc/A7R3PRE.SO (13740 B). ld.so does not read it yet, so no effect on processes.
+  upgrade   FLASH WRITE: atomically replace existing /etc/A7R3PRE.SO via /etc/A7R3PRE.NEW (verify md5 -> mv -> verify md5).
+            Does NOT touch /etc/ld.so.preload.
   activate  FLASH WRITE: create /etc/ld.so.preload with "/etc/A7R3PRE.SO\\n". From now on every NEW dynamic
             process loads the lib (ld.so reads this file per exec). Then one busybox command checks that the
             camera still runs new processes.
@@ -24,23 +26,28 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LIB = REPO / "build" / "a7r3_loader_preload.so"
-LIB_SHA = "01bf55fd1c7b908fd4a2a20d7f7e6fabfb46a7cd05a772093e17e1b956f40560"
+LIB_SHA = "4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120"
 RAM_LIB = "/tmp_bt/a7r3pre_test.so"
 ETC_LIB = "/etc/A7R3PRE.SO"
+ETC_NEW = "/etc/A7R3PRE.NEW"
 ETC_PRE = "/etc/ld.so.preload"
 PRE_TEXT = b"/etc/A7R3PRE.SO\n"
 CHUNK = 64
-STAGES = ("ram", "lib", "activate", "restore")
+STAGES = ("ram", "lib", "upgrade", "activate", "restore")
 
 _HEX = r"(?:\\x[0-9a-f]{2}){1,%d}" % CHUNK
 ALLOW = {
-    "md5": re.compile(r"/bin/busybox md5sum (?P<p>/tmp_bt/a7r3pre_test\.so|/etc/A7R3PRE\.SO|/etc/ld\.so\.preload)"),
+    "md5": re.compile(r"/bin/busybox md5sum (?P<p>/tmp_bt/a7r3pre_test\.so|/etc/A7R3PRE\.SO|/etc/A7R3PRE\.NEW|/etc/ld\.so\.preload)"),
     "ram_create": re.compile(re.escape(f": > {RAM_LIB}")),
     "ram_append": re.compile(r"echo -ne '%s' >> %s" % (_HEX, re.escape(RAM_LIB))),
     "ram_run": re.compile(re.escape(f"LD_PRELOAD={RAM_LIB} /bin/busybox echo PRELOAD_OK")),
     "ram_rm": re.compile(re.escape(f"/bin/busybox rm -f {RAM_LIB}")),
     "etc_lib_create": re.compile(re.escape(f": > {ETC_LIB}")),
     "etc_lib_append": re.compile(r"echo -ne '%s' >> %s" % (_HEX, re.escape(ETC_LIB))),
+    "etc_new_create": re.compile(re.escape(f": > {ETC_NEW}")),
+    "etc_new_append": re.compile(r"echo -ne '%s' >> %s" % (_HEX, re.escape(ETC_NEW))),
+    "etc_new_mv": re.compile(re.escape(f"/bin/busybox mv -f {ETC_NEW} {ETC_LIB}")),
+    "etc_new_rm": re.compile(re.escape(f"/bin/busybox rm -f {ETC_NEW}")),
     "etc_pre_write": re.compile(r"echo -ne '(?:\\x[0-9a-f]{2}){1,32}' > %s" % re.escape(ETC_PRE)),
     "etc_lib_exists": re.compile(r"/bin/busybox ls -l %s" % re.escape(ETC_LIB)),
     "etc_pre_exists": re.compile(r"/bin/busybox ls -l %s" % re.escape(ETC_PRE)),
@@ -112,6 +119,27 @@ def run_stage(sh, stage: str) -> dict:
         got = camera_md5(sh, ETC_LIB)
         result["etc_lib_md5_ok"] = got == hashlib.md5(lib).hexdigest()
         result["etc_lib_md5"] = got
+        return result
+
+    if stage == "upgrade":
+        want_md5 = hashlib.md5(lib).hexdigest()
+        cmd = f"/bin/busybox ls -l {ETC_LIB}"; assert_cmd(cmd)
+        ls_out = sh(cmd, timeout=30)
+        if "No such file" in ls_out or ETC_LIB not in ls_out:
+            raise RuntimeError(f"{ETC_LIB} does not exist; use 'lib' stage instead")
+        cmd = f": > {ETC_NEW}"; assert_cmd(cmd); sh(cmd, timeout=30)
+        for cmd in hex_cmds(lib, "append", ETC_NEW):
+            assert_cmd(cmd); sh(cmd, timeout=60)
+        cmd = "/bin/busybox sync"; assert_cmd(cmd); sh(cmd, timeout=60)
+        new_md5 = camera_md5(sh, ETC_NEW)
+        if new_md5 != want_md5:
+            rm_cmd = f"/bin/busybox rm -f {ETC_NEW}"; assert_cmd(rm_cmd); sh(rm_cmd, timeout=30)
+            raise RuntimeError(f"staged {ETC_NEW} md5 mismatch: got {new_md5}, want {want_md5}")
+        mv_cmd = f"/bin/busybox mv -f {ETC_NEW} {ETC_LIB}"; assert_cmd(mv_cmd); sh(mv_cmd, timeout=60)
+        cmd = "/bin/busybox sync"; assert_cmd(cmd); sh(cmd, timeout=60)
+        final_md5 = camera_md5(sh, ETC_LIB)
+        result["etc_lib_md5_ok"] = final_md5 == want_md5
+        result["etc_lib_md5"] = final_md5
         return result
 
     if stage == "activate":

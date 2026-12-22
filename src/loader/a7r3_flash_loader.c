@@ -23,10 +23,12 @@
 #define GATE_OFF        "/tmp_bt/addon_off"
 #define GATE_QUIT       "/tmp_bt/addon_quit"
 #define SD_PLUGIN_TAIL  "\\A7R3EXT\\PLUGIN.SO"   /* appended after "X:" */
-#define PLUGIN_CAP      (512UL * 1024UL)
+#define PLUGIN_CAP      (2UL * 1024UL * 1024UL) /* 2 MiB transient mmap buffer */
 #define PLUGIN_MIN      4096UL
 
 #define SYS_MOUNT       21
+#define LDR_MAP_PRIVATE   0x02
+#define LDR_MAP_ANONYMOUS 0x20
 
 /* libInfraFsys offsets: same verified values as a7r3_shutter_sfx.c */
 #define FSYS_GET_DRV_FROM_PATH  0x00016af1UL
@@ -71,7 +73,6 @@ static tntfs_fread_fn g_tn_fread;
 static fclose_fn      g_tn_fclose;
 static dlopen_fn      g_dlopen;
 
-static uint8_t g_plugin[PLUGIN_CAP];
 static uint8_t g_verify[4096];
 
 static uint32_t read_u32_addr(unsigned long addr)
@@ -208,7 +209,7 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
 }
 
 /* Returns plugin length (>0), or a negative code. Only ever reads. */
-static long sd_read_plugin(char letter)
+static long sd_read_plugin(char letter, uint8_t *buf)
 {
     void *drv = NULL;
     int mutex_id = 0;
@@ -255,7 +256,7 @@ static long sd_read_plugin(char letter)
             return -4;
         }
         while (total < PLUGIN_CAP) {
-            uint32_t got = g_pf2_fread(g_plugin + total, 1u, (uint32_t)(PLUGIN_CAP - total), fp);
+            uint32_t got = g_pf2_fread(buf + total, 1u, (uint32_t)(PLUGIN_CAP - total), fp);
             if (got == 0u)
                 break;
             total += got;
@@ -268,7 +269,7 @@ static long sd_read_plugin(char letter)
             return -5;
         }
         while (total < PLUGIN_CAP) {
-            int got = g_tn_fread(fp, g_plugin + total, (int)(PLUGIN_CAP - total));
+            int got = g_tn_fread(fp, buf + total, (int)(PLUGIN_CAP - total));
             if (got <= 0)
                 break;
             total += (unsigned long)got;
@@ -286,7 +287,7 @@ static long sd_read_plugin(char letter)
     return (long)total;
 }
 
-static int write_and_verify_tmp(unsigned long len)
+static int write_and_verify_tmp(const uint8_t *buf, unsigned long len)
 {
     int fd;
     unsigned long off = 0;
@@ -296,7 +297,7 @@ static int write_and_verify_tmp(unsigned long len)
     if (fd < 0)
         return -1;
     while (off < len) {
-        w = a7r3_write(fd, g_plugin + off, (size_t)(len - off));
+        w = a7r3_write(fd, buf + off, (size_t)(len - off));
         if (w <= 0) {
             a7r3_close(fd);
             return -2;
@@ -319,7 +320,7 @@ static int write_and_verify_tmp(unsigned long len)
             a7r3_close(fd);
             return -4;
         }
-        if (!a7r3_bytes_eq((const char *)g_verify, (const char *)(g_plugin + off), (unsigned)want)) {
+        if (!a7r3_bytes_eq((const char *)g_verify, (const char *)(buf + off), (unsigned)want)) {
             a7r3_close(fd);
             return -5;
         }
@@ -344,6 +345,7 @@ static int ldr_run(void)
     unsigned mask;
     long len = -1;
     int fd;
+    uint8_t *buf;
     void *h;
 
     a7r3_maps_reload();
@@ -355,6 +357,7 @@ static int ldr_run(void)
 
     a7r3_log_init(LOADER_LOG);
     a7r3_log_str("SDK_LDR_ALIVE\n");
+    a7r3_log_hex("SDK_LDR_CAP=", PLUGIN_CAP);
     a7r3_log_hex("SDK_LDR_MOUNT_RC=", (unsigned long)g_mount_rc);
     a7r3_log_str("SDK_LDR_TMPFS_OK\n");
 
@@ -363,29 +366,45 @@ static int ldr_run(void)
         return -2;
     }
 
+    /* Transient 2 MiB buffer: zero static .bss overhead in non-im.elf processes,
+     * and released before dlopen() maps the plugin itself. */
+    buf = (uint8_t *)a7r3_mmap2(NULL, PLUGIN_CAP,
+                                A7R3_PROT_READ | A7R3_PROT_WRITE,
+                                LDR_MAP_PRIVATE | LDR_MAP_ANONYMOUS, -1, 0);
+    if (!buf) {
+        a7r3_log_str("SDK_LDR_MMAP_FAIL\n");
+        return -7;
+    }
+
     mask = g_mount_drives();
     a7r3_log_hex("SDK_LDR_DRIVES=", (unsigned long)mask);
     for (i = 0; i < 26u && len < 0; i++) {
         if (!(mask & (1u << i)))
             continue;
-        len = sd_read_plugin((char)('A' + i));
+        len = sd_read_plugin((char)('A' + i), buf);
         a7r3_log_hex("SDK_LDR_SD_RC=", (unsigned long)len);
+        if (len == -7)
+            a7r3_log_str("SDK_LDR_TOO_BIG\n");
     }
     if (len <= 0) {
+        a7r3_munmap(buf, PLUGIN_CAP);
         a7r3_log_str("SDK_LDR_NO_PLUGIN\n");
         return -3;
     }
 
-    if (a7r3_loader_check_plugin(g_plugin, (unsigned long)len, PLUGIN_MIN, PLUGIN_CAP) != 0) {
+    if (a7r3_loader_check_plugin(buf, (unsigned long)len, PLUGIN_MIN, PLUGIN_CAP) != 0) {
+        a7r3_munmap(buf, PLUGIN_CAP);
         a7r3_log_str("SDK_LDR_BAD_ELF\n");
         return -4;
     }
     a7r3_log_hex("SDK_LDR_PLUGIN_LEN=", (unsigned long)len);
 
-    if (write_and_verify_tmp((unsigned long)len) != 0) {
+    if (write_and_verify_tmp(buf, (unsigned long)len) != 0) {
+        a7r3_munmap(buf, PLUGIN_CAP);
         a7r3_log_str("SDK_LDR_WRITE_FAIL\n");
         return -5;
     }
+    a7r3_munmap(buf, PLUGIN_CAP);
     a7r3_log_str("SDK_LDR_WRITE_OK\n");
 
     a7r3_unlink(GATE_OFF);
@@ -401,8 +420,9 @@ static int ldr_run(void)
 
 static void *ldr_worker(void *arg)
 {
+    int next = (ldr_run() == 0) ? ST_OK : ST_FAILED;
     (void)arg;
-    g_state = (ldr_run() == 0) ? ST_OK : ST_FAILED;
+    __atomic_store_n(&g_state, next, __ATOMIC_RELEASE);
     return NULL;
 }
 
@@ -415,20 +435,24 @@ __attribute__((visibility("default"), used))
 void a7r3_loader_trigger(void)
 {
     unsigned long tid = 0;
+    int expected;
     int (*volatile pcreate)(unsigned long *, const void *,
                             void *(*)(void *), void *) = pthread_create;
 
-    if (g_state == ST_RUNNING || g_state == ST_OK)
-        return;
     if (!a7r3_comm_is_im())
         return;
-    if (!pcreate) {
-        g_state = ST_FAILED;
-        return;
+
+    expected = __atomic_load_n(&g_state, __ATOMIC_ACQUIRE);
+    while (expected == ST_IDLE || expected == ST_FAILED) {
+        if (__atomic_compare_exchange_n(&g_state, &expected, ST_RUNNING, 0,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            break;
     }
-    g_state = ST_RUNNING;
-    if (pcreate(&tid, NULL, ldr_worker, NULL) != 0)
-        g_state = ST_FAILED;
+    if (expected != ST_IDLE && expected != ST_FAILED)
+        return;
+
+    if (!pcreate || pcreate(&tid, NULL, ldr_worker, NULL) != 0)
+        __atomic_store_n(&g_state, ST_FAILED, __ATOMIC_RELEASE);
 }
 
 #ifdef A7R3_PRELOAD_MODE
@@ -442,8 +466,24 @@ void a7r3_loader_trigger(void)
 #define VU2_SLOT_EXEC_VA   0x0088D8B8UL  /* vtable +0x68 (EXEC) */
 #define VU2_STOCK_DIS      0x004371B9UL  /* stock addend, Thumb entry 0x4371b8 */
 #define VU2_STOCK_EXEC     0x004371ADUL  /* stock addend, Thumb entry 0x4371ac */
+
+/* libObj.so TextSprite::SetString hook: rename CertificationLogo to "一键注入" in RAM. */
+#define LIBOBJ_NEEDLE               "/libObj.so"
+#define LIBOBJ_TEXT_SETSTR_ID_GOT   0x0121aa9cUL
+#define LIBOBJ_TEXT_SETSTR_ID_REAL  0x005dbe09UL  /* Thumb */
+#define LIBOBJ_TEXT_SETSTR_CSTR_REAL 0x005dbfa1UL /* Thumb */
+#define STR_ID_CERT_LOGO            0x0204ecbau
+#define STR_ID_CERT_LOGO_GUIDE      0x0204ecbbu
+#define STR_ID_CERT_LOGO_CONF       0x0204ecbcu
+
 #define PRE_POLL_MS        200u
 #define PRE_TIMEOUT_MS     600000u
+
+typedef void (*pre_text_id_fn)(void *sprite, unsigned res_id);
+typedef void (*pre_text_cstr_fn)(void *sprite, const char *utf8);
+
+static pre_text_id_fn   g_pre_real_text_id;
+static pre_text_cstr_fn g_pre_real_text_cstr;
 
 static int pre_exec_hook(void *self)
 {
@@ -456,6 +496,26 @@ static int pre_dis_hook(void *self)
 {
     (void)self;
     return 0;
+}
+
+__attribute__((noinline))
+static void pre_text_setstr_hook(void *sprite, unsigned res_id)
+{
+    if (res_id == STR_ID_CERT_LOGO && g_pre_real_text_cstr) {
+        g_pre_real_text_cstr(sprite, "\xe4\xb8\x80\xe9\x94\xae\xe6\xb3\xa8\xe5\x85\xa5");
+        return;
+    }
+    if (res_id == STR_ID_CERT_LOGO_GUIDE && g_pre_real_text_cstr) {
+        g_pre_real_text_cstr(sprite,
+            "\xe4\xbb\x8e\x20\x53\x44\x20\xe5\x8d\xa1\xe5\x8a\xa0\xe8\xbd\xbd\xe6\x8b\x93\xe5\xb1\x95\xe8\x8f\x9c\xe5\x8d\x95\xe3\x80\x82");
+        return;
+    }
+    if (res_id == STR_ID_CERT_LOGO_CONF && g_pre_real_text_cstr) {
+        g_pre_real_text_cstr(sprite,
+            "\xe7\xa1\xae\xe5\xae\x9a\xe5\x8a\xa0\xe8\xbd\xbd\xe6\x8b\x93\xe5\xb1\x95\xe8\x8f\x9c\xe5\x8d\x95\xef\xbc\x9f");
+        return;
+    }
+    g_pre_real_text_id(sprite, res_id);
 }
 
 /* 0 = patched, 1 = slots still raw or half-relocated (wait), negative = refuse. */
@@ -486,14 +546,50 @@ static int pre_patch_slots(unsigned long base)
     return -2;                              /* neither stock nor relocated: other build */
 }
 
+/* 0 = patched, 1 = not ready (wait), negative = refuse. */
+static int pre_patch_text_hook(unsigned long obj_base)
+{
+    volatile uint32_t *slot = (volatile uint32_t *)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_GOT);
+    uint32_t want = (uint32_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_REAL);
+    uint32_t cur;
+
+    if (!a7r3_pm_writable((const void *)(uintptr_t)slot, 4u))
+        return -1;
+    cur = *slot;
+    if (cur == want) {
+        g_pre_real_text_id = (pre_text_id_fn)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_ID_REAL);
+        g_pre_real_text_cstr = (pre_text_cstr_fn)(uintptr_t)(obj_base + LIBOBJ_TEXT_SETSTR_CSTR_REAL);
+        a7r3_dsb();
+        *slot = (uint32_t)(uintptr_t)pre_text_setstr_hook;
+        a7r3_dsb();
+        if (*slot != (uint32_t)(uintptr_t)pre_text_setstr_hook)
+            return -3;
+        return 0;
+    }
+    if (cur == 0u || cur == (uint32_t)LIBOBJ_TEXT_SETSTR_ID_REAL)
+        return 1;                           /* relocation still in progress */
+    return -2;                              /* already hooked or other firmware build */
+}
+
 static void *pre_poller(void *arg)
 {
     unsigned waited = 0;
+    int vu2_done = 0;
+    int obj_done = 0;
     (void)arg;
-    while (waited < PRE_TIMEOUT_MS) {
-        unsigned long base = a7r3_mod_base(VU2_NEEDLE);
-        if (base && pre_patch_slots(base) != 1)
-            return NULL;                    /* patched, or refused: stop either way */
+    while (waited < PRE_TIMEOUT_MS && !(vu2_done && obj_done)) {
+        if (!vu2_done) {
+            unsigned long base = a7r3_mod_base(VU2_NEEDLE);
+            if (base && pre_patch_slots(base) != 1)
+                vu2_done = 1;               /* patched, or refused: stop either way */
+        }
+        if (!obj_done) {
+            unsigned long obj = a7r3_mod_base(LIBOBJ_NEEDLE);
+            if (obj && pre_patch_text_hook(obj) != 1)
+                obj_done = 1;
+        }
+        if (vu2_done && obj_done)
+            return NULL;
         a7r3_nanosleep_ms(PRE_POLL_MS);
         waited += PRE_POLL_MS;
     }

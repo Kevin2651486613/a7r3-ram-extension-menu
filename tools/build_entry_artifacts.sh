@@ -2,9 +2,9 @@
 # Rebuild the two camera artifacts of the persistent-entry branch and check their sha256.
 #
 #   preload  -> build/a7r3_loader_preload.so          (installed on the camera as /etc/A7R3PRE.SO)
-#                expected sha256 01bf55fd1c7b908fd4a2a20d7f7e6fabfb46a7cd05a772093e17e1b956f40560
+#                expected sha256 4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120
 #   plugin   -> build/demo_native_tab7_ram_sd_payload.so (installed on the SD card as A7R3EXT/PLUGIN.SO)
-#                built from src/ of this tree (already merged with origin/main)
+#                delegates to tools/build_addon.py so it never drifts from the module manifest
 #
 # Usage:  tools/build_entry_artifacts.sh preload|plugin
 # Env:    CLANG (default clang, needs ld.lld available as -fuse-ld=lld)
@@ -40,29 +40,19 @@ build_preload() {
   (cd "$REPO" && "$CLANG" "${COMMON_FLAGS[@]}" -DA7R3_PRELOAD_MODE=1 \
       -Isrc -Isrc/core -Isrc/loader -o "$out" \
       src/core/a7r3_sys.c src/loader/a7r3_loader_check.c src/loader/a7r3_flash_loader.c)
-  check_sha "$out" 01bf55fd1c7b908fd4a2a20d7f7e6fabfb46a7cd05a772093e17e1b956f40560
+  check_sha "$out" 4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120
 }
 
 build_plugin() {
   local fw="${A7R3_FW_LIB_DIR:-}"
-  local src="$REPO/src"
   local out="$OUT_DIR/demo_native_tab7_ram_sd_payload.so"
-  if [ -z "$fw" ] || [ ! -f "$fw/libc-2.11.2.so" ]; then
-    echo "[!] set A7R3_FW_LIB_DIR to the firmware /lib dir (must contain libc-2.11.2.so)" >&2
-    exit 2
+  local extra=()
+  if [ -n "$fw" ]; then
+    extra+=(--fw-lib-dir "$fw")
   fi
   mkdir -p "$OUT_DIR"
-  "$CLANG" "${COMMON_FLAGS[@]}" -I"$src" -I"$src/core" -I"$src/modules" \
-    -L"$fw" -Wl,--no-as-needed -l:libc-2.11.2.so -l:libdl-2.11.2.so -l:libpthread-2.11.2.so \
-    -o "$out" \
-    "$src/core/a7r3_sys.c" "$src/core/a7r3_fb.c" "$src/core/a7r3_draw.c" "$src/core/a7r3_input.c" \
-    "$src/modules/a7r3_dual_hud.c" "$src/modules/a7r3_pb_focus.c" "$src/modules/a7r3_shutter_sfx.c" \
-    "$src/modules/a7r3_menu_touch.c" "$src/modules/a7r3_gesture.c" "$src/modules/a7r3_frame_mask.c" \
-    "$src/modules/a7r3_lut.c" "$src/modules/a7r3_kmod.c" "$src/modules/a7r3_bulb14.c" \
-    "$src/modules/a7r3_aspect43.c" "$src/modules/a7r3_wifi5g.c" \
-    "$src/modules/a7r3_native_tab7.c" "$src/entries/demo_native_tab7.c"
+  python3 "$REPO/tools/build_addon.py" --out "$out" "${extra[@]}"
   echo "[+] $out sha256 $(sha256sum "$out" | cut -d' ' -f1)"
-  echo "[i] plugin is built from the working tree src/ (merged with origin/main); compare with the expected hash recorded in docs/AGENT_PERSISTENT_ENTRY.md"
 }
 
 case "$MODE" in

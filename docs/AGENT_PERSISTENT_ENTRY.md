@@ -18,12 +18,26 @@
 
 用户已在实机上确认：入口生效，EXEC 后插件从 SD 卡加载，直方图可选。2026-12-04 实测：正常开机后按 EXEC，日志依次为 `SDK_DUAL_PAYLOAD=SD`、`SDK_KMOD=FL4_OK`、`SDK_LUT_LOADED`、`SDK_LUT_READY=0x10012`（18 组风格，全部来自卡上 `LUT\default-18.bin`），`SDK_TOAST_SHOWN`。失败弹窗仍未实现。
 
+## 1.5 2026-12-23 入口升级（2 MiB 匿名 mmap 缓冲 + 原子 CAS）
+
+旧版 `/etc/A7R3PRE.SO`（12808 B，md5 `ec8eda0e7ce8c877f108d39e8b1485cc`，sha256 `01bf55fd...`）写死了 `PLUGIN_CAP = 512 KiB` 的静态 `.bss` 缓冲，无法加载新版 `full`（`671,780 B`）/ `photo`（`609,424 B`）插件。
+
+新版 `src/loader/a7r3_flash_loader.c` 改动：
+- `PLUGIN_CAP` 提升为 `2 MiB`（严格 `< 2,097,152 B`），改为在 `ldr_run()` 内通过 `a7r3_mmap2(MAP_PRIVATE|MAP_ANONYMOUS)` 临时申请，写回校验完成（及任何异常退出路径）后立刻 `a7r3_munmap()`，再调用 `dlopen()`；非 `im.elf` 进程 `.bss` 从 `~715 KiB` 降至 `~187 KiB`。
+- `a7r3_loader_trigger()` 的 `g_state` 改为 ARMv7 原生 `ldrex`/`strex` 原子 CAS，消除双击竞态。
+- 新增 `SDK_LDR_CAP=` / `SDK_LDR_MMAP_FAIL` / `SDK_LDR_TOO_BIG` 日志标记。
+- 新增 `libObj.so` `TextSprite::SetString`（GOT `0x0121aa9c`）纯内存钩子，将原「认证标识」（`0x0204ecba/bb/bc`）改为「一键注入」/「从 SD 卡加载拓展菜单。」/「确定加载拓展菜单？」；主分支 `a7r3_native_tab7.c` 已改为链式调用 `g_orig_text_setstr_got`，注入前后文案保持一致。
+- 构建产物：`build/a7r3_loader_preload.so`（`13,740 B`，sha256 `4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120`，md5 `9520f0b0e11c6baa12f64ca2f78dbd69`）。
+- 升级命令（**闪存写入，仅替换 `/etc/A7R3PRE.SO`，不动 `/etc/ld.so.preload`**）：
+  `python3 -I tools/camera_dump/preload_write.py upgrade --approved-stage`
+- `tools/build_entry_artifacts.sh plugin` 已改为委托 `tools/build_addon.py`。
+
 ## 2. 构建产物
 
 ```bash
 # A7R3PRE.SO（入口库）：src/loader 以 -DA7R3_PRELOAD_MODE=1 编译
 tools/build_entry_artifacts.sh preload
-# 期望 sha256 01bf55fd1c7b908fd4a2a20d7f7e6fabfb46a7cd05a772093e17e1b956f40560
+# 期望 sha256 4fc6e427587aa3a75ce88e64596e6f70ed5b0296c22e4748b3e9ff47d3aa5120
 
 # PLUGIN.SO（SD 卡插件）：直接从本分支的 src/ 编译（已合并 origin/main，含 LUT、gesture、frame mask）
 A7R3_FW_LIB_DIR=/path/to/firmware/lib tools/build_entry_artifacts.sh plugin
