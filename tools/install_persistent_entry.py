@@ -207,11 +207,46 @@ def print_status(st: dict, want_lib_md5: str | None = None) -> None:
         print(f"  im.elf (PID={st['im_pid']:<3}) : {m}")
 
 
+def print_risk_warning() -> None:
+    print(
+        "\n============================================================\n"
+        "  [高风险操作提醒 / RISK WARNING]\n"
+        "============================================================\n"
+        "  1. 本工具将修改相机内部闪存分区，存在导致无法开机/变砖、\n"
+        "     数据丢失或失去官方保修的风险，后果由操作者自行承担。\n"
+        "  2. 仅适用于 Sony ILCE-7RM3（A7R3）固件 v3.10，其他机型/\n"
+        "     版本严禁使用。\n"
+        "  3. 固化过程会：\n"
+        "     - 在 /etc (nflasha10) 写入/更新 A7R3PRE.SO 与 ld.so.preload；\n"
+        "     - 将 /dev/nflasha5 头部 64 字节清零以禁用 WBI 休眠快启\n"
+        "       （防止热启动跳过 ld.so.preload 或覆盖状态；会先备份原 64B）。\n"
+        "  4. /etc/ld.so.preload 会作用于所有新启动的动态链接进程，\n"
+        "     请务必先确认服务模式可用并保留好备份文件。\n"
+        "  5. 操作前请确保电池电量充足（建议 >50%），过程中切勿断电、\n"
+        "     拔出 USB 线或强行关机。\n"
+        "============================================================\n"
+    )
+
+
+def confirm_risk_before_start(approved_flag: bool) -> bool:
+    if approved_flag:
+        return True
+    print_risk_warning()
+    try:
+        ans = input("已阅读并理解上述风险，确认继续执行？请输入大写的 AGREE 并回车（其他输入立即退出）：").strip()
+    except EOFError:
+        return False
+    return ans == "AGREE"
+
+
 def confirm_flash(prompt: str, approved_flag: bool) -> bool:
     if approved_flag:
         return True
     print(f"\n[!] 即将执行闪存写入操作：{prompt}")
-    ans = input("    如确认执行，请输入大写的 YES 并回车（其他任意输入取消）：").strip()
+    try:
+        ans = input("    二次确认：如确认执行，请输入大写的 YES 并回车（其他任意输入取消）：").strip()
+    except EOFError:
+        return False
     return ans == "YES"
 
 
@@ -333,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.action == "install":
+        if not confirm_risk_before_start(args.approved_flash):
+            print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
+            return 0
         return cmd_install(args)
 
     if args.action == "check":
@@ -347,6 +385,9 @@ def main(argv: list[str] | None = None) -> int:
             driver_ctx.__exit__(None, None, None)
 
     if args.action == "zero-wbi":
+        if not confirm_risk_before_start(args.approved_flash):
+            print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
+            return 0
         driver_ctx, backend, sh = con.open_service_session(force=args.force)
         try:
             if check_nflasha5_head64_md5(sh) == ZERO64_MD5:
@@ -361,6 +402,9 @@ def main(argv: list[str] | None = None) -> int:
             driver_ctx.__exit__(None, None, None)
 
     if args.action == "restore":
+        if not confirm_risk_before_start(args.approved_flash):
+            print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
+            return 0
         driver_ctx, _, sh = con.open_service_session(force=args.force)
         try:
             if not confirm_flash("删除 /etc/ld.so.preload 与 /etc/A7R3PRE.SO（回滚固化入口）", args.approved_flash):
