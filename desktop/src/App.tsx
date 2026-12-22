@@ -102,6 +102,13 @@ let logSeq = 0;
 function now() {
   return new Date().toLocaleTimeString("zh-CN", { hour12: false });
 }
+function fmtDate(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 function fmtSize(n?: number) {
   if (n === undefined || n === null) return "—";
   if (n < 1024) return `${n} B`;
@@ -1316,7 +1323,7 @@ export default function App() {
                 </p>
               ) : updateInfo.up_to_date ? (
                 <p className="muted" style={{ margin: 0, lineHeight: 1.7 }}>
-                  当前已是最新版本（GitHub 提交 {updateInfo.latest_sha}{updateInfo.latest_date ? `，${String(updateInfo.latest_date).slice(0, 10)}` : ""}）。
+                  当前已是最新版本（GitHub 提交 {updateInfo.latest_sha}{updateInfo.latest_date ? `，${fmtDate(String(updateInfo.latest_date))}` : ""}）。
                   {updateInfo.latest_message ? `最新提交说明：${updateInfo.latest_message}` : ""}
                 </p>
               ) : (
