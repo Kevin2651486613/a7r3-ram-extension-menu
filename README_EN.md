@@ -14,6 +14,10 @@
 > - **[Full operation manual](docs/OPERATION_MANUAL.md)** — where every extension feature lives, how to open it, what each option means, and how to troubleshoot greyed-out items. (Written in Chinese; menu items are listed by their on-camera Chinese labels.)
 > - **[Beginner manual](docs/OPERATION_MANUAL_BEGINNER.md)** — only explains how to open and use each feature, in plain language with no jargon. Start here if this is your first time. (Written in Chinese.)
 
+> [!TIP]
+> ### Desktop GUI (Beta Preview)
+> - **[Desktop UI Preview 0.1.1 (Beta / Pre-release)](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/desktop-preview-0.1.1)** — guided desktop wizard (now with bundled SD pack and folder shortcuts). **Still in Beta testing**; GitHub's homepage Releases card shows only `Latest`, so access it via this link or the Releases list.
+
 A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α7R III (ILCE-7RM3, target firmware v3.10)**. It injects an original, clean-room `.so` into the memory of the running `im.elf` process over USB Service Mode and adds a native **7th top-level category, "Extension Menu" （拓展菜单）, to the camera's stock `MENU` bar** (user-mode hooks strictly modify only `.got` slots and writable vtables; the optional kernel/RTOS enhancement `a7r3_fl4.ko` lives only in runtime memory). The whole process performs **zero Flash/NAND writes**, and the camera returns to 100% stock state after a power cycle.
 
 > [!CAUTION]
@@ -35,9 +39,9 @@ A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α
 
 | Item | Content |
 | --- | --- |
-| Current version | [`v3.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.2) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); bundled artifacts kept in sync with source: **real-time Live-View scopes (photo-mode 6-slot DDR0 + video-mode on-chip SRAM auto-switching, zero-flicker Morton overlay)**, **5-mode native 640×320 playback scope suite + bottom-right focus-sharpness score**, **4K/1080p H.264 8-bit / pseudo-10-bit 4:2:2**, **recording red-frame indicator**, **EV-dial shielding with press-and-hold key + any-dial alternative**, **5GHz SDIO bidirectional aggregation and HD wireless live view**, **video noise-reduction off / DCV softening**, **rear-LCD 60fps live view**, and **PP7/PP8/PP10 stock CC1 `scoef[8]` hardware calibration**) |
-| Bundled `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so) (`466,772 bytes`, original code with zero Sony firmware bytes, ready to use and compatible with the SD-card self-loading entry) |
-| `.so` SHA-256 | `c5ec0278edc3a73cd442a5e92f3e99ed19fec914869769ce77c84c2443a66567` |
+| Current version | [`v3.3`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.3) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); highlights: **in-camera JPEG Double Exposure** with pure-integer streaming codecs, ~1s MPF ghost, 4-pair FIFO queue, EVF alignment, `DXP_XXXX.JPG`, and instant `APP2("DXP1")` mini browser; **redesigned `176×176` AA radial quick menu** with Double Exposure slot; **manifest-driven modular builds** (`--list-features` / `--profile` / `--features`); **VDF 1:1 live-view scopes with left-bar auto-avoidance**; and **upgraded persistent-entry compatibility** (`2 MiB` mmap loader + `"一键注入"` rename)) |
+| `v3.3` Release plugin | `demo_native_tab7_ram.so` (`671,796 bytes`, SHA-256 `429d68701384f88208c130ffb704572a218e6857b31caa01c1899f7c1bb2b0d7`, on the [`v3.3` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.3)) |
+| Bundled `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so) (`541,720 bytes`, SHA-256 `99f161da868d29569943b519b3bf35dea1d2d871ec1d2988647a2cb461d4078f`, original code with zero Sony firmware bytes) |
 | Bundled LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`40,800 bytes`, `bbeb3689...2d08cf2`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`6,380 bytes`, `3346b620...c4f147`) |
 | Bundled LUT style packs | [`prebuilt/default-18.bin`](prebuilt/default-18.bin) (`38,832 bytes`, 18 styles ready to use, `10324993...13484f`, MIT) and [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook) (`18,256 bytes`, 7 S-Log2/S-Log3/HLG-to-Rec.709 restoration looks, `3a812315...3b9eaa`) |
 | Standalone Release mirror | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so) (fallback download only when `prebuilt/` is emptied and no local `build/` exists) |
@@ -75,6 +79,8 @@ After successful injection, pressing `MENU` on the camera shows a stock-style **
 | Page 3 | **Rear-LCD color calibration** （机背屏幕校色） | Native 3-page submenu | Rear-LCD-only calibration via the VPH output-end 3×3 CCM (the EVF is skipped automatically): includes a **quarter-screen real-time calibration overlay** (`Fn` one-press stock comparison, left/right docking, half-press-shutter exit, `Fn/MENU/C1~C4` press-and-hold shortcuts), 6 presets (including `Manual custom`), 7-axis manual fine-tuning (`temperature / tint / saturation / hue / R-G-B gains`, `-10..+10`), all wired into the unified SD-card persistence `A7R3EXT\CONFIG.CFG` (migrates legacy `DCAL.CFG`) |
 | Page 3 | **STAPLE tracking enhancement** （STAPLE 追踪增强） | Toggle | Replaces the stock BT locked-AF tracking engine with STAPLE tracking enhancement in both photo and movie modes, purely in RAM (including `.text` patch sleep-resume resistance and video `StapleWork` slot repair) |
 | Page 4 | **Live-view scopes** （实时取景示波器） | 5-way choice | Overlays a zero-flicker real-time scope at the bottom-left of live view (pre-blit 8×8 Morton-block writes): `Off` / `Luma waveform` / `RGB parade` / `Vectorscope` / `False-color exposure`; supports **seamless auto-switching between the photo-mode 6-slot DDR0 ring (`0x00030700`) and the video-mode on-chip SRAM (`0x80203264`)**, wired into `A7R3EXT\CONFIG.CFG` (key `lv_wave`) |
+| Page 4 | **Radial menu shortcut** （圆盘菜单快捷键） | 7-way choice | Hold the configured shortcut (`Off/Fn/MENU/C1~C4`) for `0.45s` to open the redesigned **`176×176` AA glass radial menu** (`LUT` / `Double Exp` / `Cal` / `Bracket` / `Wave`, dynamic center hub with `ON`/`OFF` state; dial skips empty/disabled slots) |
+| Page 4 | **In-camera Double Exposure** （机内双重曝光） | Native submenu | **Pure-integer JPEG double exposure** (single-shot + JPEG gate; RAW preserved): ~1s MPF ghost after shot 1, idle 42MP pre-decode, **4-pair FIFO background queue**, EVF eye-sensor alignment, hold-key hide, collision-free `DXP_XXXX.JPG`, instant **`APP2("DXP1")` `640×426` mini browser** (pauses live view, touch + swipe, half-press shutter to exit), and persistent `A7R3EXT\DEXP_IDX.TXT` |
 | Page 4 | **Auto-save settings to card** （自动保存设置到卡） | Toggle | Automatically writes to SD-card `A7R3EXT\CONFIG.CFG` about `1.5 s` after any extension-menu parameter changes (read back automatically after injection at power-on) |
 | Page 4 | **Save all settings now** （立即保存全部设置） | Execute | Immediately saves all current extension-menu settings to SD-card `A7R3EXT\CONFIG.CFG` |
 | Page 4 | **Reset all settings to defaults** （恢复全部默认设置） | Execute | One action restores every enhancement toggle, masks, 5GHz Wi-Fi, LUT and overlay shortcuts, focus bracketing, video, screen calibration, extended long exposure, and STAPLE tracking in the extension menu to their default states |
@@ -101,6 +107,9 @@ After successful injection, pressing `MENU` on the camera shows a stock-style **
 - Level + histogram together: [`src/modules/a7r3_dual_hud.c`](src/modules/a7r3_dual_hud.c) —— prefers the runtime payload at `/tmp_bt/dual_hud_payload.bin`, falls back to SD-card `A7R3EXT\DUALHUD.BIN`, and validates the `DHUD` magic, `2380` length, and FNV-1a-32 checksum before loading, degrading to pass-through on failure; **the compiled `.so` itself contains zero bytes of Sony layout data**
 - Playback focus-point display: [`src/modules/a7r3_pb_focus.c`](src/modules/a7r3_pb_focus.c)
 - Playback 5-mode scope suite and sharpness score (independent `DISP` page, playback buffer ring reads, native `640×320` plus an independent bottom-right badge overlay layer, tap/double-tap touch interaction; details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) section 7.1): [`src/modules/a7r3_pb_wave.c`](src/modules/a7r3_pb_wave.c) / [`src/modules/a7r3_pb_wave.h`](src/modules/a7r3_pb_wave.h)
+- In-camera Double Exposure and pure-integer ARMv7-A JPEG codec: [`src/modules/a7r3_double_exp.c`](src/modules/a7r3_double_exp.c) / [`src/modules/a7r3_sw_jpeg.c`](src/modules/a7r3_sw_jpeg.c)
+- Redesigned `176×176` AA radial quick menu (with Double Exposure slot): [`src/modules/a7r3_radial_menu.c`](src/modules/a7r3_radial_menu.c) / [`tools/gen_radial_menu_font.py`](tools/gen_radial_menu_font.py)
+- Manifest-driven modular builds: [`tools/features_manifest.json`](tools/features_manifest.json), [`src/core/a7r3_features.h`](src/core/a7r3_features.h), [`src/modules/a7r3_feature_stubs.c`](src/modules/a7r3_feature_stubs.c) (see [`docs/FEATURE_BUILD.md`](docs/FEATURE_BUILD.md))
 - Real-time live-view 5-mode scopes (photo-mode DDR0 6-slot `0x00030700` + video-mode on-chip SRAM `0x80203264` auto-switching with zero-flicker Morton overlay): [`src/modules/a7r3_lv_wave.c`](src/modules/a7r3_lv_wave.c) / [`src/modules/a7r3_lv_wave.h`](src/modules/a7r3_lv_wave.h)
 - Electronic-shutter custom sound effects and SD-card read/write channel: [`src/modules/a7r3_shutter_sfx.c`](src/modules/a7r3_shutter_sfx.c)
 - Low-level syscalls, framebuffer sampling, Toast/sidebar-overlay compositing, drawing, and input hooks: [`src/core/`](src/core/)
@@ -262,9 +271,12 @@ Besides USB injection, the same `demo_native_tab7_ram.so` supports SD-card self-
 
 ```powershell
 python tools/build_lut_kmod.py
-python tools/build_addon.py
+python tools/build_addon.py            # default full; also supports --list-features / --profile lite|photo|video / --features <csv>
 python tools/export_sd_pack.py --clean
 ```
+
+> **v3.3 Persistent-entry note**: the full `v3.3` `PLUGIN.SO` is **`671,796 B` (≥ 512 KiB)**, which the legacy 512 KiB loader rejects. Upgrade `/etc/A7R3PRE.SO` using `feat/persistent-entry-flash`'s `一键固化入口.bat` / `tools/install_persistent_entry.py` to **`a7r3_loader_preload.so` (`13,776 B`, SHA-256 `bdc0cf60...`, `2 MiB` transient `mmap` buffer + `"一键注入"` rename, attached to the `v3.3` Release)**, ensure `/dev/nflasha5` first 64 B are zeroed, and perform a **full cold reboot**.
+> See [`docs/FEATURE_BUILD.md`](docs/FEATURE_BUILD.md) for custom slim builds (e.g. `python tools/build_addon.py --profile lite --out build/demo_native_tab7_ram.so`).
 
 | On-card path | Description |
 | --- | --- |
@@ -275,6 +287,7 @@ python tools/export_sd_pack.py --clean
 | `LUT/a7r3-log-rec709.zplook` | Built-in 7-look S-Log2/S-Log3/HLG direct-out Rec.709 / film restoration pack |
 | `LUT/custom-cubes.zplook` | (if generated locally at `build/custom-cubes.zplook`) user batch-converted custom `.cube` LUT pack |
 | `A7R3EXT/CONFIG.CFG` | (generated after running) all extension-menu settings saved in one place (migrates legacy `DCAL.CFG`) |
+| `A7R3EXT/DEXP_IDX.TXT` | (generated after running) persistent index for in-camera Double Exposure composites |
 
 ---
 
