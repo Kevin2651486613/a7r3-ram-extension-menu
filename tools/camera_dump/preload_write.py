@@ -106,11 +106,17 @@ def run_stage(sh, stage: str) -> dict:
         raise RuntimeError("preload lib sha mismatch; refuse to stage")
 
     if stage == "ram":
-        cmd = f": > {RAM_LIB}"; assert_cmd(cmd); sh(cmd, timeout=30)
-        for cmd in hex_cmds(lib, "append", RAM_LIB):
-            assert_cmd(cmd); sh(cmd, timeout=60)
-        got = camera_md5(sh, RAM_LIB)
-        result["ram_md5_ok"] = got == hashlib.md5(lib).hexdigest()
+        want_md5 = hashlib.md5(lib).hexdigest()
+        got = None
+        for attempt in range(2):
+            cmd = f": > {RAM_LIB}"; assert_cmd(cmd); sh(cmd, timeout=30)
+            for cmd in hex_cmds(lib, "append", RAM_LIB):
+                assert_cmd(cmd); sh(cmd, timeout=60)
+            got = camera_md5(sh, RAM_LIB)
+            if got == want_md5:
+                break
+            print(f"[*] RAM 自检上传校验不一致 (attempt={attempt + 1}, got={got}, want={want_md5})，重试一次...")
+        result["ram_md5_ok"] = got == want_md5
         run = f"LD_PRELOAD={RAM_LIB} /bin/busybox echo PRELOAD_OK"
         assert_cmd(run)
         result["ram_run_output"] = sh(run, timeout=60).strip()

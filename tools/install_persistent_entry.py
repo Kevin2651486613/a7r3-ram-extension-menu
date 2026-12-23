@@ -328,10 +328,18 @@ def cmd_install(args: argparse.Namespace) -> int:
             print("\n[*] 步骤 1/4: 已跳过 nflasha10 备份 (--skip-backup)")
 
         print("\n[*] 步骤 2/4: 执行 RAM-only LD_PRELOAD 自检（零闪存写入）...")
-        ram_res = preload_write.run_stage(sh, "ram")
+        try:
+            ram_res = preload_write.run_stage(sh, "ram")
+        except Exception as exc:
+            print(f"[!] RAM 自检异常（零闪存写入）: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 3
         print(f"    ram_md5_ok={ram_res.get('ram_md5_ok')}  ram_run_output={ram_res.get('ram_run_output')}")
         if not ram_res.get("ram_md5_ok") or ram_res.get("ram_run_output") != "PRELOAD_OK":
-            print("[!] RAM 自检未通过，中止所有闪存写入！", file=sys.stderr)
+            print(
+                f"[!] RAM 自检未通过（ram_md5_ok={ram_res.get('ram_md5_ok')}, "
+                f"ram_run_output={ram_res.get('ram_run_output')!r}），中止所有闪存写入！",
+                file=sys.stderr,
+            )
             return 3
 
         actions = []

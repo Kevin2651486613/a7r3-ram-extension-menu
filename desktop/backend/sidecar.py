@@ -250,7 +250,7 @@ def _detect_step(output: str) -> int | None:
 # (regex, title, reason, suggestion) — plain-language failure explanations.
 # Order matters: more specific patterns first.
 FAILURE_PATTERNS = [
-    (r"ld\.so\.preload.*非预期|含非预期内容|拒绝自动覆盖|RAM 自检未通过|入口库.*SHA-256 不匹配|SHA-256 不匹",
+    (r"ld\.so\.preload.*非预期|含非预期内容|拒绝自动覆盖|RAM 自检未通过|RAM 自检异常|ram_md5_ok.{0,3}False|入口库.*SHA-256 不匹配|SHA-256 不匹",
      "固化写入已中止（未写入闪存）",
      "前置自检未通过，为避免误写闪存程序已自动中止，此次操作未修改相机任何内容。",
      "请按日志提示处理：确认入口库文件完整（重新安装应用）、或人工检查 /etc/ld.so.preload 内容后重试。"),
