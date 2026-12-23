@@ -252,6 +252,14 @@ FAILURE_PATTERNS = [
      "固化写入已中止（未写入闪存）",
      "前置自检未通过，为避免误写闪存程序已自动中止，此次操作未修改相机任何内容。",
      "请按日志提示处理：确认入口库文件完整（重新安装应用）、或人工检查 /etc/ld.so.preload 内容后重试。"),
+    (r"FileNotFoundError.*a7r3_loader_preload\.so|a7r3_loader_preload\.so.*(?:No such file|not found|FileNotFoundError)",
+     "固化入口库文件缺失",
+     "应用内未找到固化安装所需的入口库文件（预置文件缺失），程序已在连接相机前中止，未修改相机任何内容。",
+     "请重新安装本应用（预置入口库在 prebuilt 目录）；若仍失败，请将日志提供给开发者排查。"),
+    (r"etc_lib_md5_ok.*False|etc_pre_md5_ok.*False|MD5.*(?:校验失败|mismatch|不一致)",
+     "写入闪存后回读校验不一致",
+     "文件已写入相机，但回读校验的 MD5 与预期不符，程序已中止后续步骤。常见原因是目标分区空间不足或不可写，数据未能真正写入。",
+     "请先确认相机内部分区可用空间（见指引），或直接改用内存注入（不写闪存）；已写入若不完整，可能在 /etc 留有不完整文件，请勿强制继续固化。"),
     (r"urlopen error|HTTP Error|rate limit|WinError 10060|WinError 10054|Name or service not known|Temporary failure in name resolution|Failed to establish a new connection|检查更新失败|更新失败",
      "无法连接 GitHub，更新下载失败",
      "当前计算机无法访问 GitHub 以下载最新注入文件，可能是网络未连接或访问频率受限。",
@@ -1045,6 +1053,7 @@ def main():
     try:
         sys.stdin.reconfigure(encoding="utf-8")
         sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
     # Frozen builds bundle libusb0.dll/libusb-1.0.dll into _internal, but the

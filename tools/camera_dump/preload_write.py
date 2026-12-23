@@ -25,7 +25,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+# Dev builds put the loader in build/; the desktop installer ships an empty
+# build/ and carries the pinned loader in prebuilt/. Prefer build/, fall
+# back to the prebuilt asset so installed copies work without a toolchain.
 LIB = REPO / "build" / "a7r3_loader_preload.so"
+if not LIB.is_file():
+    _prebuilt_lib = REPO / "prebuilt" / "a7r3_loader_preload.so"
+    if _prebuilt_lib.is_file():
+        LIB = _prebuilt_lib
 LIB_SHA = "bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4"
 RAM_LIB = "/tmp_bt/a7r3pre_test.so"
 ETC_LIB = "/etc/A7R3PRE.SO"
