@@ -36,7 +36,7 @@ const DEMO_STEPS = [
 /** Browser-preview fallback: simulates the sidecar so the UI can be
  *  previewed without the Tauri shell. Real hardware methods are disabled. */
 async function browserCall(method: string, _params: any): Promise<any> {
-  if (method === "ping") return { pong: true, version: "0.1.1 (browser preview)" };
+  if (method === "ping") return { pong: true, version: "0.1.2 (browser preview)" };
   if (method === "check_env") {
     return {
       python: "browser preview",

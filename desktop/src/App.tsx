@@ -31,7 +31,7 @@ function explainText(text: string): FailureInfo {
     reason: "具体原因见下方运行日志。",
     suggestion: "请保持相机开机并勿断开数据线后重试；仍失败时，请将日志提供给开发者排查。" };
 }
-type View = "inject" | "lut" | "sfx" | "diag";
+type View = "inject" | "lut" | "sfx" | "diag" | "manual";
 
 const UPDATE_LABELS: Record<string, string> = {
   "prebuilt/demo_native_tab7_ram.so": "拓展菜单插件本体",
@@ -161,6 +161,10 @@ export default function App() {
   const [persistAck, setPersistAck] = useState(false);
   const [persistConfirm, setPersistConfirm] = useState("");
   const persistReady = persistAck && persistConfirm.trim() === "确认固化";
+
+  // "Restore stock driver afterwards" options (default: ask at execution)
+  const [injectRestore, setInjectRestore] = useState(false);
+  const [persistRestore, setPersistRestore] = useState(false);
 
   const pushLog = useCallback((text: string, kind: LogLine["kind"] = "log") => {
     setLogs((prev) => [...prev.slice(-299), { id: ++logSeq, time: now(), text, kind }]);
@@ -569,6 +573,12 @@ export default function App() {
     if (r.kind === "run") return run(r.method, r.label, r.opts);
   }
 
+  function askRestoreAfter(): boolean {
+    return window.confirm(
+      "是否在执行完成后还原为原厂 USB 驱动？\n\n点击「确定」：完成后自动还原原厂驱动。\n点击「取消」：不还原，继续执行并保持临时驱动连接（之后可手动点击「恢复驱动」）。",
+    );
+  }
+
   async function persistentAction(action: "check" | "install" | "restore") {
     if (persistBusy) return;
     const writeActions = action !== "check";
@@ -581,6 +591,7 @@ export default function App() {
         ? "即将回滚固化入口：删除相机 /etc/ld.so.preload 与 /etc/A7R3PRE.SO（闪存写入操作）。请确认电量充足、数据线连接稳定。是否继续？"
         : "即将执行固化安装：将向相机闪存写入入口库、启用开机预加载并清零 nflasha5 头部 64 字节。安装前会自动备份，前置自检失败将中止写入。固化后仍需冷重启生效。请确认电量充足（建议 50% 以上）、数据线连接稳定。是否继续？",
     )) return;
+    const restoreChosen = action === "install" && (persistRestore || askRestoreAfter());
     setPersistBusy(true);
     clearFailure();
     pushLog(`—— ${action === "check" ? "检查固化状态" : action === "install" ? "执行固化安装" : "回滚固化入口"} ——`);
@@ -598,7 +609,13 @@ export default function App() {
       }
       pushLog(action === "check" ? "固化状态检查完成。" : "固化操作完成。", "ok");
       if (r?.output_tail) pushLog(r.output_tail.split("\n").slice(-12).join("\n"));
-      if (action === "install") await offerSdCardFolder();
+      if (action === "install") {
+        if (restoreChosen) {
+          pushLog("正在还原原厂驱动…");
+          await run("restore_driver", "恢复驱动");
+        }
+        await offerSdCardFolder();
+      }
       return r;
     } catch (err) {
       const f = explainText(String(err));
@@ -687,6 +704,7 @@ export default function App() {
     lut: "滤镜 LUT 转换",
     sfx: "快门声音转换",
     diag: "状态与更新",
+    manual: "操作手册",
   };
   const viewTitle = viewTitles[view];
   const viewSubs: Record<View, string> = {
@@ -694,6 +712,7 @@ export default function App() {
     lut: ".cube 滤镜文件转换为相机可用的 .zplook 包",
     sfx: "将 MP3/WAV 音频转换为相机支持的快门音效格式",
     diag: "查看相机与插件状态、电脑环境完整性及注入文件更新情况",
+    manual: "按顺序完成首次准备、注入、验证与恢复，以及各工作台的操作步骤",
   };
   const viewSub = (view === "inject" && !isTauri())
     ? "浏览器预览模式：真机功能请打开桌面应用"
@@ -767,6 +786,16 @@ export default function App() {
           ? "尚未安装"
           : "状态未知";
 
+  async function startInject() {
+    if (running || !envCriticalOk) return;
+    if (!window.confirm("即将对已连接的相机执行真机注入：此过程会临时切换 USB 驱动并进入服务模式。继续前请确认：相机型号为 ILCE-7RM3 且固件为 v3.10、电量充足、使用直连数据线。是否继续？")) return;
+    const restoreChosen = injectRestore || askRestoreAfter();
+    await run("one_click", "真机一键注入", {
+      resetSteps: true,
+      params: { keep_driver: !restoreChosen },
+    });
+  }
+
   // ---- 注入文件更新的派生状态 ----
   const updateChanged: any[] = updateInfo?.changed ?? [];
   const updateAvailable = !!updateInfo && updateInfo.exit_code !== 1 && !updateInfo.up_to_date && updateChanged.length > 0;
@@ -795,6 +824,9 @@ export default function App() {
           <button type="button" className={`nav-item ${view === "diag" ? "active" : ""}`} onClick={() => goto("diag")}>
             <span className="nav-ico">④</span>状态与更新
             {updateAvailable && <span className="nav-badge" title="注入文件有新版">新版</span>}
+          </button>
+          <button type="button" className={`nav-item ${view === "manual" ? "active" : ""}`} onClick={() => goto("manual")}>
+            <span className="nav-ico">▤</span>操作手册
           </button>
         </nav>
         <div className="sidebar-foot">
@@ -875,13 +907,14 @@ export default function App() {
                 type="button"
                 className="btn primary big"
                 disabled={running || !envCriticalOk}
-                onClick={() => run("one_click", "真机一键注入", {
-                  resetSteps: true,
-                  confirmText: "即将对已连接的相机执行真机注入：此过程会临时切换 USB 驱动并进入服务模式。继续前请确认：相机型号为 ILCE-7RM3 且固件为 v3.10、电量充足、使用直连数据线。是否继续？",
-                })}
+                onClick={() => startInject()}
               >
                 {running ? "注入进行中，请勿断开数据线…" : "执行真机注入"}
               </button>
+              <label className="check-row spaced">
+                <input type="checkbox" checked={injectRestore} onChange={(e) => setInjectRestore(e.target.checked)} />
+                <span>完成后还原驱动（不勾选时，执行前弹窗询问；不还原则保持临时驱动，方便查询状态）</span>
+              </label>
               <p className="block-note">
                 {!envItems
                   ? "正在检查电脑环境，检查完成后即可执行注入。"
@@ -961,6 +994,10 @@ export default function App() {
                 <label className="check-row">
                   <input type="checkbox" checked={persistAck} onChange={(e) => setPersistAck(e.target.checked)} />
                   <span>已完整阅读上述风险，理解可能导致变砖、数据丢失及保修失效，愿意自行承担后果。</span>
+                </label>
+                <label className="check-row spaced">
+                  <input type="checkbox" checked={persistRestore} onChange={(e) => setPersistRestore(e.target.checked)} />
+                  <span>完成后还原驱动（不勾选时，执行前弹窗询问）</span>
                 </label>
                 <div className="field-row persist-confirm-row">
                   <span className="muted">再次输入「确认固化」以完成授权：</span>
@@ -1376,6 +1413,87 @@ export default function App() {
               <p className="muted" style={{ marginBottom: 0, marginTop: 10 }}>
                 说明：更新仅替换注入文件，应用界面保持不变；替换前旧文件将自动备份。若后续版本更新了界面功能，需重新下载安装包覆盖安装。
               </p>
+            </section>
+          </>
+        )}
+        {view === "manual" && (
+          <>
+            <section className="manual-alert" role="alert">
+              <h2>重要提示：程序提示出现前，请不要拔线</h2>
+              <p>不论操作成功或失败，程序都会给出明确提示。在程序提示出现之前，请勿拔下数据线或关闭相机；否则可能造成连接中断或文件损坏，因此引发的问题由操作者自行承担。</p>
+              <p>操作途中相机可能显示「请检查所连接的设备」，此为正常情况，请不要拔线，正常等待流程走完。</p>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>一、首次使用准备（按顺序执行）</h2>
+              <ol className="manual-steps">
+                <li><span><b>安装应用</b>：运行安装包完成安装，启动后允许管理员权限提示；顶部状态应显示「运行正常」。</span></li>
+                <li><span><b>确认机型与固件</b>：本工具仅适用于 Sony ILCE-7RM3、系统固件 v3.10，其他机型请勿使用。</span></li>
+                <li><span><b>设置相机 USB 模式</b>：在相机上打开 MENU → 设置 → USB连接，设为「大容量存储 (Mass Storage)」。</span></li>
+                <li><span><b>连接相机</b>：相机开机，用支持数据传输的 USB 线直连电脑（不要经过扩展坞），电量建议 50% 以上。</span></li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>二、一键注入（内存注入，日常推荐方式）</h2>
+              <ol className="manual-steps">
+                <li><span><b>查看环境卡</b>：打开「一键注入」页，确认「电脑环境」为✓ 必备组件完整；若为✗，点「重新检查」处理标红项。</span></li>
+                <li><span><b>选择是否恢复驱动</b>：勾选「完成后还原驱动」则注入结束自动恢复原厂驱动；不勾选时点击注入会弹窗询问，选「不还原」可保持临时驱动方便随后查询状态。</span></li>
+                <li><span><b>执行注入</b>：点击「执行真机注入」并确认弹窗；过程中保持相机开机、数据线连接稳定，不要操作相机开关与菜单。</span></li>
+                <li><span><b>等待七步完成</b>：步骤条实时显示进度；途中相机显示「请检查所连接的设备」属正常现象，请勿拔线，正常等待流程走完；任一步变红即为失败步骤，顶部红色卡片会给出原因与处理建议，点「重新尝试」即可重试。</span></li>
+                <li><span><b>查看验证结果</b>：注入成功后应用自动查询状态，下方「注入结果验证」区显示插件运行状态与各项功能清单；全部正常即可在相机菜单第 7 页使用拓展功能（关机重启后需重新注入）。</span></li>
+                <li><span><b>恢复驱动（如选择不自动恢复）</b>：全部使用完毕后，在「高级操作」区点「恢复驱动」，电脑将换回原厂驱动，相机可正常作为存储设备使用；也可在「状态与更新」页查看详细状态。</span></li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>三、滤镜 LUT 转换</h2>
+              <ol className="manual-steps">
+                <li><span><b>准备 .cube 文件</b>：单个文件可在页面选择；批量转换请将文件放入应用目录的 `lut_cubes\` 文件夹（可按 std/slog2/slog3/hlg 建子目录）。</span></li>
+                <li><span><b>执行转换</b>：点「打包全部」或「转换这个 .cube」，生成 .zplook 文件（缺 numpy 时日志会提示安装命令）。</span></li>
+                <li><span><b>复制到存储卡</b>：将生成文件复制到 SD 卡的 `/LUT/` 目录。</span></li>
+                <li><span><b>相机内启用</b>：在相机菜单执行「刷新SD卡LUT包 → 切换 LUT 包」选择包编号；当前套用状态可在「滤镜 LUT」页顶部查看。</span></li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>四、快门声音转换</h2>
+              <ol className="manual-steps">
+                <li><span><b>选择音频</b>：点「选择 MP3 / WAV」，应用自动读取格式、时长等信息；MP3 需要电脑安装 FFmpeg，WAV 可直接处理。</span></li>
+                <li><span><b>设置裁剪</b>：按需填写起始秒、时长（建议 0.65 秒，最长约 1.3 秒）、增益与归一化。</span></li>
+                <li><span><b>执行转换</b>：点「转换为相机支持的 WAV」，生成 24 kHz 单声道 16-bit 音频。</span></li>
+                <li><span><b>复制到存储卡并试听</b>：将文件复制到存储卡根目录的 `SHUTTER_SFX\`，在相机「快门音效设置」中刷新列表、选择并试听。</span></li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>五、固化入口（Beta，高风险）</h2>
+              <ol className="manual-list">
+                <li><b>先确认必要性</b>：固化会把开机入口写入闪存，之后开机自动加载（仍需 SD 卡上的插件文件）。常规使用推荐内存注入。</li>
+                <li><b>只读检查</b>：在「一键注入」页展开「高级操作」，先点「检查固化状态（只读）」查看相机现状。</li>
+                <li><b>双重授权</b>：阅读全部风险提示后勾选确认框，并输入「确认固化」；再按需勾选「完成后还原驱动」（不勾选时弹窗询问）。</li>
+                <li><b>执行安装</b>：点「执行固化安装」并确认写入清单；程序先全盘备份并做内存自检，自检失败零写入中止。</li>
+                <li><b>冷重启生效</b>：安装完成后彻底冷重启（拔插电池或关机重启），菜单第 7 页将显示「一键注入」。</li>
+                <li><b>拷贝卡文件</b>：安装成功会弹窗询问打开 sd_card 文件夹（也可点独立按钮），将其中所有文件复制到 SD 卡根目录。</li>
+                <li><b>回滚</b>：需要撤销时在同一面板完成双重授权后点「回滚固化入口」。</li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>六、注入文件更新</h2>
+              <ol className="manual-steps">
+                <li><span><b>检查更新</b>：在「状态与更新」页点「检查更新」，应用比对 GitHub 上的注入文件哈希（插件、滤镜模块、脚本与卡包）。</span></li>
+                <li><span><b>下载更新</b>：有新版时点「下载更新」；程序先全部下载并校验、再统一替换，失败自动恢复旧版本。请保持联网，界面改版仍需重新下载安装包覆盖。</span></li>
+              </ol>
+            </section>
+
+            <section className="card panel manual-sec">
+              <h2>七、失败处理</h2>
+              <ol className="manual-steps">
+                <li><span><b>先看红色卡片</b>：标题为结论，处理建议为下一步操作；按建议处理后点「重新尝试」。</span></li>
+                <li><span><b>再看日志</b>：点「查看详细日志」展开底部日志区，最近的错误在末尾；把日志完整复制反馈给开发者最有帮助。</span></li>
+                <li><span><b>不要反复强行重试</b>：同一错误连续失败两次以上，请先按卡片建议逐项排查（连接、模式、电量、驱动恢复），仍不行再反馈日志。</span></li>
+              </ol>
             </section>
           </>
         )}

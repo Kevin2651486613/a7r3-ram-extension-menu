@@ -273,8 +273,22 @@ def install_libusb0_for_pid(
             **_HIDDEN_SUBPROCESS_KW,
         )
 
-    deadline = time.time() + 15.0
+    # wdi-simple reports success as soon as the driver package is staged;
+    # Windows may not bind it until the device is re-enumerated. Force a
+    # PnP scan, and restart the matching device node once if it is still
+    # showing a different/no service, then keep polling for the binding.
+    try:
+        subprocess.run(
+            ["pnputil", "/scan-devices"],
+            capture_output=True, text=True, timeout=60,
+            **_HIDDEN_SUBPROCESS_KW,
+        )
+    except Exception:
+        pass
+
+    deadline = time.time() + 30.0
     bound = False
+    restarted: set[str] = set()
     while time.time() < deadline:
         devs = list_sony_pnp_devices()
         if any(
@@ -287,6 +301,25 @@ def install_libusb0_for_pid(
         ):
             bound = True
             break
+        for d in devs:
+            inst = d.get("instance_id") or ""
+            if (
+                d["present"]
+                and d["vid"] == vid
+                and d["pid"] == pid
+                and d.get("service_lower") != "libusb0"
+                and inst
+                and inst not in restarted
+            ):
+                restarted.add(inst)
+                try:
+                    subprocess.run(
+                        ["pnputil", "/restart-device", inst],
+                        capture_output=True, text=True, timeout=60,
+                        **_HIDDEN_SUBPROCESS_KW,
+                    )
+                except Exception:
+                    pass
         time.sleep(0.5)
 
     if res.returncode != 0 and not bound:

@@ -272,6 +272,12 @@ def format_error(exc: Exception) -> str:
         return f"[!] {msg}"
     if "no sony device found" in low:
         return "[!] 未检测到 Sony 相机：请确认相机已开机、USB 线已连接且处于大容量存储 (MSC) 或服务模式。"
+    if "绑定到 libusb0" in msg or "wdi-simple.exe 安装" in low or "安装临时 libusb" in low:
+        return (
+            "[!] 临时驱动未绑定成功：驱动安装程序已运行，但 Windows 未把临时驱动绑到相机设备上。\n"
+            f"     原始信息: {msg}\n"
+            "     请拔下数据线重新插入（直连，不要经扩展坞），等设备重新识别后再重试；若反复失败，先点「恢复驱动」再重新注入。"
+        )
     if "timed out waiting for service mode" in low or "timeout" in low or "libusb" in low:
         return f"[!] USB 通信超时或断开，请检查数据线或重新插拔后再试。\n     原始信息: {msg}"
     return f"[!] 操作失败: {msg}"
