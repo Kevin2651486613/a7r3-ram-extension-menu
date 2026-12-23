@@ -40,6 +40,49 @@ import a7r3_addon_console as con  # noqa: E402
 import nf10_backup  # noqa: E402
 import preload_write  # noqa: E402
 
+# --- Guarded-session integration (desktop app) ---
+# Standalone sessions assume libusb0 is already bound (e.g. right after
+# one-click --keep-driver). Mirror the one-click / guarded-status flow:
+# pre-bind the temporary driver with SonyDriverGuard, and bind the freshly
+# appeared service-mode device while switching MSC -> Service Mode via
+# the on_wait_senser callback. Without this, a camera still on the stock
+# Mass Storage driver cannot receive the service-mode switch commands.
+from contextlib import contextmanager as _contextmanager  # noqa: E402
+
+try:
+    from win_usb_driver import SonyDriverGuard as _SonyDriverGuard
+    from win_usb_driver import ensure_service_mode_driver_ready as _ensure_senser_ready
+except Exception:  # non-Windows dev hosts
+    _SonyDriverGuard = None
+    _ensure_senser_ready = None
+
+_seen_senser: set[int] = set()
+
+
+def _wait_for_senser() -> None:
+    if _ensure_senser_ready is not None:
+        _ensure_senser_ready(_seen_senser)
+
+
+_orig_open_service_session = con.open_service_session
+
+
+def _open_service_session_guarded(force=False, on_wait_senser=None, **kw):
+    cb = on_wait_senser or (_wait_for_senser if con.is_windows_host() else None)
+    return _orig_open_service_session(force=force, on_wait_senser=cb, **kw)
+
+
+con.open_service_session = _open_service_session_guarded
+
+
+@_contextmanager
+def _driver_guard(auto_restore: bool):
+    if _SonyDriverGuard is None or not con.is_windows_host():
+        yield
+        return
+    with _SonyDriverGuard(auto_restore=auto_restore):
+        yield
+
 ZERO64_MD5 = hashlib.md5(b"\x00" * 64).hexdigest()  # 3b5d3c7d207e37dceeedd301e35e2e58
 PRELOAD_CONTENT_MD5 = hashlib.md5(preload_write.PRE_TEXT).hexdigest()  # b13763903d79b09119859753db505369
 NF5_DEV = "/dev/nflasha5"
@@ -364,6 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--skip-backup", action="store_true", help="跳过 nflasha10 全盘备份（仅限已有有效备份时）")
     ap.add_argument("--approved-flash", action="store_true", help="跳过交互 YES 确认，直接执行闪存写入")
     ap.add_argument("--reboot", action="store_true", help="install 完成后自动执行 /bin/busybox reboot")
+    ap.add_argument("--restore-driver-after", action="store_true", help="完成后还原原厂 USB 驱动（默认保持临时驱动绑定）")
     ap.add_argument("--force", action="store_true", help="忽略 PID/环境告警（谨慎使用）")
     args = ap.parse_args(argv)
 
@@ -371,51 +415,55 @@ def main(argv: list[str] | None = None) -> int:
         if not confirm_risk_before_start(args.approved_flash):
             print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
             return 0
-        return cmd_install(args)
+        with _driver_guard(auto_restore=args.restore_driver_after):
+            return cmd_install(args)
 
     if args.action == "check":
         want_md5 = None
         if preload_write.LIB.is_file():
             want_md5 = hashlib.md5(preload_write.LIB.read_bytes()).hexdigest()
-        driver_ctx, _, sh = con.open_service_session(force=args.force)
-        try:
-            print_status(collect_status(sh, want_lib_md5=want_md5), want_lib_md5=want_md5)
-            return 0
-        finally:
-            driver_ctx.__exit__(None, None, None)
+        with _driver_guard(auto_restore=True):
+            driver_ctx, _, sh = con.open_service_session(force=args.force)
+            try:
+                print_status(collect_status(sh, want_lib_md5=want_md5), want_lib_md5=want_md5)
+                return 0
+            finally:
+                driver_ctx.__exit__(None, None, None)
 
     if args.action == "zero-wbi":
         if not confirm_risk_before_start(args.approved_flash):
             print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
             return 0
-        driver_ctx, backend, sh = con.open_service_session(force=args.force)
-        try:
-            if check_nflasha5_head64_md5(sh) == ZERO64_MD5:
-                print(f"[OK] {NF5_DEV} 头部 64 字节已为全零 (md5={ZERO64_MD5})。")
+        with _driver_guard(auto_restore=True):
+            driver_ctx, backend, sh = con.open_service_session(force=args.force)
+            try:
+                if check_nflasha5_head64_md5(sh) == ZERO64_MD5:
+                    print(f"[OK] {NF5_DEV} 头部 64 字节已为全零 (md5={ZERO64_MD5})。")
+                    return 0
+                if not confirm_flash("备份并清零 /dev/nflasha5 头部 64 字节（防 WBI 覆盖）", args.approved_flash):
+                    print("[*] 已取消。")
+                    return 0
+                zero_nflasha5_head64(backend, sh, BACKUP_DIR)
                 return 0
-            if not confirm_flash("备份并清零 /dev/nflasha5 头部 64 字节（防 WBI 覆盖）", args.approved_flash):
-                print("[*] 已取消。")
-                return 0
-            zero_nflasha5_head64(backend, sh, BACKUP_DIR)
-            return 0
-        finally:
-            driver_ctx.__exit__(None, None, None)
+            finally:
+                driver_ctx.__exit__(None, None, None)
 
     if args.action == "restore":
         if not confirm_risk_before_start(args.approved_flash):
             print("[*] 未确认风险提示，已安全退出（未连接相机，未做任何改动）。")
             return 0
-        driver_ctx, _, sh = con.open_service_session(force=args.force)
-        try:
-            if not confirm_flash("删除 /etc/ld.so.preload 与 /etc/A7R3PRE.SO（回滚固化入口）", args.approved_flash):
-                print("[*] 已取消。")
+        with _driver_guard(auto_restore=True):
+            driver_ctx, _, sh = con.open_service_session(force=args.force)
+            try:
+                if not confirm_flash("删除 /etc/ld.so.preload 与 /etc/A7R3PRE.SO（回滚固化入口）", args.approved_flash):
+                    print("[*] 已取消。")
+                    return 0
+                res = preload_write.run_stage(sh, "restore")
+                print(res)
+                print("[+] 已回滚固化入口；请冷重启彻底卸载。nflasha5 保持全零冷启动仍可正常使用。")
                 return 0
-            res = preload_write.run_stage(sh, "restore")
-            print(res)
-            print("[+] 已回滚固化入口；请冷重启彻底卸载。nflasha5 保持全零冷启动仍可正常使用。")
-            return 0
-        finally:
-            driver_ctx.__exit__(None, None, None)
+            finally:
+                driver_ctx.__exit__(None, None, None)
 
     if args.action == "reboot":
         driver_ctx, _, sh = con.open_service_session(force=args.force)

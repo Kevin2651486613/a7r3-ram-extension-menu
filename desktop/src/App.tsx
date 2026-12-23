@@ -599,6 +599,7 @@ export default function App() {
       const r = await backendCall("persistent_entry", {
         action,
         approved_flash: writeActions,
+        restore_after: restoreChosen,
       });
       const code = r?.exit_code;
       if (code !== undefined && code !== null && code !== 0) {
@@ -609,13 +610,7 @@ export default function App() {
       }
       pushLog(action === "check" ? "固化状态检查完成。" : "固化操作完成。", "ok");
       if (r?.output_tail) pushLog(r.output_tail.split("\n").slice(-12).join("\n"));
-      if (action === "install") {
-        if (restoreChosen) {
-          pushLog("正在还原原厂驱动…");
-          await run("restore_driver", "恢复驱动");
-        }
-        await offerSdCardFolder();
-      }
+      if (action === "install") await offerSdCardFolder();
       return r;
     } catch (err) {
       const f = explainText(String(err));
@@ -1469,6 +1464,7 @@ export default function App() {
             <section className="card panel manual-sec">
               <h2>五、固化入口（Beta，高风险）</h2>
               <ol className="manual-list">
+                <li><b>保持连接等待自动切换</b>：程序会自动临时切换驱动并把相机切入服务模式；若相机当前为大容量存储模式，请保持开机与数据线连接等待，不要中途拔线或反复插拔。</li>
                 <li><b>先确认必要性</b>：固化会把开机入口写入闪存，之后开机自动加载（仍需 SD 卡上的插件文件）。常规使用推荐内存注入。</li>
                 <li><b>只读检查</b>：在「一键注入」页展开「高级操作」，先点「检查固化状态（只读）」查看相机现状。</li>
                 <li><b>双重授权</b>：阅读全部风险提示后勾选确认框，并输入「确认固化」；再按需勾选「完成后还原驱动」（不勾选时弹窗询问）。</li>

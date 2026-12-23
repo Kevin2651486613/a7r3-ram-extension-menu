@@ -262,6 +262,10 @@ FAILURE_PATTERNS = [
      "写入闪存后回读校验不一致",
      "文件已写入相机，但回读校验的 MD5 与预期不符，程序已中止后续步骤。常见原因是目标分区空间不足或不可写，数据未能真正写入。",
      "请先确认相机内部分区可用空间（见指引），或直接改用内存注入（不写闪存）；已写入若不完整，可能在 /etc 留有不完整文件，请勿强制继续固化。"),
+    (r"仍使用 Windows 原生存储驱动|无法直接发送 Service Mode 控制指令",
+     "相机未进入服务模式",
+     "相机当前仍在大容量存储模式下使用原厂驱动，程序无法发送进入服务模式的控制指令，已在写入闪存前中止，未修改相机闪存内容。",
+     "请点击「重新尝试」：程序会自动临时切换驱动并进入服务模式，请保持相机开机与数据线连接、不要中途拔线；若反复失败，请先执行一次「真机一键注入」后再执行固化。"),
     (r"urlopen error|HTTP Error|rate limit|WinError 10060|WinError 10054|Name or service not known|Temporary failure in name resolution|Failed to establish a new connection|检查更新失败|更新失败",
      "无法连接 GitHub，更新下载失败",
      "当前计算机无法访问 GitHub 以下载最新注入文件，可能是网络未连接或访问频率受限。",
@@ -983,6 +987,8 @@ class Sidecar:
             argv.append("--approved-flash")
         if params.get("reboot") and action == "install":
             argv.append("--reboot")
+        if params.get("restore_after") and action == "install":
+            argv.append("--restore-driver-after")
         code, lines = self.run_streaming_collect(argv, timeout=1800)
         result = {"exit_code": code, "action": action,
                   "output_tail": "\n".join(lines[-40:])}
