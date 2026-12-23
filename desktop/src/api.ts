@@ -36,7 +36,7 @@ const DEMO_STEPS = [
 /** Browser-preview fallback: simulates the sidecar so the UI can be
  *  previewed without the Tauri shell. Real hardware methods are disabled. */
 async function browserCall(method: string, _params: any): Promise<any> {
-  if (method === "ping") return { pong: true, version: "0.1.0 (browser preview)" };
+  if (method === "ping") return { pong: true, version: "0.1.1 (browser preview)" };
   if (method === "check_env") {
     return {
       python: "browser preview",
@@ -104,6 +104,16 @@ async function browserCall(method: string, _params: any): Promise<any> {
   if (method === "update_apply") {
     emit({ event: "log", data: { line: "[预览] 浏览器模式不下载更新，桌面应用中会从 GitHub 拉取最新注入文件。" } });
     return { exit_code: 0, up_to_date: true, updated: [], latest_sha: "预览" };
+  }
+  if (method === "sd_card") {
+    if (_params?.action === "open") {
+      emit({ event: "log", data: { line: "[预览] 桌面应用中会打开 sd_card 文件夹。" } });
+      return { exit_code: 0, opened: true, path: "sd_card（预览）" };
+    }
+    return { exit_code: 0, path: "sd_card（预览）", exists: true, entries: [
+      { name: "A7R3EXT", is_dir: true, size: 715000 },
+      { name: "LUT", is_dir: true, size: 57000 },
+    ] };
   }
   if (method === "persistent_entry") {
     emit({ event: "log", data: { line: "[预览] 浏览器模式不连接相机：固化操作（Beta）仅在桌面应用中执行。" } });

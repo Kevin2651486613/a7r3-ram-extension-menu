@@ -38,6 +38,7 @@ Write-Host '[*] Copying prebuilt/ and src/...'
 Copy-Tree (Join-Path $repoRoot 'prebuilt') (Join-Path $stage 'prebuilt')
 Copy-Tree (Join-Path $repoRoot 'src') (Join-Path $stage 'src')
 Copy-Tree (Join-Path $repoRoot 'lut_cubes') (Join-Path $stage 'lut_cubes')
+Copy-Tree (Join-Path $repoRoot 'sd_card') (Join-Path $stage 'sd_card')
 New-Item -ItemType Directory -Path (Join-Path $stage 'docs') -Force | Out-Null
 Copy-Item (Join-Path $repoRoot 'docs\OPERATION_MANUAL.md') (Join-Path $stage 'docs') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $repoRoot 'docs\OPERATION_MANUAL_BEGINNER.md') (Join-Path $stage 'docs') -ErrorAction SilentlyContinue

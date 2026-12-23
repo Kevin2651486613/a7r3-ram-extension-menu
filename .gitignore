@@ -1,6 +1,5 @@
 # Build outputs & compiled binaries
 build/
-sd_card/
 *.so
 !prebuilt/
 !prebuilt/demo_native_tab7_ram.so
@@ -14,6 +13,12 @@ sd_card/
 !tools/camera_dump/nf10_dump.elf
 *.bin
 !prebuilt/default-18.bin
+# Shipped SD-card pack (desktop bundle resource; keep in sync with export_sd_pack output)
+!sd_card/A7R3EXT/PLUGIN.SO
+!sd_card/A7R3EXT/FL4.KO
+!sd_card/A7R3EXT/LUT_PRB.KO
+!sd_card/A7R3EXT/*.BIN
+!sd_card/LUT/*.bin
 *.out
 
 # Local developer paths & generated/proprietary local headers (NEVER commit)

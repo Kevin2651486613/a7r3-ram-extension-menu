@@ -598,6 +598,7 @@ export default function App() {
       }
       pushLog(action === "check" ? "固化状态检查完成。" : "固化操作完成。", "ok");
       if (r?.output_tail) pushLog(r.output_tail.split("\n").slice(-12).join("\n"));
+      if (action === "install") await offerSdCardFolder();
       return r;
     } catch (err) {
       const f = explainText(String(err));
@@ -606,6 +607,33 @@ export default function App() {
       return null;
     } finally {
       setPersistBusy(false);
+    }
+  }
+
+  async function openSdCardFolder() {
+    try {
+      const r = await backendCall("sd_card", { action: "open" });
+      if (r?.opened) {
+        pushLog(`已打开文件夹：${r.path}。请将其中所有文件复制到 SD 卡根目录。`, "ok");
+      } else {
+        pushLog(`打开文件夹失败：${r?.output_tail ?? "未知错误"}`, "err");
+      }
+      return r;
+    } catch (err) {
+      pushLog(`打开文件夹失败：${explainText(String(err)).title}`, "err");
+      return null;
+    }
+  }
+
+  async function offerSdCardFolder() {
+    try {
+      const info = await backendCall("sd_card", { action: "info" });
+      if (!info?.exists) return;
+      const names = (info.entries ?? []).map((e: any) => e.name).join("、") || "（空）";
+      const msg = `固化安装流程已完成。\n\n接下来请将以下文件夹内的所有文件复制到 SD 卡根目录：\n${info.path}\n\n文件夹包含：${names}。\n\n是否立即打开该文件夹？`;
+      if (window.confirm(msg)) await openSdCardFolder();
+    } catch {
+      // Non-fatal: the standalone button remains available in the Beta panel.
     }
   }
 
@@ -948,6 +976,9 @@ export default function App() {
                   <button type="button" className="btn" disabled={persistBusy} onClick={() => persistentAction("check")}>
                     {persistBusy ? "处理中…" : "检查固化状态（只读）"}
                   </button>
+                  <button type="button" className="btn" disabled={persistBusy} onClick={() => openSdCardFolder()}>
+                    打开 SD 卡文件夹
+                  </button>
                   <button type="button" className="btn danger" disabled={persistBusy || !persistReady} onClick={() => persistentAction("install")}>
                     执行固化安装
                   </button>
@@ -956,7 +987,7 @@ export default function App() {
                   </button>
                 </div>
                 <p className="muted beta-hint">
-                  未完成双重授权时，写入操作按钮不可用。固化完成后请冷重启（拔插电池或关机重启），菜单将显示「一键注入」入口。
+                  未完成双重授权时，写入操作按钮不可用。固化完成后请冷重启（拔插电池或关机重启），菜单将显示「一键注入」入口。也可随时点击「打开 SD 卡文件夹」，将其中所有文件复制到 SD 卡根目录。
                 </p>
               </div>
             </details>

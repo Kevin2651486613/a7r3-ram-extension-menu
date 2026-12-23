@@ -45,6 +45,8 @@ def _update_wanted(path: str) -> bool:
     from disk (script dispatch + imports). Everything else is untouched."""
     if path.startswith("prebuilt/"):
         return True
+    if path.startswith("sd_card/"):
+        return True
     if path.startswith("tools/") and path.endswith(".py"):
         return True
     if path in ("tools/a7r3_hw_cal.json", "tools/win_driver/wdi-simple.exe"):
@@ -418,7 +420,7 @@ class Sidecar:
 
     # ---------- methods ----------
     def m_ping(self, params):
-        return {"pong": True, "version": "0.1.0", "root": str(self.root)}
+        return {"pong": True, "version": "0.1.1", "root": str(self.root)}
 
     def m_check_env(self, params):
         items = []
@@ -988,6 +990,37 @@ class Sidecar:
             result["failure"] = explain_failure("\n".join(lines))
         return result
 
+    def m_sd_card(self, params):
+        """Shipped SD-card pack helpers for the persistent-entry Beta flow.
+
+        action=info -> {path, exists, entries:[{name, is_dir, size}]}
+        action=open -> open the folder in Explorer, returns {opened, path}
+        """
+        folder = self.root / "sd_card"
+        action = str(params.get("action") or "info")
+        if action == "open":
+            if not folder.is_dir():
+                return {"exit_code": 2, "opened": False, "path": str(folder),
+                        "output_tail": f"未找到 SD 卡文件夹：{folder}"}
+            try:
+                subprocess.Popen(["explorer.exe", str(folder)], close_fds=True)
+            except Exception as exc:
+                return {"exit_code": 1, "opened": False, "path": str(folder),
+                        "output_tail": f"打开文件夹失败：{exc}"}
+            log(f"[SD卡] 已打开文件夹：{folder}")
+            return {"exit_code": 0, "opened": True, "path": str(folder)}
+        entries = []
+        if folder.is_dir():
+            for child in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+                if child.is_dir():
+                    size = sum(f.stat().st_size for f in child.rglob("*") if f.is_file())
+                    entries.append({"name": child.name, "is_dir": True, "size": size})
+                else:
+                    entries.append({"name": child.name, "is_dir": False,
+                                    "size": child.stat().st_size})
+        return {"exit_code": 0, "path": str(folder), "exists": folder.is_dir(),
+                "entries": entries}
+
     def m_quit_plugin(self, params):
         code, output = self._run_with_driver_fallback("quit", "quit")
         result = {"exit_code": code}
@@ -1010,6 +1043,7 @@ class Sidecar:
             "restore_driver": self.m_restore_driver,
             "quit_plugin": self.m_quit_plugin,
             "persistent_entry": self.m_persistent,
+            "sd_card": self.m_sd_card,
             "update_check": self.m_update_check,
             "update_apply": self.m_update_apply,
         }
@@ -1080,7 +1114,7 @@ def main():
     emit("ready", {"methods": ["ping", "check_env", "demo", "lut_scan", "lut_convert",
                                 "sfx_probe", "sfx_convert", "one_click",
                                 "status", "lut_stat", "restore_driver", "quit_plugin",
-                                "persistent_entry",
+                                "persistent_entry", "sd_card",
                                 "update_check", "update_apply"]})
     for line in sys.stdin:
         line = line.strip()

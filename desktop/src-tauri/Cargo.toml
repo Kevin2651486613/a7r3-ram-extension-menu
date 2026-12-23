@@ -1,6 +1,6 @@
 [package]
 name = "a7r3-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "A7R3 pure-RAM extension menu desktop console (Tauri shell + Python sidecar)"
 authors = ["Kevin2651486613"]
 edition = "2021"
