@@ -5,7 +5,7 @@ Key detail: construct SonySenserAuthDevice BEFORE claiming interface 0. UsbDevic
 calls reset(), and on Darwin is_kernel_driver_active() returns true once our own user client
 is attached; the failed detach attempt then raises LIBUSB_ERROR_ACCESS.
 """
-import os, sys, time, traceback
+import os, sys, time
 SDK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(SDK, "tools", "vendor"))
 import usb.util

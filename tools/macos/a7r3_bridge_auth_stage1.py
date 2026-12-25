@@ -1,4 +1,4 @@
-import os, socket, sys, time, traceback
+import os, socket, sys, time
 SDK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(SDK, "tools", "vendor"))
 from pmca.usb.sony import SonySenserAuthDevice

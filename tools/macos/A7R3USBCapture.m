@@ -4,10 +4,10 @@
 #include <dirent.h>
 #include <errno.h>
 #include <spawn.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <sys/wait.h>
 #include <unistd.h>
-
-extern char **environ;
 
 static void perr(NSString *tag, NSError *e) {
     if (e) printf("%s error: %s\n", tag.UTF8String, e.description.UTF8String);
@@ -123,18 +123,25 @@ static int capture_test(void) {
 static int prompt_mode(void) {
     FILE *f = fopen("/tmp/a7r3_tcc_prompt.log", "w");
     if (f) { fprintf(f, "prompt mode start uid=%d euid=%d\n", getuid(), geteuid()); fflush(f); }
-    const char *paths[] = {"/Volumes/NO NAME", "/Volumes/Untitled", NULL};
-    for (int i = 0; paths[i]; i++) {
-        errno = 0;
-        DIR *d = opendir(paths[i]);
-        int e = errno;
-        if (f) { fprintf(f, "opendir %s -> %s errno=%d\n", paths[i], d ? "OK" : strerror(e), e); fflush(f); }
-        if (d) {
-            struct dirent *ent;
-            int count = 0;
-            while ((ent = readdir(d)) && count < 5) { if (f) fprintf(f, "  entry: %s\n", ent->d_name); count++; }
-            closedir(d);
+    DIR *vols = opendir("/Volumes");
+    if (vols) {
+        struct dirent *ve;
+        while ((ve = readdir(vols))) {
+            if (ve->d_name[0] == '.') continue;
+            char vpath[PATH_MAX];
+            snprintf(vpath, sizeof(vpath), "/Volumes/%s", ve->d_name);
+            errno = 0;
+            DIR *d = opendir(vpath);
+            int e = errno;
+            if (f) { fprintf(f, "opendir %s -> %s errno=%d\n", vpath, d ? "OK" : strerror(e), e); fflush(f); }
+            if (d) {
+                struct dirent *ent;
+                int count = 0;
+                while ((ent = readdir(d)) && count < 5) { if (f) fprintf(f, "  entry: %s\n", ent->d_name); count++; }
+                closedir(d);
+            }
         }
+        closedir(vols);
     }
     if (f) { fprintf(f, "prompt mode done\n"); fclose(f); }
     return 0;
@@ -144,10 +151,12 @@ static int spawn_mode(void) {
     pid_t pid;
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/tmp/a7r3_capture_spawn.log", O_WRONLY|O_CREAT|O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/tmp/a7r3_capture_spawn.log",
+                                     O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
     char *args[] = {"/tmp/a7r3_suid_capture", "capture", NULL};
-    int rc = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+    char *envp[] = {"PATH=/usr/bin:/bin", NULL};
+    int rc = posix_spawn(&pid, args[0], &actions, NULL, args, envp);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) return 10;
     int status = 0; waitpid(pid, &status, 0);

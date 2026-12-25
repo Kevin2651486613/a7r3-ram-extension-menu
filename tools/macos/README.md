@@ -15,12 +15,12 @@
 ## 组件
 
 - `A7R3USBCapture.m`：编译为 `A7R3 USB Capture.app`（`LSUIElement`）。
-  - `prompt` 模式：以普通用户身份打开相机存储卷，触发 macOS 的“可移动卷”TCC 授权弹窗，用户点“允许”。
-  - `spawn` 模式：以普通用户启动后，通过 `posix_spawn` 启动 setuid-root 的 `/tmp/a7r3_suid_capture`，使 root 子进程继承该 App 的 TCC 授权链。
+  - `prompt` 模式：以普通用户身份遍历 `/Volumes/*` 并访问各卷，触发 macOS 的“可移动卷”TCC 授权弹窗，用户点“允许”。
+  - `spawn` 模式：以普通用户启动后，通过 `posix_spawn` 以最小环境启动 setuid-root 的 `/tmp/a7r3_suid_capture`（日志以 `O_NOFOLLOW` 打开），使 root 子进程继承该 App 的 TCC 授权链。
   - 无参数：只读捕获测试（打印设备/接口/端点并恢复设备），用于验证环境。
 - `a7r3_bridge_helper.m`：setuid-root 桥接助手（安装为 `/tmp/a7r3_suid_capture`，owner root，mode 4755）。
-  - 读取 `/tmp/a7r3_bridge_config`（第一行 `0x0bff` / `0x0336` / `0x02a9`，第二行以 `/tmp/a7r3_bridge` 开头的 socket 路径）。仅接受“调用用户所有、非符号链接、组/其他不可写”的配置文件。
-  - 用 `IOUSBHostObjectInitOptionsDeviceCapture` 捕获指定产品 ID 的 Sony 设备，`configureWithValue:1 matchInterfaces:NO`，打开 interface 0，取 bulk pipe `0x81`(IN) / `0x02`(OUT)，在 Unix socket 上提供 `CTRL/CTRLIN/BULKOUT/BULKIN/PING/CLOSE` 行协议（socket 仅属主可读写）。
+  - 固定目标设备为 `054c:0bff`、固定 socket 为 `/tmp/a7r3_bridge.sock`，不读取任何外部配置文件，因此不存在路径穿越或配置文件 TOCTOU 问题。
+  - 用 `IOUSBHostObjectInitOptionsDeviceCapture` 捕获设备，`configureWithValue:1 matchInterfaces:NO`，打开 interface 0，取 bulk pipe `0x81`(IN) / `0x02`(OUT)，在 Unix socket 上提供 `CTRL/CTRLIN/BULKOUT/BULKIN/PING/CLOSE` 行协议。socket 建于 `/tmp` 后校验为 root 所有的 socket 文件，再 `lchown` 给调用用户并 `chmod 0600`（仅调用用户可读写）。
 - `a7r3_bridge_auth_stage1.py`：连接桥接 socket，用项目的 `SonySenserAuthDevice` 对 `054c:0bff` 完成认证；相机会重新枚举为 `054c:0336`（Service Mode）。
 - `mac_service_auth_stage2.py`：在 `0336` 上通过 libusb 访问。**必须先构造 `SonySenserAuthDevice(d.driver)` 再 `claim_interface(0)`**：`UsbDevice.__init__` 会调用 `reset()`，而在 Darwin 上我们自己的 user client 会让 `is_kernel_driver_active()` 返回 True，随后 detach 会报 `LIBUSB_ERROR_ACCESS`。构造完成后再 `claim_interface(0)`、`start()/authenticate()`、`setTerminalEnable(True)`，并用 `readHasp()` 验证。
 - `app-template/`：App 的 `Info.plist` 与 entitlements 模板（普通占位 bundle id `com.example.a7r3usbcapture`）。
@@ -51,7 +51,6 @@ sudo install -o root -g wheel -m 4755 /tmp/a7r3_bridge_helper /tmp/a7r3_suid_cap
 open -a "$APP" --args prompt
 
 # 4) 相机处于 Mass Storage（054c:0bff）时切换到 Service Mode
-printf '0x0bff\n/tmp/a7r3_bridge.sock\n' > /tmp/a7r3_bridge_config
 open -a "$APP" --args spawn
 python3 tools/macos/a7r3_bridge_auth_stage1.py
 
@@ -83,6 +82,6 @@ with importDriver("libusb") as drv:
 - 环境：Apple M2 Pro、macOS 27.3、SIP 开启、Python 3.10.17、PyUSB 1.3.1；相机 ILCE-7RM3 固件 3.10。
 - `init-camera` 成功（exit 0），3 个依赖库通过 MD5 校验；`deploy` v3.2 成功，15 项钩子 `[OK]`。
 - TCC 授权与 App 的签名/路径绑定：重新编译或移动 App 后需要重新触发一次“可移动卷”弹窗授权。App 的 bundle id 可自行修改，只要签名时 `--identifier`、Info.plist 保持一致。
-- 目前只支持上述 Sony 设备 ID 和 4 个 bulk 端点（`0x81/0x02`），实验性代码，按现状提供，建议仅在测试相机上使用。
-- **用完请删除临时 setuid 助手**：`sudo rm -f /tmp/a7r3_suid_capture`；同时可删除 App 与系统设置中的对应 TCC 记录。
+- 目前只支持 `054c:0bff`（桥接阶段）以及上述端点中的 bulk `0x81`(IN) / `0x02`(OUT)，实验性代码，按现状提供，建议仅在测试相机上使用。
+- **用完请删除临时 setuid 助手**：`sudo rm -f /tmp/a7r3_suid_capture`；同时建议清理 `/tmp/a7r3_bridge.sock`、`/tmp/a7r3_capture_spawn.log`、`/tmp/a7r3_spawn_done.log`、`/tmp/a7r3_tcc_prompt.log`，以及 App 与系统设置中对应的 TCC 记录。
 - 本目录不包含 Sony 固件或任何预编译产物；需要本机安装 Xcode Command Line Tools（clang、IOUSBHost/IOKit 框架）。

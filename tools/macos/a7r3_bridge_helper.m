@@ -9,8 +9,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 
-static char SOCK_PATH[256] = "/tmp/a7r3_bridge.sock";
-static unsigned PRODUCT_ID = 0x0bff;
+static const char SOCK_PATH[] = "/tmp/a7r3_bridge.sock";
+static const unsigned PRODUCT_ID = 0x0bff;
 
 static void perr(NSString *tag, NSError *e) {
     if (e) printf("%s error: %s\n", tag.UTF8String, e.description.UTF8String);
@@ -23,18 +23,19 @@ static int hexval(int c) {
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
-static size_t parse_hex(const char *s, uint8_t **out) {
+static ssize_t parse_hex(const char *s, uint8_t **out) {
     size_t len = strlen(s);
-    if (len % 2) return 0;
+    if (len % 2) return -1;
     size_t n = len / 2;
     uint8_t *buf = (uint8_t *)malloc(n ? n : 1);
+    if (!buf) return -1;
     for (size_t i = 0; i < n; i++) {
         int hi = hexval(s[2*i]), lo = hexval(s[2*i+1]);
-        if (hi < 0 || lo < 0) { free(buf); return 0; }
+        if (hi < 0 || lo < 0) { free(buf); return -1; }
         buf[i] = (uint8_t)((hi << 4) | lo);
     }
     *out = buf;
-    return n;
+    return (ssize_t)n;
 }
 static void print_hex(const uint8_t *b, size_t n, FILE *f) {
     static const char *H = "0123456789abcdef";
@@ -66,6 +67,8 @@ static int find_and_capture(IOUSBHostDevice **outDev, IOUSBHostInterface **outIn
                                                       interestHandler:nil];
     perr(@"dev init", err);
     if (!dev) { IOObjectRelease(svc); return 3; }
+    IOObjectRelease(svc);
+    svc = 0;
     err = nil;
     if (![dev configureWithValue:1 matchInterfaces:NO error:&err]) {
         perr(@"configure", err); return 4;
@@ -90,7 +93,9 @@ static int find_and_capture(IOUSBHostDevice **outDev, IOUSBHostInterface **outIn
                                              interestHandler:nil];
         if (!intf) { usleep(500000); }
     }
-    if (!intf) { perr(@"intf init", err); return 6; }
+    if (!intf) { perr(@"intf init", err); IOObjectRelease(ifaceSvc); return 6; }
+    IOObjectRelease(ifaceSvc);
+    ifaceSvc = 0;
     err = nil;
     IOUSBHostPipe *epIn = [intf copyPipeWithAddress:0x81 error:&err];
     if (!epIn) { perr(@"pipe 0x81", err); return 7; }
@@ -98,46 +103,25 @@ static int find_and_capture(IOUSBHostDevice **outDev, IOUSBHostInterface **outIn
     IOUSBHostPipe *epOut = [intf copyPipeWithAddress:0x02 error:&err];
     if (!epOut) { perr(@"pipe 0x02", err); return 8; }
     *outDev = dev; *outIntf = intf; *outIn = epIn; *outOut = epOut;
-    io_service_t isvc = ifaceSvc; // released later by caller? keep; not critical
     return 0;
 }
 
-static void read_config(void) {
-    struct stat st;
-    /* Config is written by the invoking (unprivileged) user in /tmp; accept it only
-       when it is a regular, non-symlink file owned by that user and not writable by others. */
-    if (lstat("/tmp/a7r3_bridge_config", &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != getuid() || (st.st_mode & (S_IWGRP | S_IWOTH))) {
-        return;
-    }
-    FILE *cfg = fopen("/tmp/a7r3_bridge_config", "r");
-    if (cfg) {
-        char buf[256];
-        unsigned pid = 0;
-        if (fgets(buf, sizeof(buf), cfg)) pid = (unsigned)strtoul(buf, NULL, 0);
-        if (pid == 0x0bff || pid == 0x0336 || pid == 0x02a9) PRODUCT_ID = pid;
-        if (fgets(buf, sizeof(buf), cfg)) {
-            size_t n = strlen(buf);
-            while (n && (buf[n-1] == '\n' || buf[n-1] == '\r')) buf[--n] = 0;
-            if (n && strncmp(buf, "/tmp/a7r3_bridge", 16) == 0 && n < sizeof(SOCK_PATH)) {
-                strncpy(SOCK_PATH, buf, sizeof(SOCK_PATH)-1);
-                SOCK_PATH[sizeof(SOCK_PATH)-1] = 0;
-            }
-        }
-        fclose(cfg);
-    }
-}
-
 static int serve_loop(IOUSBHostDevice *dev, IOUSBHostInterface *intf, IOUSBHostPipe *epIn, IOUSBHostPipe *epOut) {
+    (void)intf;
     unlink(SOCK_PATH);
     int srv = socket(AF_UNIX, SOCK_STREAM, 0);
     if (srv < 0) { perror("socket"); return 20; }
     struct sockaddr_un addr; memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
-    if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) < 0) { perror("bind"); return 21; }
-    chown(SOCK_PATH, getuid(), getgid());
-    chmod(SOCK_PATH, 0600);
+    if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) < 0) { perror("bind"); close(srv); return 21; }
+    struct stat sst;
+    if (lstat(SOCK_PATH, &sst) != 0 || !S_ISSOCK(sst.st_mode) || sst.st_uid != 0) {
+        fprintf(stderr, "socket path validation failed\n"); close(srv); return 25;
+    }
+    if (lchown(SOCK_PATH, getuid(), getgid()) != 0 || chmod(SOCK_PATH, 0600) != 0) {
+        perror("protect socket"); close(srv); return 26;
+    }
     if (listen(srv, 1) < 0) { perror("listen"); return 22; }
     printf("BRIDGE_READY %s\n", SOCK_PATH); fflush(stdout);
     int c = accept(srv, NULL, NULL);
@@ -164,8 +148,9 @@ static int serve_loop(IOUSBHostDevice *dev, IOUSBHostInterface *intf, IOUSBHostP
             char *si = strtok_r(NULL, " ", &save);
             char *sd = strtok_r(NULL, " ", &save);
             if (!st || !sr || !sv || !si) { fprintf(f, "ERR args\n"); fflush(f); continue; }
-            uint8_t *buf = NULL; size_t n = 0;
-            if (sd) n = parse_hex(sd, &buf);
+            uint8_t *buf = NULL; ssize_t pn = sd ? parse_hex(sd, &buf) : 0;
+            if (pn < 0 || pn > 0xffff) { fprintf(f, "ERR hex/length\n"); fflush(f); free(buf); continue; }
+            size_t n = (size_t)pn;
             NSError *err = nil; NSUInteger nt = 0;
             IOUSBDeviceRequest req = { (uint8_t)strtoul(st, NULL, 16), (uint8_t)strtoul(sr, NULL, 16),
                                        (uint16_t)strtoul(sv, NULL, 16), (uint16_t)strtoul(si, NULL, 16),
@@ -184,6 +169,7 @@ static int serve_loop(IOUSBHostDevice *dev, IOUSBHostInterface *intf, IOUSBHostP
             char *sl = strtok_r(NULL, " ", &save);
             if (!st || !sr || !sv || !si || !sl) { fprintf(f, "ERR args\n"); fflush(f); continue; }
             NSUInteger n = strtoul(sl, NULL, 16);
+            if (n == 0 || n > 0xffff) { fprintf(f, "ERR length\n"); fflush(f); continue; }
             NSError *err = nil; NSUInteger nt = 0;
             IOUSBDeviceRequest req = { (uint8_t)strtoul(st, NULL, 16), (uint8_t)strtoul(sr, NULL, 16),
                                        (uint16_t)strtoul(sv, NULL, 16), (uint16_t)strtoul(si, NULL, 16),
@@ -196,7 +182,9 @@ static int serve_loop(IOUSBHostDevice *dev, IOUSBHostInterface *intf, IOUSBHostP
         } else if (strcmp(cmd, "BULKOUT") == 0) {
             char *sd = strtok_r(NULL, " ", &save);
             if (!sd) { fprintf(f, "ERR args\n"); fflush(f); continue; }
-            uint8_t *buf = NULL; size_t n = parse_hex(sd, &buf);
+            uint8_t *buf = NULL; ssize_t pn = parse_hex(sd, &buf);
+            if (pn <= 0 || pn > 0x200000) { fprintf(f, "ERR hex/length\n"); fflush(f); free(buf); continue; }
+            size_t n = (size_t)pn;
             NSError *err = nil; NSUInteger nt = 0;
             NSMutableData *data = [NSMutableData dataWithBytes:buf length:n];
             BOOL ok = [epOut sendIORequestWithData:data bytesTransferred:&nt completionTimeout:5.0 error:&err];
@@ -223,12 +211,10 @@ static int serve_loop(IOUSBHostDevice *dev, IOUSBHostInterface *intf, IOUSBHostP
     return 0;
 }
 
-int main(int argc, const char *argv[]) {
+int main(void) {
     @autoreleasepool {
         umask(077);
         printf("helper start uid=%d euid=%d\n", getuid(), geteuid()); fflush(stdout);
-        read_config();
-        printf("target pid=0x%x sock=%s\n", PRODUCT_ID, SOCK_PATH); fflush(stdout);
         IOUSBHostDevice *dev = nil; IOUSBHostInterface *intf = nil;
         IOUSBHostPipe *epIn = nil, *epOut = nil;
         int rc = find_and_capture(&dev, &intf, &epIn, &epOut);
