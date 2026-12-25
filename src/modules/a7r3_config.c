@@ -24,6 +24,7 @@
 #include "a7r3_staple_track.h"
 #include "a7r3_sys.h"
 #include "a7r3_video_mod.h"
+#include "a7r3_wb_ext.h"
 #include "a7r3_wifi5g.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
@@ -32,7 +33,7 @@
 #define CFG_BUILTIN_SFX     "__builtin__"
 
 #define CFG_BUF_CAP         4096u
-#define CFG_MAX_ENTRIES     64u
+#define CFG_MAX_ENTRIES     128u
 #define CFG_RAW_VAL_CAP     48u
 #define CFG_DEBOUNCE_MS     1500u
 
@@ -337,16 +338,65 @@ static void cfg_lut_item_set(const char *s)
 
 static void cfg_radial_shortcut_set(int v)
 {
-    if (v != 0 && a7r3_lut_view_get_shortcut() == v)
-        a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
-    if (v != 0 && a7r3_display_cal_get_shortcut() == v)
-        a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
-    if (v != 0 && a7r3_ev_dial_get_hold_key() == v)
-        a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
-    if (v != 0 && a7r3_focus_bracket_view_get_shortcut() == v)
-        a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+    if (v != 0 && v <= 6) {
+        if (a7r3_lut_view_get_shortcut() == v)
+            a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
+        if (a7r3_display_cal_get_shortcut() == v)
+            a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
+        if (a7r3_ev_dial_get_hold_key() == v)
+            a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
+        if (a7r3_focus_bracket_view_get_shortcut() == v)
+            a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+        if (a7r3_wb_ext_get_shortcut() == v)
+            a7r3_wb_ext_set_shortcut(0);
+    }
     a7r3_radial_menu_set_shortcut(v);
 }
+
+static void cfg_wb_shortcut_set(int v)
+{
+    if (v >= 1 && v <= 6) {
+        if (a7r3_lut_view_get_shortcut() == v)
+            a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
+        if (a7r3_display_cal_get_shortcut() == v)
+            a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
+        if (a7r3_ev_dial_get_hold_key() == v)
+            a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
+        if (a7r3_focus_bracket_view_get_shortcut() == v)
+            a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+        if (a7r3_radial_menu_get_shortcut() == v)
+            a7r3_radial_menu_set_shortcut(A7R3_RADIAL_SHORTCUT_OFF);
+    }
+    a7r3_wb_ext_set_shortcut(v);
+}
+
+#define DECL_RAD_SLOT_WRAPPERS(IDX) \
+    static int cfg_rad_slot##IDX##_get(void) { return a7r3_radial_menu_get_slot(IDX); } \
+    static void cfg_rad_slot##IDX##_set(int v) { a7r3_radial_menu_set_slot(IDX, v); }
+
+DECL_RAD_SLOT_WRAPPERS(0)
+DECL_RAD_SLOT_WRAPPERS(1)
+DECL_RAD_SLOT_WRAPPERS(2)
+DECL_RAD_SLOT_WRAPPERS(3)
+DECL_RAD_SLOT_WRAPPERS(4)
+DECL_RAD_SLOT_WRAPPERS(5)
+DECL_RAD_SLOT_WRAPPERS(6)
+DECL_RAD_SLOT_WRAPPERS(7)
+
+static int cfg_wb_strb_r_get(void) { int r = 0; a7r3_wb_ext_get_flash_bias(&r, NULL, NULL); return r; }
+static int cfg_wb_strb_b_get(void) { int b = 0; a7r3_wb_ext_get_flash_bias(NULL, &b, NULL); return b; }
+static int cfg_wb_strb_amb_get(void) { int a = 0; a7r3_wb_ext_get_flash_bias(NULL, NULL, &a); return a; }
+static void cfg_wb_strb_r_set(int v) { int b = 0, a = 0; a7r3_wb_ext_get_flash_bias(NULL, &b, &a); a7r3_wb_ext_set_flash_bias(v, b, a); }
+static void cfg_wb_strb_b_set(int v) { int r = 0, a = 0; a7r3_wb_ext_get_flash_bias(&r, NULL, &a); a7r3_wb_ext_set_flash_bias(r, v, a); }
+static void cfg_wb_strb_amb_set(int v) { int r = 0, b = 0; a7r3_wb_ext_get_flash_bias(&r, &b, NULL); a7r3_wb_ext_set_flash_bias(r, b, v); }
+
+static void cfg_wb_kelvin_set(int v) { a7r3_wb_ext_set_kelvin(v, a7r3_wb_ext_get_tint()); }
+static void cfg_wb_tint_set(int v) { a7r3_wb_ext_set_kelvin(a7r3_wb_ext_get_kelvin(), v); }
+
+static int cfg_wb_box_x_get(void) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); return (int)b.x; }
+static int cfg_wb_box_y_get(void) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); return (int)b.y; }
+static void cfg_wb_box_x_set(int v) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); a7r3_wb_ext_set_box((uint16_t)v, b.y, b.w ? b.w : 80u, b.h ? b.h : 80u); }
+static void cfg_wb_box_y_set(int v) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); a7r3_wb_ext_set_box(b.x, (uint16_t)v, b.w ? b.w : 80u, b.h ? b.h : 80u); }
 
 static void cfg_fb_shortcut_set(int v)
 {
@@ -494,7 +544,35 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("fb.group",         0, 1,  a7r3_focus_bracket_is_ready,   a7r3_focus_bracket_get_group_photos,a7r3_focus_bracket_set_group_photos),
     CFG_INT("fb.hud",           0, 1,  a7r3_focus_bracket_is_ready,   a7r3_focus_bracket_get_hud_sticky,  a7r3_focus_bracket_set_hud_sticky),
     CFG_INT("fb.shortcut",      0, 6,  cfg_fbview_ready,              a7r3_focus_bracket_view_get_shortcut, cfg_fb_shortcut_set),
-    CFG_INT("radial.shortcut",  0, 6,  cfg_radial_ready,             a7r3_radial_menu_get_shortcut,     cfg_radial_shortcut_set),
+    CFG_INT("radial.shortcut",  0, A7R3_RADIAL_SHORTCUT_COUNT - 1, cfg_radial_ready, a7r3_radial_menu_get_shortcut, cfg_radial_shortcut_set),
+    CFG_INT("radial.trigger",   0, A7R3_RAD_TRIG_COUNT - 1,        cfg_radial_ready, a7r3_radial_menu_get_trigger,  a7r3_radial_menu_set_trigger),
+    CFG_INT("radial.slot0",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot0_get, cfg_rad_slot0_set),
+    CFG_INT("radial.slot1",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot1_get, cfg_rad_slot1_set),
+    CFG_INT("radial.slot2",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot2_get, cfg_rad_slot2_set),
+    CFG_INT("radial.slot3",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot3_get, cfg_rad_slot3_set),
+    CFG_INT("radial.slot4",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot4_get, cfg_rad_slot4_set),
+    CFG_INT("radial.slot5",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot5_get, cfg_rad_slot5_set),
+    CFG_INT("radial.slot6",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot6_get, cfg_rad_slot6_set),
+    CFG_INT("radial.slot7",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot7_get, cfg_rad_slot7_set),
+
+    /* AWB Extension (wb.mode applied last so setters that auto-switch mode don't clobber it) */
+    CFG_INT("wb.shortcut",      0, 6,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_shortcut,          cfg_wb_shortcut_set),
+    CFG_INT("wb.takeover",      0, 1,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_takeover_wb,       a7r3_wb_ext_set_takeover_wb),
+    CFG_INT("wb.lock",          0, A7R3_WBL_COUNT - 1, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_lock_mode,  a7r3_wb_ext_set_lock_mode),
+    CFG_INT("wb.damp",          0, A7R3_WB_DAMP_COUNT - 1, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_damping, a7r3_wb_ext_set_damping),
+    CFG_INT("wb.kelvin",        A7R3_WB_KELVIN_MIN, A7R3_WB_KELVIN_MAX, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_kelvin, cfg_wb_kelvin_set),
+    CFG_INT("wb.tint",        -15, 15, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_tint,              cfg_wb_tint_set),
+    CFG_INT("wb.wp_assist",     0, 2,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_wp_assist,         a7r3_wb_ext_set_wp_assist),
+    CFG_INT("wb.clamp",         0, 2,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_awb_clamp,         a7r3_wb_ext_set_awb_clamp),
+    CFG_INT("wb.zone_warm",   -20, 20, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_warm,         a7r3_wb_ext_set_zone_warm),
+    CFG_INT("wb.zone_mid",    -10, 10, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_mid_gm,       a7r3_wb_ext_set_zone_mid_gm),
+    CFG_INT("wb.zone_cool",   -20, 20, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_cool,         a7r3_wb_ext_set_zone_cool),
+    CFG_INT("wb.strb_r",      -50, 50, a7r3_wb_ext_is_ready,          cfg_wb_strb_r_get,                 cfg_wb_strb_r_set),
+    CFG_INT("wb.strb_b",      -50, 50, a7r3_wb_ext_is_ready,          cfg_wb_strb_b_get,                 cfg_wb_strb_b_set),
+    CFG_INT("wb.strb_amb",    -64, 64, a7r3_wb_ext_is_ready,          cfg_wb_strb_amb_get,               cfg_wb_strb_amb_set),
+    CFG_INT("wb.box_x",         0, 640, a7r3_wb_ext_is_ready,         cfg_wb_box_x_get,                  cfg_wb_box_x_set),
+    CFG_INT("wb.box_y",         0, 426, a7r3_wb_ext_is_ready,         cfg_wb_box_y_get,                  cfg_wb_box_y_set),
+    CFG_INT("wb.mode",          0, A7R3_WB_EXT_BIAS_ONLY, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_mode,    a7r3_wb_ext_set_mode),
 
     /* Video Mod: sub-options before master enable */
     CFG_INT("vid.os",           0, 2,  a7r3_video_mod_is_ready,       a7r3_video_mod_get_os_mode,        a7r3_video_mod_set_os_mode),
@@ -751,7 +829,9 @@ void a7r3_config_tick(void)
     /* Avoid SD I/O contention during active focus bracketing or live sidebar interaction. */
     if (a7r3_focus_bracket_is_running() ||
         a7r3_lut_view_is_open() ||
-        a7r3_display_cal_is_view_open()) {
+        a7r3_display_cal_is_view_open() ||
+        a7r3_wb_ext_is_view_open() ||
+        a7r3_radial_menu_is_cfg_open()) {
         return;
     }
 
