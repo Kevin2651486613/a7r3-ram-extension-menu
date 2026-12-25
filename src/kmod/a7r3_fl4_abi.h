@@ -25,6 +25,58 @@
 #define A7R3_LUT_FD_VIDEO       0x7E62u
 #define A7R3_LUT_FD_STAPLE      0x7E63u
 #define A7R3_LUT_FD_LONGEXP     0x7E64u
+#define A7R3_LUT_FD_WB          0x7E65u
+
+#define A7R3_WB_MAGIC           0x57423130u /* 'WB10' */
+#define A7R3_WB_CMD_QUERY       0u
+#define A7R3_WB_CMD_SET         1u
+#define A7R3_WB_CMD_UNHOOK      2u
+
+#define A7R3_WB_FLAG_ENABLE     (1u << 0) /* install RTOS WB hooks */
+#define A7R3_WB_FLAG_LOCK       (1u << 1) /* freeze AwbRawAim at latched (R,B) */
+#define A7R3_WB_FLAG_OVERRIDE   (1u << 2) /* force raw (override_r, override_b) */
+#define A7R3_WB_FLAG_BIAS       (1u << 3) /* scale active (R,B) by (r_q10, b_q10) >> 10 */
+#define A7R3_WB_FLAG_STRB_BIAS  (1u << 4) /* bias StrbPre (Rratio, Bratio, AmbL) */
+#define A7R3_WB_FLAG_LPF_SET    (1u << 5) /* override CalLpfBuf damping bytes */
+
+#define A7R3_WB_GAIN_MIN        0x1000u /* 0.500x in Q13 (0x63aea4d0 live commit scale) */
+#define A7R3_WB_GAIN_MAX        0xF800u /* 7.750x in Q13 (Tungsten 3200K is 0x2d08/0x6428) */
+
+#define A7R3_WB_LPF_STOCK       0u
+#define A7R3_WB_LPF_FAST        1u
+#define A7R3_WB_LPF_SLOW        2u
+#define A7R3_WB_LPF_VERY_SLOW   3u
+#define A7R3_WB_LPF_FREEZE      4u
+
+typedef struct {
+    uint32_t magic;        /* A7R3_WB_MAGIC */
+    uint32_t flags;        /* A7R3_WB_FLAG_* */
+    uint16_t override_r;   /* raw Q13 Rgain (0x1000..0xF800) */
+    uint16_t override_b;   /* raw Q13 Bgain (0x1000..0xF800) */
+    uint16_t r_scale_q10;  /* Q10 multiplier (1024 = 1.0x) */
+    uint16_t b_scale_q10;  /* Q10 multiplier (1024 = 1.0x) */
+    uint16_t strb_r_q10;   /* StrbPre Rratio Q10 multiplier */
+    uint16_t strb_b_q10;   /* StrbPre Bratio Q10 multiplier */
+    int8_t   strb_amb_off; /* StrbPre AmbL additive offset (-64..+64) */
+    uint8_t  lpf_mode;     /* A7R3_WB_LPF_* */
+    uint16_t reserved;
+} A7r3WbConfig;
+
+typedef struct {
+    uint32_t magic;        /* A7R3_WB_MAGIC */
+    uint32_t hooks_state;  /* 0=unhooked, 1=hooked, 0xffffffff=mismatch */
+    uint32_t aim_hits;
+    uint32_t strb_hits;
+    uint16_t obs_r;        /* last native AwbRawAim Rgain */
+    uint16_t obs_b;        /* last native AwbRawAim Bgain */
+    uint16_t lock_r;       /* latched Rgain when LOCK active */
+    uint16_t lock_b;       /* latched Bgain when LOCK active */
+    uint16_t obs_strb_r;   /* last StrbPre Rratio */
+    uint16_t obs_strb_b;   /* last StrbPre Bratio */
+    uint8_t  obs_strb_amb; /* last StrbPre AmbL */
+    uint8_t  lpf_applied;  /* 1 if RAM LPF bytes overridden */
+    uint16_t reserved;
+} A7r3WbStatus;
 
 #define A7R3_LUT_FLAG_MATRIX_MUL   (1u << 1)
 #define A7R3_LUT_FLAG_GAMMA_REL    (1u << 2)
@@ -226,5 +278,7 @@ _Static_assert(offsetof(A7r3LookSlotPacket, gamma96) == 44, "slot gamma offset")
 _Static_assert(offsetof(A7r3LookSlotPacket, grid1620) == 428, "slot grid offset");
 _Static_assert(sizeof(A7r3LookAdjust) == 6, "adjust layout");
 _Static_assert(sizeof(A7r3VideoConfig) == 16, "video config size");
+_Static_assert(sizeof(A7r3WbConfig) == 24, "wb config size");
+_Static_assert(sizeof(A7r3WbStatus) == 32, "wb status size");
 
 #endif /* A7R3_FL4_ABI_H */

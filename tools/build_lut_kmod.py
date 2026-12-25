@@ -178,7 +178,7 @@ def main() -> int:
         lld,
         objcopy,
         readelf,
-        [KMOD_DIR / "a7r3_fl4.c", KMOD_DIR / "a7r3_fl4_stub.c"],
+        [KMOD_DIR / "a7r3_fl4.c", KMOD_DIR / "a7r3_fl4_stub.c", KMOD_DIR / "a7r3_wb_stub.c"],
         [KMOD_DIR / "meta_fl4.S"],
         BUILD_DIR / "a7r3_fl4.ko",
         need_cleanup=False,

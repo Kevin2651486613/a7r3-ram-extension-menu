@@ -1125,7 +1125,7 @@ void a7r3_lv_wave_tick(void)
     /* The circular quick menu is a fb_panel overlay that would be covered by the
      * waveform overlay (painted later in the present hook). Hide the waveform
      * while the radial menu is open; it redraws automatically afterwards. */
-    if (a7r3_radial_menu_is_open()) {
+    if (a7r3_radial_menu_is_open() || a7r3_radial_menu_is_cfg_open()) {
         lv_hide();
         return;
     }

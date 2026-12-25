@@ -13,6 +13,7 @@
 #define A7R3_KEY_C2    0x70e7u /* KEY_TACT_CUSTOM2 */
 #define A7R3_KEY_C3    0x70ecu /* KEY_TACT_CUSTOM3 */
 #define A7R3_KEY_C4    0x01f8u /* KEY_TACT_DELETE (C4 / trash button) */
+#define A7R3_KEY_JOY_CENTER 0x70f8u /* KEY_TACT_MULTI_SELECTOR_ENTER_WITH_5WAY_KEY */
 #define A7R3_KEY_AEL   0x7090u /* KEY_TACT_AEL */
 #define A7R3_KEY_REC   0x01f0u /* KEY_TACT_STARTSTOP (Movie REC) */
 #define A7R3_KEY_VG_C1 0x70ddu /* KEY_OTHER_VER_GRIP_CUSTOM1 */
@@ -115,6 +116,7 @@ void a7r3_input_set_panel_cb(a7r3_key_intercept_cb cb);
 void a7r3_input_set_pbwave_key_cb(a7r3_key_intercept_cb cb);
 void a7r3_input_set_fbview_cb(a7r3_key_intercept_cb cb);
 void a7r3_input_set_dexp_key_cb(a7r3_key_intercept_cb cb);
+void a7r3_input_set_wb_cb(a7r3_key_intercept_cb cb);
 
 /* Optional synchronous 3-word OSAL key/dial interceptor for EV hold-key control. */
 typedef int (*a7r3_key_raw_cb)(unsigned code, unsigned w1, unsigned w2);
@@ -127,9 +129,11 @@ void a7r3_input_set_radial_raw_cb(a7r3_key_raw_cb cb);
 typedef int (*a7r3_touch_intercept_cb)(int x, int y, int phase, unsigned ms);
 void a7r3_input_set_touch_intercept_cb(a7r3_touch_intercept_cb cb);
 void a7r3_input_set_dexp_touch_cb(a7r3_touch_intercept_cb cb);
+void a7r3_input_set_wb_touch_cb(a7r3_touch_intercept_cb cb);
+void a7r3_input_set_radial_touch_cb(a7r3_touch_intercept_cb cb);
 
 /* Match physical key code against shared shortcut modes:
- * 0=Off, 1=Fn, 2=MENU, 3=C1, 4=C2, 5=C3, 6=C4. */
+ * 0=Off, 1=Fn, 2=MENU, 3=C1, 4=C2, 5=C3, 6=C4, 7=Joystick center (0x70f8). */
 static inline int a7r3_input_match_shortcut(int mode, unsigned code)
 {
     switch (mode) {
@@ -139,6 +143,7 @@ static inline int a7r3_input_match_shortcut(int mode, unsigned code)
     case 4: return code == A7R3_KEY_C2 || code == A7R3_KEY_VG_C2;
     case 5: return code == A7R3_KEY_C3 || code == A7R3_KEY_VG_C3;
     case 6: return code == A7R3_KEY_C4;
+    case 7: return code == A7R3_KEY_JOY_CENTER;
     default: return 0;
     }
 }

@@ -84,5 +84,8 @@
 #ifndef A7R3_FEAT_LIRO
 #define A7R3_FEAT_LIRO 1
 #endif
+#ifndef A7R3_FEAT_WB_EXT
+#define A7R3_FEAT_WB_EXT 1
+#endif
 
 #endif /* A7R3_FEATURES_H */

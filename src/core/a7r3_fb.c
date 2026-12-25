@@ -1025,7 +1025,7 @@ static void toast_tick(void)
 }
 
 /* ---- persistent opaque panel overlay (1/4-screen sidebar) ---- */
-#define PANEL_MAX_W 176u
+#define PANEL_MAX_W 224u
 #define PANEL_MAX_H 424u
 
 static volatile int g_panel_req_on;
@@ -1295,8 +1295,10 @@ void a7r3_fb_panel_pump(void)
 
 /* ---- persistent bitmap overlays (waveform + secondary badge) ----
  * Worker threads stage a bitmap; the present ioctl hook (UI thread) or overlay_pump applies both slots. */
-#define OV_MAX_PIXELS A7R3_FB_OVL_MAX_PIXELS
-#define BG_MAX_PIXELS A7R3_FB_BADGE_MAX_PIXELS
+#define OV_MAX_PIXELS    A7R3_FB_OVL_MAX_PIXELS
+#define BG_MAX_PIXELS    A7R3_FB_BADGE_MAX_PIXELS
+#define WB_MAX_PIXELS    A7R3_FB_WB_MAX_PIXELS
+#define WBHUD_MAX_PIXELS A7R3_FB_WBHUD_MAX_PIXELS
 
 typedef struct {
     volatile int req;                           /* 1 = new bitmap staged, 2 = hide requested */
@@ -1307,6 +1309,7 @@ typedef struct {
     int painted;
     int x, y, w, h, scale;
     int fast;
+    int opaque;                                 /* 1 = overwrite native UI pixels where px != 0 */
     uint16_t *pix;
     uint16_t *old;                              /* previous bitmap (valid when old_valid) */
     int old_valid;
@@ -1320,6 +1323,12 @@ static uint16_t g_ov_old[OV_MAX_PIXELS];
 static uint16_t g_bg_req_pix[BG_MAX_PIXELS];
 static uint16_t g_bg_pix[BG_MAX_PIXELS];
 static uint16_t g_bg_old[BG_MAX_PIXELS];
+static uint16_t g_wb_req_pix[WB_MAX_PIXELS];
+static uint16_t g_wb_pix[WB_MAX_PIXELS];
+static uint16_t g_wb_old[WB_MAX_PIXELS];
+static uint16_t g_wbh_req_pix[WBHUD_MAX_PIXELS];
+static uint16_t g_wbh_pix[WBHUD_MAX_PIXELS];
+static uint16_t g_wbh_old[WBHUD_MAX_PIXELS];
 
 static ov_slot_t g_ov_slot = {
     .req_scale = 1, .scale = 1,
@@ -1331,6 +1340,18 @@ static ov_slot_t g_bg_slot = {
     .req_scale = 1, .scale = 1,
     .req_pix = g_bg_req_pix, .pix = g_bg_pix, .old = g_bg_old,
     .max_pixels = BG_MAX_PIXELS, .max_scale = 1,
+};
+
+static ov_slot_t g_wb_slot = {
+    .req_scale = 1, .scale = 1, .opaque = 1,
+    .req_pix = g_wb_req_pix, .pix = g_wb_pix, .old = g_wb_old,
+    .max_pixels = WB_MAX_PIXELS, .max_scale = 1,
+};
+
+static ov_slot_t g_wb_hud_slot = {
+    .req_scale = 1, .scale = 1, .opaque = 1,
+    .req_pix = g_wbh_req_pix, .pix = g_wbh_pix, .old = g_wbh_old,
+    .max_pixels = WBHUD_MAX_PIXELS, .max_scale = 1,
 };
 
 static int ov_slot_covers(const ov_slot_t *s, unsigned x, unsigned y)
@@ -1346,7 +1367,24 @@ static int ov_slot_covers(const ov_slot_t *s, unsigned x, unsigned y)
 
 static int ov_covers_px(unsigned x, unsigned y)
 {
-    return ov_slot_covers(&g_ov_slot, x, y) || ov_slot_covers(&g_bg_slot, x, y);
+    return ov_slot_covers(&g_ov_slot, x, y) ||
+           ov_slot_covers(&g_bg_slot, x, y) ||
+           ov_slot_covers(&g_wb_slot, x, y) ||
+           ov_slot_covers(&g_wb_hud_slot, x, y);
+}
+
+/* Higher-priority floating windows/badges/sidebars always cover the waveform (g_ov_slot). */
+static int ov_higher_covers_px(unsigned x, unsigned y)
+{
+    if (g_panel_on &&
+        x >= g_panel_x && x < g_panel_x + g_panel_w &&
+        y >= g_panel_y && y < g_panel_y + g_panel_h)
+        return 1;
+    if (ov_slot_covers(&g_wb_hud_slot, x, y))
+        return 1;
+    if (ov_slot_covers(&g_wb_slot, x, y))
+        return 1;
+    return 0;
 }
 
 static int ov_slot_set(ov_slot_t *s, int x, int y, int w, int h, int scale, int fast, const uint16_t *pix)
@@ -1413,6 +1451,26 @@ int a7r3_fb_badge_set(int x, int y, int w, int h, const uint16_t *pix)
 void a7r3_fb_badge_hide(void)
 {
     ov_slot_hide(&g_bg_slot);
+}
+
+int a7r3_fb_wb_box_set(int x, int y, int w, int h, const uint16_t *pix)
+{
+    return ov_slot_set(&g_wb_slot, x, y, w, h, 1, 0, pix);
+}
+
+void a7r3_fb_wb_box_hide(void)
+{
+    ov_slot_hide(&g_wb_slot);
+}
+
+int a7r3_fb_wb_hud_set(int x, int y, int w, int h, const uint16_t *pix)
+{
+    return ov_slot_set(&g_wb_hud_slot, x, y, w, h, 1, 0, pix);
+}
+
+void a7r3_fb_wb_hud_hide(void)
+{
+    ov_slot_hide(&g_wb_hud_slot);
 }
 
 /* ---- dedicated 1:1 semi-transparent ghost preview (zero extra copy, 16-band partial repaint) ---- */
@@ -1704,7 +1762,10 @@ void a7r3_fb_ghost_pump(void)
 
 static int ov_pending(void)
 {
-    return g_ov_slot.req || g_ov_slot.on || g_bg_slot.req || g_bg_slot.on;
+    return g_ov_slot.req || g_ov_slot.on ||
+           g_bg_slot.req || g_bg_slot.on ||
+           g_wb_slot.req || g_wb_slot.on ||
+           g_wb_hud_slot.req || g_wb_hud_slot.on;
 }
 
 /* Paint the bitmap, but only into pixels that are transparent (0), already ours (new or previous bitmap).
@@ -1715,6 +1776,7 @@ static void ov_slot_write(const ov_slot_t *s)
     int sc = s->scale;
     int dw = s->w * sc;
     int dh = s->h * sc;
+    int is_wave = (s == &g_ov_slot);
 
     for (dy = 0; dy < dh; dy++) {
         int y = (sc == 2) ? (dy >> 1) : dy;
@@ -1729,12 +1791,14 @@ static void ov_slot_write(const ov_slot_t *s)
             unsigned mi = a7r3_morton_index(sx, sy);
             uint16_t c;
 
+            if (is_wave && ov_higher_covers_px(sx, sy))
+                continue;
             c = g_flip_va[io];
-            if (c == 0 || c == px || c == ob) g_flip_va[io] = px;
+            if ((s->opaque && px != 0) || c == 0 || c == px || c == ob) g_flip_va[io] = px;
             c = g_flip_vb[io];
-            if (c == 0 || c == px || c == ob) g_flip_vb[io] = px;
+            if ((s->opaque && px != 0) || c == 0 || c == px || c == ob) g_flip_vb[io] = px;
             c = g_ren_va[mi];
-            if (c == 0 || c == px || c == ob) g_ren_va[mi] = px;
+            if ((s->opaque && px != 0) || c == 0 || c == px || c == ob) g_ren_va[mi] = px;
         }
     }
     a7r3_dsb();
@@ -1986,9 +2050,13 @@ static void ov_slot_tick_locked(ov_slot_t *s, int from_ioctl)
         return;
     if (s->fast) {
         if (!s->painted) {
-            ov_slot_write_fast_linear(g_flip_va, s);
-            ov_slot_write_fast_linear(g_flip_vb, s);
-            ov_slot_write_fast_morton(s);
+            if (s == &g_ov_slot && (g_panel_on || g_wb_slot.on || g_wb_hud_slot.on)) {
+                ov_slot_write(s);
+            } else {
+                ov_slot_write_fast_linear(g_flip_va, s);
+                ov_slot_write_fast_linear(g_flip_vb, s);
+                ov_slot_write_fast_morton(s);
+            }
             s->painted = 1;
         }
         return;
@@ -2033,6 +2101,8 @@ static void ov_tick(int from_ioctl)
         return;
     ov_slot_tick_locked(&g_ov_slot, from_ioctl);
     ov_slot_tick_locked(&g_bg_slot, from_ioctl);
+    ov_slot_tick_locked(&g_wb_slot, from_ioctl);
+    ov_slot_tick_locked(&g_wb_hud_slot, from_ioctl);
     __sync_lock_release(&g_ov_lock);
 }
 
@@ -2052,6 +2122,7 @@ static void ov_slot_write_linear(volatile uint16_t *surf, const ov_slot_t *s)
 
     if (!surf)
         return;
+    int is_wave = (s == &g_ov_slot);
     for (dy = 0; dy < dh; dy++) {
         int y = (sc == 2) ? (dy >> 1) : dy;
         unsigned sy = (unsigned)(s->y + dy);
@@ -2062,8 +2133,11 @@ static void ov_slot_write_linear(volatile uint16_t *surf, const ov_slot_t *s)
             uint16_t ob = s->old_valid ? s->old[k] : 0;
             unsigned sx = (unsigned)(s->x + dx);
             unsigned io = sy * A7R3_FB_W + sx;
-            uint16_t c = surf[io];
-            if (c == 0 || c == px || c == ob)
+            uint16_t c;
+            if (is_wave && ov_higher_covers_px(sx, sy))
+                continue;
+            c = surf[io];
+            if ((s->opaque && px != 0) || c == 0 || c == px || c == ob)
                 surf[io] = px;
         }
     }
@@ -2072,10 +2146,12 @@ static void ov_slot_write_linear(volatile uint16_t *surf, const ov_slot_t *s)
 
 static void ov_pre_flip_slot_locked(ov_slot_t *s, volatile uint16_t *surf)
 {
+    int use_fast;
     ov_slot_apply_req(s);
     if (!s->on)
         return;
-    if (s->fast)
+    use_fast = s->fast && !(s == &g_ov_slot && (g_panel_on || g_wb_slot.on || g_wb_hud_slot.on));
+    if (use_fast)
         ov_slot_write_fast_linear(surf, s);
     else
         ov_slot_write_linear(surf, s);
@@ -2090,6 +2166,8 @@ static void ov_pre_flip(volatile uint16_t *surf)
         return;
     ov_pre_flip_slot_locked(&g_ov_slot, surf);
     ov_pre_flip_slot_locked(&g_bg_slot, surf);
+    ov_pre_flip_slot_locked(&g_wb_slot, surf);
+    ov_pre_flip_slot_locked(&g_wb_hud_slot, surf);
     __sync_lock_release(&g_ov_lock);
 }
 
@@ -2196,8 +2274,13 @@ static void ov_fallback_post_blit(void)
         if (g_ov_slot.req == 1)
             ov_slot_apply_req(&g_ov_slot);
         if (g_ov_slot.on && g_ov_slot.fast) {
-            ov_slot_write_fast_linear(g_flip_va, &g_ov_slot);
-            ov_slot_write_fast_linear(g_flip_vb, &g_ov_slot);
+            if (g_panel_on || g_wb_slot.on || g_wb_hud_slot.on) {
+                ov_slot_write_linear(g_flip_va, &g_ov_slot);
+                ov_slot_write_linear(g_flip_vb, &g_ov_slot);
+            } else {
+                ov_slot_write_fast_linear(g_flip_va, &g_ov_slot);
+                ov_slot_write_fast_linear(g_flip_vb, &g_ov_slot);
+            }
             g_ov_slot.painted = 1;
         }
     } else if (g_ov_slot.on && !g_ov_slot.fast && (!g_ov_slot.painted || !ov_slot_intact(&g_ov_slot))) {
@@ -2214,6 +2297,34 @@ static void ov_fallback_post_blit(void)
             ov_slot_write_linear(g_flip_vb, &g_bg_slot);
             g_bg_slot.painted = 1;
         }
+    }
+    if (g_wb_slot.req == 2) {
+        ov_slot_apply_req(&g_wb_slot);
+    } else if (g_wb_slot.req == 1) {
+        ov_slot_apply_req(&g_wb_slot);
+        if (g_wb_slot.on) {
+            ov_slot_write_linear(g_flip_va, &g_wb_slot);
+            ov_slot_write_linear(g_flip_vb, &g_wb_slot);
+            g_wb_slot.painted = 1;
+        }
+    } else if (g_wb_slot.on && (!g_wb_slot.painted || !ov_slot_intact(&g_wb_slot))) {
+        ov_slot_write_linear(g_flip_va, &g_wb_slot);
+        ov_slot_write_linear(g_flip_vb, &g_wb_slot);
+        g_wb_slot.painted = 1;
+    }
+    if (g_wb_hud_slot.req == 2) {
+        ov_slot_apply_req(&g_wb_hud_slot);
+    } else if (g_wb_hud_slot.req == 1) {
+        ov_slot_apply_req(&g_wb_hud_slot);
+        if (g_wb_hud_slot.on) {
+            ov_slot_write_linear(g_flip_va, &g_wb_hud_slot);
+            ov_slot_write_linear(g_flip_vb, &g_wb_hud_slot);
+            g_wb_hud_slot.painted = 1;
+        }
+    } else if (g_wb_hud_slot.on && (!g_wb_hud_slot.painted || !ov_slot_intact(&g_wb_hud_slot))) {
+        ov_slot_write_linear(g_flip_va, &g_wb_hud_slot);
+        ov_slot_write_linear(g_flip_vb, &g_wb_hud_slot);
+        g_wb_hud_slot.painted = 1;
     }
     __sync_lock_release(&g_ov_lock);
 }

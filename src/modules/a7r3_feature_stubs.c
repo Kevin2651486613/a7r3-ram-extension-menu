@@ -142,8 +142,14 @@ int  a7r3_radial_menu_install(void) { return 0; }
 void a7r3_radial_menu_remove(void) {}
 int  a7r3_radial_menu_is_ready(void) { return 0; }
 int  a7r3_radial_menu_is_open(void) { return 0; }
+int  a7r3_radial_menu_is_cfg_open(void) { return 0; }
 int  a7r3_radial_menu_get_shortcut(void) { return 0; }
 void a7r3_radial_menu_set_shortcut(int mode) { (void)mode; }
+int  a7r3_radial_menu_get_trigger(void) { return 0; }
+void a7r3_radial_menu_set_trigger(int mode) { (void)mode; }
+int  a7r3_radial_menu_get_slot(int slot) { (void)slot; return 0; }
+void a7r3_radial_menu_set_slot(int slot, int act) { (void)slot; (void)act; }
+void a7r3_radial_menu_request_cfg_open(void) {}
 void a7r3_radial_menu_reset(void) {}
 void a7r3_radial_menu_tick(void) {}
 #endif
@@ -449,4 +455,60 @@ int  a7r3_liro_menu_enabled(void) { return 0; }
 void a7r3_liro_menu_set_enabled(int on) { (void)on; }
 void a7r3_liro_menu_clear_phys_latch(void) {}
 int  a7r3_liro_menu_ready(void) { return 0; }
+#endif
+
+#if !A7R3_FEAT_WB_EXT
+#include "a7r3_wb_ext.h"
+int  a7r3_wb_ext_install(void) { return 0; }
+void a7r3_wb_ext_remove(void) {}
+void a7r3_wb_ext_tick(void) {}
+void a7r3_wb_ext_reset(void) {}
+int  a7r3_wb_ext_is_ready(void) { return 0; }
+void a7r3_wb_ext_set_lock_mode(int lock_mode) { (void)lock_mode; }
+int  a7r3_wb_ext_get_lock_mode(void) { return 0; }
+void a7r3_wb_ext_set_manual_lock(int locked) { (void)locked; }
+void a7r3_wb_ext_set_mode(int mode) { (void)mode; }
+int  a7r3_wb_ext_get_mode(void) { return 0; }
+void a7r3_wb_ext_set_kelvin(int kelvin, int tint) { (void)kelvin; (void)tint; }
+void a7r3_wb_ext_ramp_kelvin(int target_kelvin, int target_tint, unsigned duration_ms) {
+    (void)target_kelvin; (void)target_tint; (void)duration_ms;
+}
+void a7r3_wb_ext_set_raw_gains(uint16_t r_gain, uint16_t b_gain) { (void)r_gain; (void)b_gain; }
+void a7r3_wb_ext_set_bias_q10(uint16_t r_scale_q10, uint16_t b_scale_q10) { (void)r_scale_q10; (void)b_scale_q10; }
+void a7r3_wb_ext_capture_ref_gain(void) {}
+void a7r3_wb_ext_set_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h) { (void)x; (void)y; (void)w; (void)h; }
+void a7r3_wb_ext_get_box(struct a7r3_wb_box *out) { if (out) { out->x = 0; out->y = 0; out->w = 0; out->h = 0; } }
+void a7r3_wb_ext_set_box_overlay(int enable) { (void)enable; }
+int  a7r3_wb_ext_get_box_overlay(void) { return 0; }
+int  a7r3_wb_ext_sample_box_apply(int slot_idx) { (void)slot_idx; return -1; }
+void a7r3_wb_ext_request_open_from_menu(void) {}
+int  a7r3_wb_ext_is_view_open(void) { return 0; }
+void a7r3_wb_ext_close_view(void) {}
+void a7r3_wb_ext_set_shortcut(int mode) { (void)mode; }
+int  a7r3_wb_ext_get_shortcut(void) { return 0; }
+void a7r3_wb_ext_set_takeover_wb(int enable) { (void)enable; }
+int  a7r3_wb_ext_get_takeover_wb(void) { return 0; }
+void a7r3_wb_ext_set_wp_assist(int level) { (void)level; }
+int  a7r3_wb_ext_get_wp_assist(void) { return 0; }
+void a7r3_wb_ext_set_zone_warm(int pct) { (void)pct; }
+int  a7r3_wb_ext_get_zone_warm(void) { return 0; }
+void a7r3_wb_ext_set_zone_mid_gm(int val) { (void)val; }
+int  a7r3_wb_ext_get_zone_mid_gm(void) { return 0; }
+void a7r3_wb_ext_set_zone_cool(int pct) { (void)pct; }
+int  a7r3_wb_ext_get_zone_cool(void) { return 0; }
+void a7r3_wb_ext_set_awb_clamp(int level) { (void)level; }
+int  a7r3_wb_ext_get_awb_clamp(void) { return 0; }
+void a7r3_wb_ext_set_damping(int damp_mode) { (void)damp_mode; }
+int  a7r3_wb_ext_get_damping(void) { return 0; }
+void a7r3_wb_ext_set_flash_bias(int r_pct, int b_pct, int amb_off) { (void)r_pct; (void)b_pct; (void)amb_off; }
+void a7r3_wb_ext_get_flash_bias(int *out_r_pct, int *out_b_pct, int *out_amb_off) {
+    if (out_r_pct) *out_r_pct = 0;
+    if (out_b_pct) *out_b_pct = 0;
+    if (out_amb_off) *out_amb_off = 0;
+}
+int  a7r3_wb_ext_get_kelvin(void) { return 5500; }
+int  a7r3_wb_ext_get_tint(void) { return 0; }
+int  a7r3_wb_ext_save_preset(int slot_idx) { (void)slot_idx; return -1; }
+int  a7r3_wb_ext_load_preset(int slot_idx) { (void)slot_idx; return -1; }
+void a7r3_wb_ext_get_info(struct a7r3_wb_info *out) { (void)out; }
 #endif

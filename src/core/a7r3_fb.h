@@ -115,6 +115,20 @@ unsigned a7r3_fb_last_ioctl_ms(void);
 int  a7r3_fb_badge_set(int x, int y, int w, int h, const uint16_t *pix);
 void a7r3_fb_badge_hide(void);
 
+/* Dedicated 1:1 floating WB sampling box slot (movable transparent reticle + header pill). */
+#define A7R3_FB_WB_MAX_W         128u
+#define A7R3_FB_WB_MAX_H         148u
+#define A7R3_FB_WB_MAX_PIXELS    (A7R3_FB_WB_MAX_W * A7R3_FB_WB_MAX_H)
+int  a7r3_fb_wb_box_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_wb_box_hide(void);
+
+/* Dedicated 1:1 opaque compact always-on WB HUD badge slot (76x92, replaces native 5500K). */
+#define A7R3_FB_WBHUD_MAX_W      76u
+#define A7R3_FB_WBHUD_MAX_H      92u
+#define A7R3_FB_WBHUD_MAX_PIXELS (A7R3_FB_WBHUD_MAX_W * A7R3_FB_WBHUD_MAX_H)
+int  a7r3_fb_wb_hud_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_wb_hud_hide(void);
+
 /* Dedicated 1:1 semi-transparent ghost preview slot (up to 640x480, zero extra copy).
  * Caller must keep `pix` buffer alive until a7r3_fb_ghost_hide() finishes.
  * Writes only into transparent (0) pixels using 32-bit pairs and 8-band partial repaints. */
