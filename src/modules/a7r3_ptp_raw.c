@@ -39,16 +39,15 @@
 #define SLOT_RECV_DATA     0x27fdcU
 #define SLOT_SEND_DATA     0x27fecU
 
+/* Verified A7R3 v3.10 libInfraPtpControl.so Thumb entry offsets (fallback if GOT slot is lazy). */
+#define PTPCTL_CLOSE_OFF      0x2e21U
+#define PTPCTL_GET_BUFFER_OFF 0x2e59U
+#define PTPCTL_SEND_DATA_OFF  0x2ed1U
+#define PTPCTL_RECV_DATA_OFF  0x2f21U
+
 extern int pthread_create(unsigned long *tid, const void *attr,
                           void *(*start_routine)(void *), void *arg)
     __attribute__((weak));
-extern int pthread_detach(unsigned long tid) __attribute__((weak));
-
-extern void *dlopen(const char *filename, int flags) __attribute__((weak));
-extern void *dlsym(void *handle, const char *symbol) __attribute__((weak));
-extern int dlclose(void *handle) __attribute__((weak));
-extern int dl_iterate_phdr(int (*callback)(void *info, size_t size, void *data),
-                           void *data) __attribute__((weak));
 
 typedef void (*ptpt_getbuf_cb_t)(void *va, uint32_t size, uint32_t pa);
 typedef int  (*ptpt_get_buffer_t)(ptpt_getbuf_cb_t cb);
@@ -137,8 +136,6 @@ static int          g_in_drop_loop           = 0;
 static void        *g_drop_pending_buf       = NULL;
 static ptpt_send_cb_t g_drop_pending_cb      = NULL;
 
-static char g_libptp_path[256];
-static int  g_libptp_path_found = 0;
 static unsigned g_last_tick_ms = 0;
 
 static void state_lock(void)
@@ -378,8 +375,8 @@ static int patch_usbcmn_burst(uint32_t base)
     eps_ss = read_u32_v(alt_ss + 0x04U);
     if (!eps_ss) return -1;
 
-    ep0_addr = (uint32_t)((const volatile uint8_t *)(uintptr_t)(eps_ss + 0x02U))[0];
-    ep1_addr = (uint32_t)((const volatile uint8_t *)(uintptr_t)(eps_ss + 0x16U))[0];
+    ep0_addr = (uint32_t)((const volatile uint8_t *)(uintptr_t)(eps_ss + 0x00U))[0];
+    ep1_addr = (uint32_t)((const volatile uint8_t *)(uintptr_t)(eps_ss + 0x14U))[0];
     if (ep0_addr != 0x81U || ep1_addr != 0x02U) return -2;
 
     p0_addr = eps_ss + 0x10U;
@@ -1004,41 +1001,12 @@ static void *ptp_raw_worker(void *arg)
     return NULL;
 }
 
-static int find_libptp_path_cb(void *info_ptr, size_t size, void *data)
-{
-    const struct dlphdr_min *info = (const struct dlphdr_min *)info_ptr;
-    const char *s;
-    size_t n, i;
-    (void)size;
-    (void)data;
-    if (!info || !info->dlpi_name) return 0;
-    if (!pr_str_contains(info->dlpi_name, "libptp.so")) return 0;
-    s = info->dlpi_name;
-    n = pr_str_len(s);
-    if (n >= sizeof(g_libptp_path)) n = sizeof(g_libptp_path) - 1;
-    for (i = 0; i < n; i++) g_libptp_path[i] = s[i];
-    g_libptp_path[n] = 0;
-    g_libptp_path_found = 1;
-    return 1;
-}
-
 static uint32_t resolve_ptpt(uint32_t base, uint32_t end, uint32_t slot_off,
-                             void *handle, const char *name)
+                             uint32_t ptpctl_base, uint32_t ptpctl_off)
 {
     uint32_t raw = read_u32_v(base + slot_off);
-    void *sym;
-    uint32_t a;
     if (raw != 0U && (raw < base || raw >= end)) return raw;
-    if (dlsym && handle) {
-        sym = dlsym(handle, name);
-        a = (uint32_t)(uintptr_t)sym;
-        if (a != 0U && (a < base || a >= end)) return a;
-    }
-    if (dlsym) {
-        sym = dlsym((void *)0, name);
-        a = (uint32_t)(uintptr_t)sym;
-        if (a != 0U && (a < base || a >= end)) return a;
-    }
+    if (ptpctl_base != 0U) return ptpctl_base + ptpctl_off;
     return 0U;
 }
 
@@ -1075,26 +1043,15 @@ static void clear_hook_state(void)
 
 static int install_libptp_hooks(uint32_t base, uint32_t end)
 {
-    void *handle = NULL;
+    uint32_t ptpctl_base = (uint32_t)a7r3_mod_base("libInfraPtpControl.so");
     uint32_t a_gb, a_cl, a_rx, a_tx;
     int p1, p2, p3, p4;
 
     if (end <= base + SLOT_SEND_DATA + 4U) return -1;
-    g_libptp_path[0] = 0;
-    g_libptp_path_found = 0;
-    if (dl_iterate_phdr) (void)dl_iterate_phdr(find_libptp_path_cb, NULL);
-    if (dlopen) {
-        if (g_libptp_path_found && g_libptp_path[0])
-            handle = dlopen(g_libptp_path, RTLD_LAZY | RTLD_NOLOAD);
-        if (!handle)
-            handle = dlopen("libptp.so", RTLD_LAZY | RTLD_NOLOAD);
-    }
-
-    a_gb = resolve_ptpt(base, end, SLOT_GET_BUFFER, handle, "PTPT_get_buffer");
-    a_cl = resolve_ptpt(base, end, SLOT_CLOSE,      handle, "PTPT_close");
-    a_rx = resolve_ptpt(base, end, SLOT_RECV_DATA,  handle, "PTPT_recv_data");
-    a_tx = resolve_ptpt(base, end, SLOT_SEND_DATA,  handle, "PTPT_send_data");
-    if (handle && dlclose) (void)dlclose(handle);
+    a_gb = resolve_ptpt(base, end, SLOT_GET_BUFFER, ptpctl_base, PTPCTL_GET_BUFFER_OFF);
+    a_cl = resolve_ptpt(base, end, SLOT_CLOSE,      ptpctl_base, PTPCTL_CLOSE_OFF);
+    a_rx = resolve_ptpt(base, end, SLOT_RECV_DATA,  ptpctl_base, PTPCTL_RECV_DATA_OFF);
+    a_tx = resolve_ptpt(base, end, SLOT_SEND_DATA,  ptpctl_base, PTPCTL_SEND_DATA_OFF);
     if (!a_gb || !a_cl || !a_rx || !a_tx) return -2;
 
     state_lock();
@@ -1153,10 +1110,8 @@ static void ptp_raw_ensure_worker(void)
     unsigned long tid = 0;
     if (g_worker_started || !pthread_create) return;
     g_stop = 0;
-    if (pthread_create(&tid, NULL, ptp_raw_worker, NULL) == 0) {
+    if (pthread_create(&tid, NULL, ptp_raw_worker, NULL) == 0)
         g_worker_started = 1;
-        if (pthread_detach) (void)pthread_detach(tid);
-    }
 }
 
 static void ptp_raw_apply_active(void)
@@ -1187,10 +1142,9 @@ static void ptp_raw_deactivate(void)
 
 int a7r3_ptp_raw_install(void)
 {
-    struct map_info m;
     if (g_installed) return 0;
-    scan_maps(&m);
-    g_ready = (m.usbcmn_found && m.ptp_found) ? 1 : 0;
+    g_ready = (a7r3_mod_base("libInfraUsbCmn.so") != 0UL &&
+               a7r3_mod_base("libptp.so") != 0UL) ? 1 : 0;
     g_installed = 1;
     g_enabled = 0;
     g_dma_ready = 0;
@@ -1225,9 +1179,9 @@ void a7r3_ptp_raw_reset(void)
 int a7r3_ptp_raw_is_ready(void)
 {
     if (!g_ready) {
-        struct map_info m;
-        scan_maps(&m);
-        if (m.usbcmn_found && m.ptp_found) g_ready = 1;
+        if (a7r3_mod_base("libInfraUsbCmn.so") != 0UL &&
+            a7r3_mod_base("libptp.so") != 0UL)
+            g_ready = 1;
     }
     return g_ready;
 }

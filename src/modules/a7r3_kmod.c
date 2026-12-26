@@ -241,14 +241,14 @@ int a7r3_kmod_ensure_fl4(void)
 #define SYS_MKNOD           14L    /* ARM EABI */
 #define KMOD_S_IFCHR        0020000L
 
-static int kmod_find_chr_major(const char *dev_name)
+static int kmod_find_misc_minor(const char *dev_name)
 {
     unsigned n = 0u;
     unsigned nl = kmod_str_len(dev_name);
     int fd;
     unsigned i = 0u;
 
-    fd = a7r3_open("/proc/devices", A7R3_O_RDONLY, 0);
+    fd = a7r3_open("/proc/misc", A7R3_O_RDONLY, 0);
     if (fd < 0)
         return -1;
     while (n < KMOD_PROC_CAP) {
@@ -262,7 +262,7 @@ static int kmod_find_chr_major(const char *dev_name)
     while (i < n) {
         unsigned line_end = i;
         unsigned p;
-        unsigned major = 0u;
+        unsigned minor = 0u;
         int got_digits = 0;
 
         while (line_end < n && g_kmod_proc[line_end] != '\n')
@@ -272,7 +272,7 @@ static int kmod_find_chr_major(const char *dev_name)
         while (p < line_end && (g_kmod_proc[p] == ' ' || g_kmod_proc[p] == '\t'))
             p++;
         while (p < line_end && g_kmod_proc[p] >= '0' && g_kmod_proc[p] <= '9') {
-            major = major * 10u + (unsigned)(g_kmod_proc[p] - '0');
+            minor = minor * 10u + (unsigned)(g_kmod_proc[p] - '0');
             p++;
             got_digits = 1;
         }
@@ -283,7 +283,7 @@ static int kmod_find_chr_major(const char *dev_name)
             while (j < nl && g_kmod_proc[p + j] == dev_name[j])
                 j++;
             if (j == nl)
-                return (int)major;
+                return (int)minor;
         }
         i = line_end + 1u;
     }
@@ -297,7 +297,7 @@ static int kmod_ensure_chr_node(const char *path, int major, int minor)
 
     if (a7r3_file_exists(path))
         return 1;
-    if (major <= 0)
+    if (major <= 0 || minor < 0)
         return 0;
     dev = (long)((((unsigned)major & 0xfffu) << 8) | ((unsigned)minor & 0xffu));
     rc = a7r3_sys4(SYS_MKNOD, (long)(uintptr_t)path, KMOD_S_IFCHR | 0666L, dev, 0, 0, 0);
@@ -310,7 +310,7 @@ static int kmod_ensure_chr_node(const char *path, int major, int minor)
 int a7r3_kmod_ensure_dma(void)
 {
     int n;
-    int major;
+    int minor;
     long rc;
 
     if (!kmod_proc_has(KMOD_DMA_NAME)) {
@@ -331,13 +331,13 @@ int a7r3_kmod_ensure_dma(void)
         a7r3_log_str("SDK_KMOD_DMA=LOADED\n");
     }
 
-    major = kmod_find_chr_major(KMOD_DMA_NAME);
-    if (major <= 0) {
-        a7r3_log_str("SDK_KMOD_DMA=NO_MAJOR\n");
+    minor = kmod_find_misc_minor(KMOD_DMA_NAME);
+    if (minor < 0) {
+        a7r3_log_str("SDK_KMOD_DMA=NO_MINOR\n");
         return 0;
     }
-    if (!kmod_ensure_chr_node(KMOD_DMA_DEV_PATH, major, 0))
+    if (!kmod_ensure_chr_node(KMOD_DMA_DEV_PATH, 10, minor))
         return 0;
-    a7r3_log_hex("SDK_KMOD_DMA_MAJOR=", (unsigned long)major);
+    a7r3_log_hex("SDK_KMOD_DMA_MINOR=", (unsigned long)minor);
     return 1;
 }

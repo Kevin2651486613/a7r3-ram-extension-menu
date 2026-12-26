@@ -181,7 +181,7 @@
 #define PROC_ID_EXT_WB_ZWARM         0x7f72
 #define PROC_ID_EXT_WB_ZMID          0x7f73
 #define PROC_ID_EXT_WB_ZCOOL         0x7f74
-#define PROC_ID_EXT_PTP_RAW          0x7f75
+#define PROC_ID_EXT_PTP_RAW          0x7f7e
 #define PROC_ID_EXT_RADIAL_CFG       0x7f75
 #define PROC_ID_EXT_RADIAL_SUBMENU   0x7f76
 #define PROC_ID_EXT_RADIAL_TRIG      0x7f77
