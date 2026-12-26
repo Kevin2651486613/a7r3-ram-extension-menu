@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -82,7 +83,7 @@ def resolve_llvm_bin(cli_val: Path | None) -> Path | None:
     if cli_val is not None:
         return cli_val
     if env_val := os.environ.get("A7R3_LLVM_BIN", "").strip():
-        return Path(env_val)
+        return Path(env_val).expanduser()
     if lld_in_path := shutil.which("ld.lld"):
         cand = Path(lld_in_path).resolve().parent
         if (cand / "clang").exists() or (cand / "clang.exe").exists():
@@ -91,7 +92,11 @@ def resolve_llvm_bin(cli_val: Path | None) -> Path | None:
         for win_dir in (Path(r"C:\Program Files\LLVM\bin"), Path(r"C:\Program Files (x86)\LLVM\bin")):
             if (win_dir / "clang.exe").is_file() and (win_dir / "ld.lld.exe").is_file():
                 return win_dir
-    for brew_dir in (Path("/opt/homebrew/opt/llvm/bin"), Path("/usr/local/opt/llvm/bin")):
+    brew_dirs = [Path("/opt/homebrew/opt/llvm/bin"), Path("/usr/local/opt/llvm/bin")]
+    # macOS without Homebrew: ~/.local/opt/llvm/bin or ~/.local/opt/LLVM-*/bin
+    brew_dirs.append(Path.home() / ".local" / "opt" / "llvm" / "bin")
+    brew_dirs.extend(sorted((Path.home() / ".local" / "opt").glob("LLVM-*/bin")))
+    for brew_dir in brew_dirs:
         if (brew_dir / "clang").is_file() and (brew_dir / "ld.lld").is_file():
             return brew_dir
     if clang_in_path := shutil.which("clang"):
@@ -103,7 +108,7 @@ def resolve_fw_lib_dir(cli_val: Path | None) -> Path | None:
     if cli_val is not None:
         return cli_val
     if env_val := os.environ.get("A7R3_FW_LIB_DIR", "").strip():
-        return Path(env_val)
+        return Path(env_val).expanduser()
     for local_cand in (SDK_DIR / "firmware" / "lib", SDK_DIR / "extraction" / "files" / "lib"):
         if (
             (local_cand / "libc-2.11.2.so").is_file()
@@ -371,6 +376,14 @@ def main() -> int:
     lld = tool_exe(llvm_bin, "ld.lld")
     readelf = tool_exe(llvm_bin, "llvm-readelf")
 
+    try:
+        ver_out = subprocess.check_output([str(clang), "--version"], text=True)
+        clang_major = int(re.search(r"clang version (\d+)", ver_out).group(1))
+    except Exception:
+        clang_major = 0
+    # clang >= 20 has -Wunused-but-set-global.
+    extra_warn = ["-Wno-unused-but-set-global"] if clang_major >= 20 else []
+
     libc_so = fw_lib_dir / "libc-2.11.2.so"
     libdl_so = fw_lib_dir / "libdl-2.11.2.so"
     libpthread_so = fw_lib_dir / "libpthread-2.11.2.so"
@@ -416,6 +429,7 @@ def main() -> int:
         "-Wextra",
         "-Werror",
         "-Wno-unused-parameter",
+        *extra_warn,
         "-Wl,-z,now",
         "-Wl,-Bsymbolic",
         "-Wl,-z,nocombreloc",

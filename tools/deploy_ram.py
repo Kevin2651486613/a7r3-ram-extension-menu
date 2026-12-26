@@ -21,12 +21,12 @@ load_local_env(SDK_DIR)
 
 HUD_DIR_ENV = os.environ.get("A7R3_HUD_DIR", "").strip()
 PMCA_DIR_ENV = os.environ.get("A7R3_PMCA_DIR", "").strip()
-HUD_DIR = Path(HUD_DIR_ENV) if HUD_DIR_ENV else None
+HUD_DIR = Path(os.path.expanduser(HUD_DIR_ENV)) if HUD_DIR_ENV else None
 
 for _extra in reversed(
     (
         TOOLS_DIR,
-        Path(PMCA_DIR_ENV) if PMCA_DIR_ENV else None,
+        Path(os.path.expanduser(PMCA_DIR_ENV)) if PMCA_DIR_ENV else None,
         TOOLS_DIR / "vendor",
         SDK_DIR / "vendor" / "Sony-PMCA-RE",
         SDK_DIR / "Sony-PMCA-RE",
@@ -175,6 +175,16 @@ def validate_arm32_kmod_elf(ko_path: Path) -> bytes:
     return data
 
 
+def usb_backend():
+    """Return an explicit libusb backend when A7R3_LIBUSB_PATH is set (macOS)."""
+    path = os.environ.get("A7R3_LIBUSB_PATH", "").strip()
+    if not path:
+        return None
+    from usb.backend import libusb1
+
+    return libusb1.get_backend(find_library=lambda _name: os.path.expanduser(path))
+
+
 # Sony firmware build-number prefix -> model. Verified on ILCE-7RM3 v3.10
 # hardware (build 37113_08.2019110603); build prefixes are model-specific.
 _KNOWN_BUILD_MODELS = {
@@ -278,14 +288,14 @@ def diagnose_sony_usb_state() -> str:
     try:
         import usb.core
 
-        devs = list(usb.core.find(find_all=True, idVendor=SONY_ID_VENDOR) or ())
+        devs = list(usb.core.find(find_all=True, idVendor=SONY_ID_VENDOR, backend=usb_backend()) or ())
     except Exception as exc:
         return (
             f"无法扫描 libusb 设备 ({exc})。"
             + (
                 "Windows 请用 Zadig 安装 libusb-win32/libusbK。"
                 if sys.platform == "win32"
-                else ("macOS 请确认已执行 `brew install libusb`。" if sys.platform == "darwin" else "请安装 libusb-1.0-0 并检查权限。")
+                else ("macOS 请设置 A7R3_LIBUSB_PATH 指向 libusb-1.0.dylib。" if sys.platform == "darwin" else "请安装 libusb-1.0-0 并检查权限。")
             )
         )
 
@@ -418,6 +428,15 @@ def ensure_service_terminal(driver, force: bool = False, on_wait_senser=None):
 
     if isinstance(dev, SonyMscExtCmdDevice):
         if not hasattr(dev.driver, "vendorRequestOut"):
+            if sys.platform == "darwin":
+                raise RuntimeError(
+                    "macOS 的 PMCA 用户态驱动无法直接从 Mass Storage 切换到 Service Mode。\n"
+                    "请使用 A7R3 一键注入.app 的「一键注入（纯 RAM）」，"
+                    "它会调用 switch_senser 辅助程序完成一次切换。\n"
+                    "或者在终端用 sudo 运行 tools/macos/switch_senser，"
+                    "待相机枚举为 054c:0336 后重新执行 deploy。\n"
+                    "若相机已经在 Service Mode，本步不会触发。"
+                )
             raise RuntimeError(
                 "当前相机 Mass Storage 接口仍使用 Windows 原生存储驱动，无法直接发送 Service Mode 控制指令。\n"
                 "请改用根目录的 `一键注入拓展菜单.bat`（或执行 `python tools/a7r3_addon_console.py one-click`）自动完成临时驱动切换与还原。"
@@ -476,7 +495,22 @@ def upload_tmpbt(backend, sh, remote_path: str, data: bytes, executable: bool = 
     want_md5 = hashlib.md5(data).hexdigest()
     cur = sh(f"if [ -f {remote_path} ]; then /bin/busybox md5sum {remote_path}; fi")
     if not re.fullmatch(want_md5 + r"\s+" + re.escape(remote_path), cur.strip()):
-        backend.writeFile(remote_path, io.BytesIO(data))
+        # The Senser FileControl path times out on big single writes (>~400 KiB on
+        # A7R3 v3.10), so send large payloads as <=320 KiB parts and join them on
+        # the camera side with busybox cat.
+        chunk = 320 * 1024
+        if len(data) > chunk:
+            parts = [data[i:i + chunk] for i in range(0, len(data), chunk)]
+            for idx, part in enumerate(parts):
+                backend.writeFile(f"{remote_path}.part{idx}", io.BytesIO(part))
+            sh(f"/bin/busybox rm -f {remote_path}")
+            for idx in range(len(parts)):
+                rc = sh(f"/bin/busybox cat {remote_path}.part{idx} >> {remote_path}; echo RC_$?")
+                if "RC_0" not in rc:
+                    raise RuntimeError(f"cat part {idx} failed: {rc!r}")
+            sh(" ".join(f"/bin/busybox rm -f {remote_path}.part{i}" for i in range(len(parts))))
+        else:
+            backend.writeFile(remote_path, io.BytesIO(data))
         got = sh(f"/bin/busybox md5sum {remote_path}")
         if not re.fullmatch(want_md5 + r"\s+" + re.escape(remote_path), got.strip()):
             raise RuntimeError(f"MD5 mismatch for {remote_path}")
@@ -539,23 +573,25 @@ def get_verified_im_pid(sh, force: bool = False) -> int:
     return pid
 
 
-def check_tmpbt_space(sh, need_bytes: int) -> None:
+def ensure_tmpbt_mounted(sh) -> None:
+    """Fail closed unless /tmp_bt is a tmpfs; mount a 16M one when Bluetooth is off."""
     mounts = sh("/bin/busybox grep ' /tmp_bt ' /proc/mounts").strip()
-    is_tmpfs = bool(re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M))
-    if is_tmpfs:
-        sh("mount -o remount,size=16M /tmp_bt")
-    elif not mounts:
-        # Sony's BTUtils only mounts /tmp_bt tmpfs when Bluetooth is enabled.
-        # If Bluetooth is OFF or Airplane Mode is ON, mount a pure-RAM 16M tmpfs ourselves.
-        if "DIR_OK" not in sh("if [ -d /tmp_bt ]; then echo DIR_OK; fi"):
-            raise RuntimeError("/tmp_bt 目录不存在，拒绝继续以保护 Flash")
-        print("[*] 检测到相机未挂载 /tmp_bt（可能关闭了蓝牙或开启了飞行模式），正在挂载 16M 纯内存 tmpfs（零 Flash 写入）...")
-        sh("mount -t tmpfs -o size=16M none /tmp_bt")
-        mounts = sh("/bin/busybox grep ' /tmp_bt ' /proc/mounts").strip()
-        if not re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M):
-            raise RuntimeError(f"挂载 /tmp_bt tmpfs 失败，拒绝继续以保护 Flash: {mounts!r}")
-    else:
+    if re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M):
+        return
+    if mounts:
         raise RuntimeError(f"/tmp_bt 不是 tmpfs 分区，拒绝继续以保护 Flash: {mounts!r}")
+    if "DIR_OK" not in sh("if [ -d /tmp_bt ]; then echo DIR_OK; fi"):
+        raise RuntimeError("/tmp_bt 目录不存在，拒绝继续以保护 Flash")
+    print("[*] 检测到相机未挂载 /tmp_bt（可能关闭了蓝牙或开启了飞行模式），正在挂载 16M 纯内存 tmpfs（零 Flash 写入）...")
+    sh("mount -t tmpfs -o size=16M none /tmp_bt")
+    mounts = sh("/bin/busybox grep ' /tmp_bt ' /proc/mounts").strip()
+    if not re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M):
+        raise RuntimeError(f"挂载 /tmp_bt tmpfs 失败，拒绝继续以保护 Flash: {mounts!r}")
+
+
+def check_tmpbt_space(sh, need_bytes: int) -> None:
+    ensure_tmpbt_mounted(sh)
+    sh("mount -o remount,size=16M /tmp_bt 2>/dev/null || true")
     df_out = sh("/bin/busybox df -k /tmp_bt 2>/dev/null || true")
     avail_kb = None
     for line in df_out.splitlines()[1:]:
@@ -587,6 +623,58 @@ def read_mem_bytes(sh, reader: str, addr: int, length: int) -> bytes:
     if len(data) != length:
         raise RuntimeError(f"Short read at {addr:#x}: {len(data)}/{length}")
     return data
+
+
+def preflight_known_firmware(sh, reader: str, maps: str, force: bool = False) -> None:
+    """Read v3.10 anchors read-only before any file upload / hook install.
+
+    The .so only validates offsets when Tab7 installs, i.e. after input/dual/pb/sfx
+    hooks are already live.  This preflight runs earlier and aborts on mismatch.
+    Lazy PLT slots are tolerated: a GOT value may still point into libObj's .plt
+    before the first call.
+    """
+    vu2 = parse_map_rx_base(maps, "/viewUnified2.so")
+    obj = parse_map_rx_base(maps, "/libObj.so")
+    uipc = parse_map_rx_base(maps, "/libosal_uipc.so")
+    if not (vu2 and obj and uipc):
+        if force:
+            print("[!] 预检: maps 缺少 viewUnified2/libObj/libosal_uipc，已按 --force 跳过")
+            return
+        raise RuntimeError("预检失败: im.elf maps 缺少关键库，疑似非 A7R3 v3.10")
+
+    def u32(addr: int) -> int:
+        return struct.unpack("<I", read_mem_bytes(sh, reader, addr, 4))[0]
+
+    obj_text_lo, obj_text_hi = obj, obj + 0x11A4ED8  # libObj v3.10 LOAD[0]
+    results = []
+
+    root_count = u32(vu2 + 0xA51C60 + 8)
+    results.append(("菜单根节点 count==6", root_count == 6, f"{root_count:#x}"))
+
+    mlt = u32(vu2 + 0x8BCB7C)
+    results.append(("PAS_MenuListTab+0x1ac", mlt == vu2 + 0x56EF3D, f"{mlt:#010x}"))
+
+    setstr = u32(obj + 0x121AA9C)
+    ok_setstr = setstr == obj + 0x5DBE09 or obj_text_lo <= (setstr & ~1) < obj_text_hi
+    results.append(("TextSprite::setString GOT", ok_setstr, f"{setstr:#010x}"))
+
+    osal = u32(obj + 0x121C8C0)
+    ok_osal = (uipc <= (osal & ~1) < uipc + 0x100000) or obj_text_lo <= (osal & ~1) < obj_text_hi
+    results.append(("osal_rcv_msg_tmo GOT", ok_osal, f"{osal:#010x}"))
+
+    bad = []
+    for name, good, detail in results:
+        print(f"    [{'OK' if good else 'FAIL'}] {name}: {detail}")
+        if not good:
+            bad.append(name)
+    if bad:
+        msg = f"固件偏移预检未通过: {bad}。当前仅支持 ILCE-7RM3 v3.10，未写入任何文件。"
+        if force:
+            print(f"[!] {msg}（--force 继续）")
+        else:
+            raise RuntimeError(msg)
+    else:
+        print("[+] 固件偏移预检通过 (v3.10 锚点 4/4)")
 
 
 def _ensure_dual_hud_runtime_bin(backend, sh) -> None:
@@ -680,6 +768,7 @@ def cmd_probe_lut(backend, sh, probe_ko: Path) -> int:
         f"rm -f {remote_ko}; echo RMMOD_RC_$?"
     )
     print(rm_out)
+    sh("echo -n 'keepalive' > /sys/power/wake_unlock 2>/dev/null || true")
     return 0
 
 
@@ -854,6 +943,7 @@ def cmd_deploy(
         executable=True,
     )
     upload_tmpbt(backend, sh, writer, build_mem_writer_elf(pid=pid), executable=True)
+    preflight_known_firmware(sh, reader, maps, force=force)
     svc_addr = libc_base + LIBC_SVC_OFF
 
     sh("rm -f /tmp_bt/addon_quit /tmp_bt/addon_off; : > /tmp_bt/addon_arm")
@@ -912,6 +1002,7 @@ def cmd_deploy(
 
     time.sleep(0.8)
     print(sh("/bin/busybox tail -n 30 /tmp_bt/addon.log 2>/dev/null || echo '(no log)'"))
+    sh("echo -n 'keepalive' > /sys/power/wake_unlock 2>/dev/null || true")
     return 0
 
 
@@ -998,6 +1089,7 @@ def main() -> int:
         if args.action == "staple-stat":
             return cmd_staple_stat(sh)
         if args.action == "open":
+            ensure_tmpbt_mounted(sh)
             sh(": > /tmp_bt/addon_open")
             time.sleep(0.3)
             print(sh("/bin/busybox tail -n 20 /tmp_bt/addon.log 2>/dev/null || true"))
@@ -1007,6 +1099,7 @@ def main() -> int:
             print(sh("/bin/busybox tail -n 30 /tmp_bt/addon.log 2>/dev/null || echo '(no log)'"))
             return 0
         if args.action == "quit":
+            ensure_tmpbt_mounted(sh)
             sh(": > /tmp_bt/addon_quit")
             time.sleep(0.5)
             print(sh("/bin/busybox tail -n 20 /tmp_bt/addon.log 2>/dev/null || true"))

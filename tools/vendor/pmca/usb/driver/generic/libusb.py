@@ -1,7 +1,18 @@
 """A wrapper to use libusb. Default on linux, on Windows you have to install a generic driver for your camera"""
 
+import os
+
 import usb.core
 import usb.util
+
+
+def _find_backend():
+ """macOS: pyusb cannot locate a non-Homebrew libusb, allow an explicit dylib path."""
+ path = os.environ.get("A7R3_LIBUSB_PATH", "").strip()
+ if not path:
+  return None
+ from usb.backend import libusb1 as _libusb1
+ return _libusb1.get_backend(find_library=lambda _name: os.path.expanduser(path))
 
 from . import *
 
@@ -42,7 +53,7 @@ class VendorSpecificContext(_UsbContext):
 
 def _listDevices(vendor, classType):
  """Lists all detected USB devices"""
- for dev in usb.core.find(find_all=True, idVendor=vendor):
+ for dev in usb.core.find(find_all=True, idVendor=vendor, backend=_find_backend()):
   interface = next((interface for config in dev for interface in config), None)
   if interface and interface.bInterfaceClass == classType:
    yield UsbDeviceHandle(dev, dev.idVendor, dev.idProduct)
@@ -68,7 +79,9 @@ class UsbBackend(BaseUsbBackend):
   try:
    if self.dev.is_kernel_driver_active(0):
     self.dev.detach_kernel_driver(0)
-  except NotImplementedError:
+  except Exception:
+   # macOS 15: detach_kernel_driver returns EACCES for DriverKit-owned devices;
+   # the camera is already in service mode, so continue and let auth try.
    pass
 
  def clearHalt(self, ep):
