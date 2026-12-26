@@ -23,19 +23,39 @@ HUD_DIR_ENV = os.environ.get("A7R3_HUD_DIR", "").strip()
 HUD_DIR = Path(HUD_DIR_ENV) if HUD_DIR_ENV else None
 
 if env_llvm := os.environ.get("A7R3_LLVM_BIN", "").strip():
-    LLVM_BIN = Path(env_llvm)
+    LLVM_BIN = Path(env_llvm).expanduser()
 elif _lld_in_path := shutil.which("ld.lld"):
     LLVM_BIN = Path(_lld_in_path).resolve().parent
 elif (Path("/opt/homebrew/opt/llvm/bin") / "ld.lld").is_file():
     LLVM_BIN = Path("/opt/homebrew/opt/llvm/bin")
 elif (Path("/usr/local/opt/llvm/bin") / "ld.lld").is_file():
     LLVM_BIN = Path("/usr/local/opt/llvm/bin")
+elif (Path.home() / ".local/opt/llvm/bin/ld.lld").is_file():
+    LLVM_BIN = Path.home() / ".local/opt/llvm/bin"
 else:
-    _clang_in_path = shutil.which("clang")
-    LLVM_BIN = Path(_clang_in_path).resolve().parent if _clang_in_path else Path()
+    _local_llvm = sorted((Path.home() / ".local/opt").glob("LLVM-*/bin/ld.lld"))
+    if _local_llvm:
+        LLVM_BIN = _local_llvm[-1].parent
+    else:
+        _clang_in_path = shutil.which("clang")
+        LLVM_BIN = Path(_clang_in_path).resolve().parent if _clang_in_path else Path()
 
 CLANG = LLVM_BIN / ("clang.exe" if (LLVM_BIN / "clang.exe").exists() else "clang")
 LLD = LLVM_BIN / ("ld.lld.exe" if (LLVM_BIN / "ld.lld.exe").exists() else "ld.lld")
+
+
+def _clang_major() -> int:
+    import re
+    import subprocess
+    try:
+        out = subprocess.check_output([str(CLANG), "--version"], text=True)
+        return int(re.search(r"clang version (\d+)", out).group(1))
+    except Exception:
+        return 0
+
+
+# clang >= 19 deprecates -fuse-ld=<path>; use --ld-path instead.
+LD_FLAG = f"--ld-path={LLD}" if _clang_major() >= 19 else f"-fuse-ld={LLD}"
 
 if HUD_DIR is not None:
     _DEPS_DIR = (HUD_DIR / "scratch/precapture/python_deps").resolve()
@@ -257,7 +277,7 @@ void _start(void)
         "-mfloat-abi=soft",
         "-static",
         "-O2",
-        f"-fuse-ld={LLD}",
+        LD_FLAG,
         "-nostdlib",
         "-ffreestanding",
         "-fno-builtin",
@@ -424,7 +444,7 @@ void main_c(int argc, char **argv)
         "-mfloat-abi=soft",
         "-static",
         "-O2",
-        f"-fuse-ld={LLD}",
+        LD_FLAG,
         "-nostdlib",
         "-ffreestanding",
         "-fno-builtin",

@@ -119,6 +119,9 @@
 
 ## 快速开始
 
+> [!TIP]
+> **macOS（Apple Silicon）用户**：这是一款适用于 Apple Silicon（arm64）Mac 的图形化一键注入工具，**纯 RAM 注入、非固化版**（不写相机 Flash / NAND）。运行 `macos/build_app.sh` 可生成原生 **`A7R3 一键注入.app`**（AppKit 界面，无需 LLVM、无需 pip 安装依赖，需系统已有 Python 3.10+）。已由 Hxxx 在 Apple Silicon / macOS 15.8.4 + ILCE-7RM3 v3.10 真机实测：一次管理员授权完成 Mass Storage → Service Mode，随后普通用户权限纯 RAM 部署。使用方法、权限与 SIP 说明、构建方式见 [docs/MACOS_INJECTOR.md](docs/MACOS_INJECTOR.md)。
+
 ### 方式一：普通体验用户（Windows 全自动一键注入 — 免装 LLVM、免手动 Zadig，已真机验证）
 
 > [!TIP]
@@ -155,7 +158,7 @@
      ```powershell
      winget install LLVM.LLVM
      ```
-   - **macOS**：`brew install llvm libusb`（注意勿使用缺 `ld.lld` 的 Xcode 自带 `/usr/bin/clang`；macOS 仅完成工具链适配，作者尚未在真机 Mac 上实测 USB 注入）。
+   - **macOS**：原生图形界面见 [docs/MACOS_INJECTOR.md](docs/MACOS_INJECTOR.md)：`macos/build_app.sh` 生成 **`A7R3 一键注入.app`**，已由 **Hxxx** 在 Apple Silicon / macOS 15.8.4 + ILCE-7RM3 v3.10 真机实测（测试机 SIP 为 disabled；实现不依赖关闭 SIP，但 SIP 启用环境尚未实测）。若要从源码重编译 `.so`，还需 `brew install llvm libusb`（勿用缺 `ld.lld` 的 Xcode 自带 `/usr/bin/clang`）。
    - **Linux (Ubuntu/Debian)**：`sudo apt install clang lld llvm libusb-1.0-0`（需配置 Sony `054c` `udev` 规则或用 `sudo` 运行；Linux 同样未在真机外围完成批量用户回归）。
 3. **编译并部署**：
    - **Windows 一键重新编译 + 注入 + 还原驱动**：
@@ -309,6 +312,7 @@ a7r3-ram-extension-menu/
 ├── 打包自定义LUT.bat                  # Windows 一键将 lut_cubes/ 下的 .cube 转为 custom-cubes.zplook（CRLF）
 ├── lut_cubes/                         # 放置用户自己的 .cube LUT（按 std/slog2/slog3/hlg 子目录或文件名自动识别；内容 gitignore）
 ├── prebuilt/                          # 随仓库内置纯原创预编译 .so / .ko / default-18.bin / a7r3-log-rec709.zplook（开箱即用，零专有固件字节）
+├── macos/                             # macOS 原生 AppKit 界面（A7R3 一键注入.app）：源码、图标、Info.plist、build_app.sh
 ├── sd_card/                           # （gitignore，由 export_sd_pack.py 生成）固化入口拷卡目录 A7R3EXT/ + LUT/
 ├── src/
 │   ├── core/                          # 核心 SDK：系统调用、显存读取、绘制、输入与按键钩子
@@ -331,6 +335,7 @@ a7r3-ram-extension-menu/
 │   ├── gen_lut_view_font.py           # 生成 LUT 侧边浮窗 4-bit CJK 字模头文件（仅改字面文案时运行）
 │   ├── gen_dcal_font.py               # 生成机背屏幕校色侧边浮窗 4-bit CJK 字模头文件
 │   ├── gen_md3_assets.py              # （归档）仅 legacy MD3 使用
+│   ├── macos/switch_senser.c          # macOS 用户态 IOKit 助手：把 054c:0bff 从 Mass Storage 切到 Service Mode
 │   ├── vendor/pmca/                   # 内置精简版 USB/Senser 通信层（ma1co/Sony-PMCA-RE, MIT）
 │   └── ram_loader/                    # 纯 RAM 注入助手（清洁室内置实现）
 ├── mobile/                            # 手机注入方案（Android + Termux，免 root）
@@ -345,6 +350,7 @@ a7r3-ram-extension-menu/
     ├── TOOLS_AND_BUILD.md             # 工具链配置、编译约束、控制台命令与音频转码
     ├── LESSONS_LEARNED.md             # 实机调试踩坑记录与根因分析
     ├── TODO.md                        # 待办路线图与已知问题追踪
+    ├── MACOS_INJECTOR.md              # macOS 原生 App：使用、权限、验证与构建说明
     └── AGENT_PROMPT.md                # 给 AI Agent 的环境准备与离线自检提示词
 ```
 
@@ -385,6 +391,7 @@ a7r3-ram-extension-menu/
 
 - **[完整版操作手册（详细版）(docs/OPERATION_MANUAL.md)](docs/OPERATION_MANUAL.md)**
 - **[小白版操作手册 (docs/OPERATION_MANUAL_BEGINNER.md)](docs/OPERATION_MANUAL_BEGINNER.md)**
+- **[macOS 一键注入 App（使用、权限、验证与构建）(docs/MACOS_INJECTOR.md)](docs/MACOS_INJECTOR.md)**
 - **[相机变砖免责与合规声明 (DISCLAIMER.md)](DISCLAIMER.md)**
 - **[二次开发、Issue 与 PR 规范 (CONTRIBUTING.md)](CONTRIBUTING.md)**
 - **[引用工程、外部依赖与致谢 (CREDITS.md)](CREDITS.md)**

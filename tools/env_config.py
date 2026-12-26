@@ -20,5 +20,6 @@ def load_local_env(repo_root: Path | None = None) -> Path | None:
         if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
             val = val[1:-1]
         if key and key not in os.environ:
-            os.environ[key] = val
+            # macOS port: allow ~/... in .env.local paths
+            os.environ[key] = os.path.expanduser(val)
     return env_file

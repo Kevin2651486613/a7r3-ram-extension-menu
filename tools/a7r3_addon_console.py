@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -229,6 +230,19 @@ def print_hook_summary(log_text: str) -> None:
         )
 
 
+def ensure_tmpbt_mounted(sh) -> None:
+    """Refuse to write gate files unless /tmp_bt is a tmpfs (protects VFAT /tmp)."""
+    mounts = sh("/bin/busybox grep ' /tmp_bt ' /proc/mounts").strip()
+    if re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M):
+        return
+    if mounts:
+        raise RuntimeError(f"/tmp_bt 不是 tmpfs 分区，拒绝写入: {mounts!r}")
+    sh("mount -t tmpfs -o size=16M none /tmp_bt")
+    mounts = sh("/bin/busybox grep ' /tmp_bt ' /proc/mounts").strip()
+    if not re.search(r"^\S+\s+/tmp_bt\s+tmpfs\s", mounts, re.M):
+        raise RuntimeError(f"挂载 /tmp_bt tmpfs 失败，拒绝写入: {mounts!r}")
+
+
 def safe_quit(sh, timeout_s: float = 4.0) -> bool:
     log_text = read_log(sh)
     if not is_addon_running(log_text):
@@ -236,6 +250,7 @@ def safe_quit(sh, timeout_s: float = 4.0) -> bool:
         return False
 
     print("[*] 正在发送安全卸载信号 (/tmp_bt/addon_quit)...")
+    ensure_tmpbt_mounted(sh)
     sh(": > /tmp_bt/addon_quit")
     deadline = time.time() + timeout_s
     latest_log = log_text
@@ -354,7 +369,13 @@ def action_check(so_path: Path) -> int:
                 import usb.backend.libusb0 as l0
                 import usb.backend.libusb1 as l1
 
-                has_native = (l1.get_backend() is not None) or (l0.get_backend() is not None)
+                libusb_path = os.environ.get("A7R3_LIBUSB_PATH", "").strip()
+                if libusb_path:
+                    has_native = l1.get_backend(
+                        find_library=lambda _name: os.path.expanduser(libusb_path)
+                    ) is not None
+                else:
+                    has_native = (l1.get_backend() is not None) or (l0.get_backend() is not None)
             except Exception:
                 has_native = False
             if not has_native:
@@ -362,7 +383,7 @@ def action_check(so_path: Path) -> int:
                 if sys.platform == "win32":
                     extra_note = " — 未检测到 libusb 运行时驱动，请使用根目录 `一键注入拓展菜单.bat` 自动装配并在结束后还原"
                 elif sys.platform == "darwin":
-                    extra_note = " — 未检测到 libusb 原生库，请运行 `brew install libusb`"
+                    extra_note = " — 未检测到 libusb 原生库：设置 A7R3_LIBUSB_PATH 指向 libusb-1.0.dylib"
                 else:
                     extra_note = " — 未检测到 libusb 原生库，请安装 `libusb-1.0-0` 并配置 udev 权限"
         elif not found and pkg in ("keystone", "usb", "Cryptodome"):
@@ -565,6 +586,7 @@ def action_open(force: bool = False) -> int:
         if not is_addon_running(log_text):
             print(f"[!] 相机主进程 PID={pid} 在线，但拓展菜单尚未部署或已卸载，请先部署。")
             return 1
+        ensure_tmpbt_mounted(sh)
         sh(": > /tmp_bt/addon_open")
         time.sleep(0.3)
         print("[+] 已触发打开相机屏幕上的 MD3 拓展菜单。")
