@@ -30,7 +30,7 @@ import urllib.parse
 import urllib.request
 import wave
 
-EXPECTED_SO_SHA256 = "99f161da868d29569943b519b3bf35dea1d2d871ec1d2988647a2cb461d4078f"
+EXPECTED_SO_SHA256 = "d7686e4da932355482edccf08b61281bbd3cfbf6182ea091f8fc0d92356c7f10"
 # Persistent-entry (Beta) loader pinned by tools/camera_dump/preload_write.py LIB_SHA.
 EXPECTED_LOADER_SHA256 = "bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4"
 

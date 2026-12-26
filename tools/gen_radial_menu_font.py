@@ -20,14 +20,23 @@ FONT_REG = Path(r"C:\Windows\Fonts\msyh.ttc")
 
 # (c_ident, text, font_path, px_size)
 GLYPHS = [
-    ("RAD_GLYPH_LUT",   "LUT",  FONT_BOLD, 12),
-    ("RAD_GLYPH_DEXP",  "重曝", FONT_BOLD, 12),
-    ("RAD_GLYPH_CAL",   "校色", FONT_BOLD, 12),
-    ("RAD_GLYPH_FB",    "包围", FONT_BOLD, 12),
-    ("RAD_GLYPH_WAVE",  "波形", FONT_BOLD, 12),
-    ("RAD_GLYPH_TITLE", "快捷", FONT_BOLD, 12),
-    ("RAD_GLYPH_ON",    "开",   FONT_BOLD, 9),
-    ("RAD_GLYPH_OFF",   "关",   FONT_REG,  9),
+    ("RAD_GLYPH_NONE",      "空",     FONT_REG,  12),
+    ("RAD_GLYPH_LUT",       "LUT",    FONT_BOLD, 12),
+    ("RAD_GLYPH_DEXP",      "重曝",   FONT_BOLD, 12),
+    ("RAD_GLYPH_CAL",       "校色",   FONT_BOLD, 12),
+    ("RAD_GLYPH_FB",        "包围",   FONT_BOLD, 12),
+    ("RAD_GLYPH_WAVE",      "波形",   FONT_BOLD, 12),
+    ("RAD_GLYPH_WB",        "白平衡", FONT_BOLD, 10),
+    ("RAD_GLYPH_A43",       "4:3",    FONT_BOLD, 11),
+    ("RAD_GLYPH_B14",       "B14",    FONT_BOLD, 11),
+    ("RAD_GLYPH_MASK",      "参考",   FONT_BOLD, 11),
+    ("RAD_GLYPH_LEXP",      "长曝",   FONT_BOLD, 12),
+    ("RAD_GLYPH_TITLE",     "快捷",   FONT_BOLD, 12),
+    ("RAD_GLYPH_ON",        "开",     FONT_BOLD, 9),
+    ("RAD_GLYPH_OFF",       "关",     FONT_REG,  9),
+    ("RAD_GLYPH_CFG_TITLE", "圆环菜单自定义", FONT_BOLD, 16),
+    ("RAD_GLYPH_CFG_DONE",  "完成",   FONT_BOLD, 13),
+    ("RAD_GLYPH_CFG_HINT",  "方向键选槽位  拨轮/确认/点击切换功能  MENU退出", FONT_REG, 11),
 ]
 
 
@@ -68,7 +77,7 @@ def emit_header() -> str:
     lines.append("#include <stdint.h>")
     lines.append("")
     lines.append("struct rad_glyph {")
-    lines.append("    uint8_t w;")
+    lines.append("    uint16_t w;")
     lines.append("    uint8_t h;")
     lines.append("    const uint8_t *alpha4;")
     lines.append("};")

@@ -17,6 +17,7 @@ build/
 !sd_card/A7R3EXT/PLUGIN.SO
 !sd_card/A7R3EXT/FL4.KO
 !sd_card/A7R3EXT/LUT_PRB.KO
+!sd_card/A7R3EXT/A7R3_DMA.KO
 !sd_card/A7R3EXT/*.BIN
 !sd_card/LUT/*.bin
 *.out
