@@ -179,3 +179,19 @@ ffmpeg -i source_sound.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_01.wav
 2. 固化入口由用户**开机后手动触发注入**，不会开机自动执行；`FL4.KO` 与 `LUT_PRB.KO` 缺失或探针校验未通过时 LUT 相关页保持置灰（Fail-Closed）。
 3. 机背屏幕校色与其它拓展菜单设置统一保存在卡上 `A7R3EXT\CONFIG.CFG`，启动后自动读取；删除该文件即恢复默认（旧版 `A7R3EXT\DCAL.CFG` 仅在找不到 `CONFIG.CFG` 时作为迁移来源读取，建议一并删除）。
 4. `sd_card/`、`build/` 均已被 `.gitignore` 忽略，**不要提交**；对外发布版本使用 `prebuilt/` 内的产物，并在 `prebuilt/README.md` 与 `README.md` 中同步字节数与 SHA-256。
+
+---
+
+## 7. USB 3.0 PC Remote cRAW 直出（Phase 1C）
+
+1. **SD 卡部署**：`export_sd_pack.py --clean` 会自动校验并导出 `A7R3EXT/A7R3_DMA.KO`（来自 `prebuilt/a7r3_dma.ko`，`10,512 B`）。在拓展菜单 **第 3 页 → 「USB RAW直出」** 设为「开」后按需加载（默认关闭）。
+2. **PC 端命令行接收工具**：
+   - `tools/pc_ptp_raw.py`：USB 3.0 PTP 客户端（`info` / `bench` / `slots` / `pull` / `watch` / `drain`）
+   - `tools/arw_dng.py`：8000×5320 ARW2 解码校验与 `.arw` / `.dng` / `.png` 导出模块
+   ```powershell
+   # 切到电脑遥控 (PC Remote, 054C:0C33 绑定 libusb-win32) 后启动连拍直出
+   python tools\pc_ptp_raw.py watch --drain --watch-arw --poll-ms 10 --max-shots 0 --out-dir .\burst_out
+   ```
+3. **临时桌面 GUI（Release 打包来源，不入库）**：
+   - `experiments/phase1c_ptp_raw/dist/A7R3_PTP_Raw_GUI.exe`（`32,146,513 B`）
+4. **验收报告**：详见 `experiments/phase1c_ptp_raw/ACCEPTANCE.md`。

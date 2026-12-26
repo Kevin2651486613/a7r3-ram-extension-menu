@@ -460,6 +460,28 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
   - `viewStlrec.uxc` SHA-256 指纹：`0x26` `372bb19f...945bb`（`2367` B）、`0x29` `62e66099...9d1d7`（`2318` B）、`0x2a` `6dce97a5...0ef5b`（`2452` B）。
   - `DISP` 布局资源 ID：Photo `0x02008026..0x0200802a`；Movie `0x0203a01d / 0x0203a01f / 0x0203a027 / 0x0203a029`。
 
+---
+
+## 17. USB 3.0 PC Remote PTP cRAW 直出（Phase 1C，`a7r3_ptp_raw.c` / `a7r3_dma.ko`）
+
+- **`libInfraUsbCmn.so`**（RW 段有 `0x8000` VA/file 偏移差，运行时以 RX 段基址计算）：
+  - `remotepc_desc_tbl`：`+0x1ad38`；指针链 `rpc_tbl+0x28 → cfg_ss+0x04 → intf_ss+0x04 → alt_ss+0x04 → eps_ss`。
+  - `eps_ss` 每项 `20 B`：端点地址位于 **`+0x00`**（`0x81` / `0x02` / `0x83`，非 `+0x02`），`sscomp` 指针位于 `+0x10`（原值指向只读 `+0x10bf0` / `+0x10bf4`，值为 `[00 00 00 00]`；运行时改写可写指针至 `{0x0f, 0, 0, 0}` 即 `bMaxBurst=15`）。
+- **`libptp.so` 4 个 `R_ARM_JUMP_SLOT`**：
+  - `PTPT_get_buffer`：`+0x27b8c`
+  - `PTPT_close`：`+0x27ed8`
+  - `PTPT_recv_data`：`+0x27fdc`
+  - `PTPT_send_data`：`+0x27fec`
+- **`libInfraPtpControl.so` 3 参数 ABI（Thumb 入口偏移，供延迟绑定兜底）**：
+  - `PTPT_close()`：`+0x2e21`
+  - `PTPT_get_buffer(cb)`：`+0x2e59`
+  - `PTPT_send_data(buf, len, cb)`：`+0x2ed1`（注意为 **3 参数**，非 ZV-E10 的 4 参数；回调 `cb(buf, status, 0)`）
+  - `PTPT_recv_data(buf, len, cb)`：`+0x2f21`（回调 `cb(buf, len, status)`）
+- **DMA330 辅助模块（`a7r3_dma.ko`）与菜单项**：
+  - 注册为 `misc` 字符设备（主设备号 `10`，动态次设备号从 `/proc/misc` 读取，节点 `/tmp_bt/a7r3_dma`）。
+  - 42MP ARW2 cRAW DDR1 队列步进 `0x02a00000`，有效帧长 `8000×5320 = 42,560,000 B`。
+  - 拓展菜单第 3 页第 5 行：`PROC_ID_EXT_PTP_RAW = 0x7f7e`（避免与 `PROC_ID_EXT_RADIAL_CFG = 0x7f75` 冲突），配置键 `ptp_raw`。
+
 
 
 
