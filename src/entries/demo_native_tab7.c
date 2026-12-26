@@ -31,6 +31,7 @@
 #include "a7r3_ev_dial.h"
 #include "a7r3_double_exp.h"
 #include "a7r3_wb_ext.h"
+#include "a7r3_ptp_raw.h"
 #include "a7r3_config.h"
 #include "a7r3_native_tab7.h"
 
@@ -100,6 +101,7 @@ static void *native_tab7_worker(void *arg)
     a7r3_ev_dial_install();
     a7r3_dexp_install();
     a7r3_wb_ext_install();
+    a7r3_ptp_raw_install();
     a7r3_radial_menu_install();
 
     if (a7r3_native_tab7_install() != 0) {
@@ -138,6 +140,7 @@ static void *native_tab7_worker(void *arg)
 
                 a7r3_native_tab7_remove();
                 a7r3_radial_menu_remove();
+                a7r3_ptp_raw_remove();
                 a7r3_wb_ext_remove();
                 a7r3_dexp_remove();
                 a7r3_ev_dial_remove();
@@ -212,6 +215,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_ev_dial_tick();
         a7r3_dexp_tick();
         a7r3_wb_ext_tick();
+        a7r3_ptp_raw_tick();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

@@ -13,4 +13,9 @@
  * Must run after a7r3_shutter_sfx_install() (it reads the card) and before a7r3_lut_install(). */
 int a7r3_kmod_ensure_fl4(void);
 
+/* Loads the card-side DMA330 helper module (A7R3EXT\A7R3_DMA.KO) into RAM once per boot
+ * and creates /tmp_bt/a7r3_dma using the dynamic major parsed from /proc/devices.
+ * Returns 1 if ready, 0 on failure (non-fatal for USB bench / INFO). */
+int a7r3_kmod_ensure_dma(void);
+
 #endif /* A7R3_KMOD_H */

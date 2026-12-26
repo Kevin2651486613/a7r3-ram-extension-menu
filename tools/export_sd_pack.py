@@ -247,6 +247,13 @@ def main() -> int:
     shutil.copy2(probe_src, probe_dst)
     exported.append((probe_dst, f"<- {probe_src.relative_to(SDK_DIR)}"))
 
+    dma_src = PREBUILT_DIR / "a7r3_dma.ko"
+    if dma_src.is_file():
+        check_arm_elf(dma_src, 1, KMOD_MIN_BYTES, KMOD_MAX_BYTES, "A7R3_DMA.KO")
+        dma_dst = ext_dir / "A7R3_DMA.KO"
+        shutil.copy2(dma_src, dma_dst)
+        exported.append((dma_dst, f"<- {dma_src.relative_to(SDK_DIR)}"))
+
     if not args.no_dual_hud:
         dh_dst = ext_dir / "DUALHUD.BIN"
         if export_dual_hud(dh_dst, args.uxc, fw_lib_dir):

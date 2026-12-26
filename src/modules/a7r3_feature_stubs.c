@@ -512,3 +512,15 @@ int  a7r3_wb_ext_save_preset(int slot_idx) { (void)slot_idx; return -1; }
 int  a7r3_wb_ext_load_preset(int slot_idx) { (void)slot_idx; return -1; }
 void a7r3_wb_ext_get_info(struct a7r3_wb_info *out) { (void)out; }
 #endif
+
+#if !A7R3_FEAT_PTP_RAW
+#include "a7r3_ptp_raw.h"
+int      a7r3_ptp_raw_install(void) { return 0; }
+void     a7r3_ptp_raw_remove(void) {}
+void     a7r3_ptp_raw_tick(void) {}
+void     a7r3_ptp_raw_reset(void) {}
+int      a7r3_ptp_raw_is_ready(void) { return 0; }
+int      a7r3_ptp_raw_get_enabled(void) { return 0; }
+void     a7r3_ptp_raw_set_enabled(int on) { (void)on; }
+unsigned a7r3_ptp_raw_get_status(void) { return 0u; }
+#endif

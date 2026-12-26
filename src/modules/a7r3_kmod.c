@@ -234,3 +234,110 @@ int a7r3_kmod_ensure_fl4(void)
     a7r3_log_str("SDK_KMOD=FL4_OK\n");
     return 1;
 }
+
+#define KMOD_SD_DMA_PATH    "A7R3EXT\\A7R3_DMA.KO"
+#define KMOD_DMA_NAME       "a7r3_dma"
+#define KMOD_DMA_DEV_PATH   "/tmp_bt/a7r3_dma"
+#define SYS_MKNOD           14L    /* ARM EABI */
+#define KMOD_S_IFCHR        0020000L
+
+static int kmod_find_chr_major(const char *dev_name)
+{
+    unsigned n = 0u;
+    unsigned nl = kmod_str_len(dev_name);
+    int fd;
+    unsigned i = 0u;
+
+    fd = a7r3_open("/proc/devices", A7R3_O_RDONLY, 0);
+    if (fd < 0)
+        return -1;
+    while (n < KMOD_PROC_CAP) {
+        long r = a7r3_read(fd, g_kmod_proc + n, (size_t)(KMOD_PROC_CAP - n));
+        if (r <= 0)
+            break;
+        n += (unsigned)r;
+    }
+    a7r3_close(fd);
+
+    while (i < n) {
+        unsigned line_end = i;
+        unsigned p;
+        unsigned major = 0u;
+        int got_digits = 0;
+
+        while (line_end < n && g_kmod_proc[line_end] != '\n')
+            line_end++;
+
+        p = i;
+        while (p < line_end && (g_kmod_proc[p] == ' ' || g_kmod_proc[p] == '\t'))
+            p++;
+        while (p < line_end && g_kmod_proc[p] >= '0' && g_kmod_proc[p] <= '9') {
+            major = major * 10u + (unsigned)(g_kmod_proc[p] - '0');
+            p++;
+            got_digits = 1;
+        }
+        while (p < line_end && (g_kmod_proc[p] == ' ' || g_kmod_proc[p] == '\t'))
+            p++;
+        if (got_digits && (line_end - p) == nl) {
+            unsigned j = 0u;
+            while (j < nl && g_kmod_proc[p + j] == dev_name[j])
+                j++;
+            if (j == nl)
+                return (int)major;
+        }
+        i = line_end + 1u;
+    }
+    return -1;
+}
+
+static int kmod_ensure_chr_node(const char *path, int major, int minor)
+{
+    long dev;
+    long rc;
+
+    if (a7r3_file_exists(path))
+        return 1;
+    if (major <= 0)
+        return 0;
+    dev = (long)((((unsigned)major & 0xfffu) << 8) | ((unsigned)minor & 0xffu));
+    rc = a7r3_sys4(SYS_MKNOD, (long)(uintptr_t)path, KMOD_S_IFCHR | 0666L, dev, 0, 0, 0);
+    if (rc == 0 || rc == -17) /* EEXIST */
+        return 1;
+    a7r3_log_hex("SDK_KMOD_DMA_MKNOD_RC=", (unsigned long)(-rc));
+    return 0;
+}
+
+int a7r3_kmod_ensure_dma(void)
+{
+    int n;
+    int major;
+    long rc;
+
+    if (!kmod_proc_has(KMOD_DMA_NAME)) {
+        n = a7r3_shutter_sfx_read_sd_file(KMOD_SD_DMA_PATH, g_kmod_img, KMOD_IMG_CAP);
+        if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+            a7r3_log_str("SDK_KMOD_DMA=NO_KO\n");
+            return 0;
+        }
+        rc = kmod_init(g_kmod_img, (unsigned)n);
+        if (rc != 0) {
+            a7r3_log_hex("SDK_KMOD_DMA_RC=", (unsigned long)(-rc));
+            return 0;
+        }
+        if (!kmod_proc_has(KMOD_DMA_NAME)) {
+            a7r3_log_str("SDK_KMOD_DMA=MISSING\n");
+            return 0;
+        }
+        a7r3_log_str("SDK_KMOD_DMA=LOADED\n");
+    }
+
+    major = kmod_find_chr_major(KMOD_DMA_NAME);
+    if (major <= 0) {
+        a7r3_log_str("SDK_KMOD_DMA=NO_MAJOR\n");
+        return 0;
+    }
+    if (!kmod_ensure_chr_node(KMOD_DMA_DEV_PATH, major, 0))
+        return 0;
+    a7r3_log_hex("SDK_KMOD_DMA_MAJOR=", (unsigned long)major);
+    return 1;
+}

@@ -26,6 +26,7 @@
 #include "a7r3_video_mod.h"
 #include "a7r3_wb_ext.h"
 #include "a7r3_wifi5g.h"
+#include "a7r3_ptp_raw.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
 #define CFG_SD_REL_PATH     "A7R3EXT\\CONFIG.CFG"
@@ -592,6 +593,7 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("rear_lcd60",       0, 1,  a7r3_rear_lcd60_is_ready,      a7r3_rear_lcd60_get_enabled,       cfg_rear_lcd60_set),
     CFG_INT("long_exp.preset",  0, A7R3_LEXP_PRESET_COUNT - 1, a7r3_long_exp_is_ready, a7r3_long_exp_get_preset, a7r3_long_exp_set_preset),
     CFG_INT("liro.menu",        0, 1,  NULL, a7r3_liro_menu_enabled, cfg_liro_menu_set),
+    CFG_INT("ptp_raw",          0, 1,  a7r3_ptp_raw_is_ready,         a7r3_ptp_raw_get_enabled,          a7r3_ptp_raw_set_enabled),
 };
 
 #define CFG_TABLE_COUNT ((unsigned)(sizeof(g_cfg_table) / sizeof(g_cfg_table[0])))

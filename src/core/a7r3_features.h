@@ -87,5 +87,8 @@
 #ifndef A7R3_FEAT_WB_EXT
 #define A7R3_FEAT_WB_EXT 1
 #endif
+#ifndef A7R3_FEAT_PTP_RAW
+#define A7R3_FEAT_PTP_RAW 1
+#endif
 
 #endif /* A7R3_FEATURES_H */

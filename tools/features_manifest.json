@@ -18,13 +18,14 @@
       "radial_menu", "ai_bridge", "menu_touch", "gesture", "frame_mask",
       "lut", "bulb14", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
-      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "wb_ext"
+      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "wb_ext",
+      "ptp_raw"
     ],
     "photo": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14",
       "aspect43", "focus_bracket", "display_cal", "long_exp",
-      "ev_dial", "double_exp", "liro", "wb_ext"
+      "ev_dial", "double_exp", "liro", "wb_ext", "ptp_raw"
     ],
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
@@ -348,6 +349,18 @@
       "default": true,
       "bss_est_kb": 8,
       "description_zh": "S1/连拍/录像 AWB 锁定、1500-15000K 拓展色温与渐变、无限 SD 预设、采样框采白、LPF 阻尼与闪光混合光调校"
+    },
+    {
+      "id": "ptp_raw",
+      "macro": "A7R3_FEAT_PTP_RAW",
+      "name_zh": "USB 3.0 PTP RAW 直出",
+      "category": "tab4",
+      "sources": ["src/modules/a7r3_ptp_raw.c"],
+      "requires": [],
+      "requires_kmod": true,
+      "default": true,
+      "bss_est_kb": 4,
+      "description_zh": "PC 遥控 USB 3.0 bMaxBurst=15 与 DMA330 DDR1 42MP cRAW 连拍直出（默认关闭）"
     }
   ]
 }

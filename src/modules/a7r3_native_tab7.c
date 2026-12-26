@@ -25,6 +25,7 @@
 #include "a7r3_double_exp.h"
 #include "a7r3_liro.h"
 #include "a7r3_wb_ext.h"
+#include "a7r3_ptp_raw.h"
 #include "a7r3_config.h"
 #include "a7r3_sys.h"
 
@@ -180,6 +181,7 @@
 #define PROC_ID_EXT_WB_ZWARM         0x7f72
 #define PROC_ID_EXT_WB_ZMID          0x7f73
 #define PROC_ID_EXT_WB_ZCOOL         0x7f74
+#define PROC_ID_EXT_PTP_RAW          0x7f75
 #define PROC_ID_EXT_RADIAL_CFG       0x7f75
 #define PROC_ID_EXT_RADIAL_SUBMENU   0x7f76
 #define PROC_ID_EXT_RADIAL_TRIG      0x7f77
@@ -431,6 +433,8 @@
 #define STR_SYN_WB_SUB_G          0x7f010541u
 #define STR_SYN_LIRO_MENU_T       0x7f0105f0u
 #define STR_SYN_LIRO_MENU_G       0x7f0105f1u
+#define STR_SYN_PTP_RAW_T         0x7f010700u
+#define STR_SYN_PTP_RAW_G         0x7f010701u
 #define STR_SYN_WB_MODE_T         0x7f010542u
 #define STR_SYN_WB_MODE_G         0x7f010543u
 #define STR_SYN_WB_LOCK_T         0x7f010544u
@@ -728,6 +732,7 @@ DECL_TOGGLE_ITEM(g_p4_bulb14,   STR_SYN_BULB14_T,   STR_SYN_BULB14_G,   PROC_ID_
 DECL_TOGGLE_ITEM(g_p4_aspect43, STR_SYN_ASPECT43_T, STR_SYN_ASPECT43_G, PROC_ID_EXT_ASPECT43)
 DECL_TOGGLE_ITEM(g_p4_staple,   STR_SYN_STAPLE_T,   STR_SYN_STAPLE_G,   PROC_ID_EXT_STAPLE)
 DECL_TOGGLE_ITEM(g_p4_rlcd60,   STR_SYN_RLCD60_T,   STR_SYN_RLCD60_G,   PROC_ID_EXT_REAR_LCD60)
+DECL_TOGGLE_ITEM(g_p4_ptp_raw,  STR_SYN_PTP_RAW_T,  STR_SYN_PTP_RAW_G,  PROC_ID_EXT_PTP_RAW)
 DECL_TOGGLE_ITEM(g_p4_cfg_auto, STR_SYN_CFG_AUTO_T, STR_SYN_CFG_AUTO_G, PROC_ID_EXT_CFG_AUTOSAVE)
 DECL_EXEC_ITEM  (g_p4_cfg_save, STR_SYN_CFG_SAVE_T, STR_SYN_CFG_SAVE_G, PROC_ID_EXT_CFG_SAVE)
 DECL_TOGGLE_ITEM(g_p4_lexp,     STR_SYN_LEXP_T,     STR_SYN_LEXP_G,     PROC_ID_EXT_LONG_EXP)
@@ -846,6 +851,8 @@ DECL_OPT_REC(g_opt_on_cfg_auto, SONY_STR_ON,  STR_SYN_CFG_AUTO_G,   SONY_ICON_ON
 DECL_OPT_REC(g_opt_off_cfg_auto,SONY_STR_OFF, STR_SYN_CFG_AUTO_G,   SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_rlcd60,   SONY_STR_ON,  STR_SYN_RLCD60_G,     SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_rlcd60,  SONY_STR_OFF, STR_SYN_RLCD60_G,     SONY_ICON_OFF, SONY_STAT_OFF, 1u)
+DECL_OPT_REC(g_opt_on_ptp_raw,  SONY_STR_ON,  STR_SYN_PTP_RAW_G,    SONY_ICON_ON,  SONY_STAT_ON,  0u)
+DECL_OPT_REC(g_opt_off_ptp_raw, SONY_STR_OFF, STR_SYN_PTP_RAW_G,    SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_rec_frame,  SONY_STR_ON,  STR_SYN_REC_FRAME_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_rec_frame, SONY_STR_OFF, STR_SYN_REC_FRAME_G, SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 
@@ -1058,7 +1065,7 @@ static struct cmn_setting_props g_ev_hold_opt_props[A7R3_EV_HOLD_COUNT];
 static struct cmn_setting_node g_ev_hold_opt_nodes[A7R3_EV_HOLD_COUNT];
 static void *g_ev_hold_opt_ptrs[A7R3_EV_HOLD_COUNT];
 
-static struct cmn_setting_node g_opt_nodes_onoff[38];
+static struct cmn_setting_node g_opt_nodes_onoff[40];
 static void *g_ev_opt_ptrs[2]         = { &g_opt_nodes_onoff[0],  &g_opt_nodes_onoff[1] };
 static void *g_dh_opt_ptrs[2]         = { &g_opt_nodes_onoff[2],  &g_opt_nodes_onoff[3] };
 static void *g_tch_opt_ptrs[2]        = { &g_opt_nodes_onoff[4],  &g_opt_nodes_onoff[5] };
@@ -1068,6 +1075,7 @@ static void *g_fb_ret_opt_ptrs[2]     = { &g_opt_nodes_onoff[10], &g_opt_nodes_o
 static void *g_fb_grp_opt_ptrs[2]     = { &g_opt_nodes_onoff[12], &g_opt_nodes_onoff[13] };
 static void *g_fb_hud_opt_ptrs[2]     = { &g_opt_nodes_onoff[30], &g_opt_nodes_onoff[31] };
 static void *g_liro_opt_ptrs[2]       = { &g_opt_nodes_onoff[36], &g_opt_nodes_onoff[37] };
+static void *g_ptp_raw_opt_ptrs[2]    = { &g_opt_nodes_onoff[38], &g_opt_nodes_onoff[39] };
 static void *g_vid_en_opt_ptrs[2]     = { &g_opt_nodes_onoff[14], &g_opt_nodes_onoff[15] };
 static void *g_perf_opt_ptrs[2]       = { &g_opt_nodes_onoff[16], &g_opt_nodes_onoff[17] };
 static void *g_lutview_s1_opt_ptrs[2] = { &g_opt_nodes_onoff[18], &g_opt_nodes_onoff[19] };
@@ -1133,10 +1141,10 @@ static void *g_p2_ptrs[6] = {
     &g_p2_nodes[3], &g_p2_nodes[4], &g_p2_nodes[5]
 };
 
-static struct cmn_setting_node g_p3_nodes[4];
-static void *g_p3_ptrs[4] = {
+static struct cmn_setting_node g_p3_nodes[5];
+static void *g_p3_ptrs[5] = {
     &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2],
-    &g_p3_nodes[3]
+    &g_p3_nodes[3], &g_p3_nodes[4]
 };
 
 /* Group 1: DISP增强 (5 items) */
@@ -1454,7 +1462,7 @@ static void init_seq_opt_table(unsigned node_vptr,
 static void build_native_tree_nodes(unsigned node_vptr)
 {
     unsigned i;
-    static const struct cmn_setting_props *const onoff_props[38] = {
+    static const struct cmn_setting_props *const onoff_props[40] = {
         &g_opt_on_ev_props,        &g_opt_off_ev_props,
         &g_opt_on_dh_props,        &g_opt_off_dh_props,
         &g_opt_on_tch_props,       &g_opt_off_tch_props,
@@ -1474,9 +1482,10 @@ static void build_native_tree_nodes(unsigned node_vptr)
         &g_opt_on_wb_take_props,   &g_opt_off_wb_take_props,
         &g_opt_on_wb_samp_props,   &g_opt_off_wb_samp_props,
         &g_opt_on_liro_props,      &g_opt_off_liro_props,
+        &g_opt_on_ptp_raw_props,   &g_opt_off_ptp_raw_props,
     };
 
-    for (i = 0u; i < 38u; i++)
+    for (i = 0u; i < 40u; i++)
         zero_node(&g_opt_nodes_onoff[i], node_vptr, NULL, 0, onoff_props[i]);
 
     zero_node(&g_fb_dir_nodes[0], node_vptr, NULL, 0, &g_opt_fb_dir_far_props);
@@ -1709,11 +1718,12 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p2_nodes[4], node_vptr, g_sub_ev_page_ptrs,  1,                      &g_sub_ev_root_props);
     zero_node(&g_p2_nodes[5], node_vptr, g_wifi5g_opt_ptrs,   A7R3_WIFI5G_MODE_COUNT, &g_p4_wifi5g_props);
 
-    /* Top-level Page 3 (4 items): 机背屏60fps, 机背屏幕校色, 圆环菜单, 设定保存与重置 */
+    /* Top-level Page 3 (5 items): 机背屏60fps, 机背屏幕校色, 圆环菜单, 设定保存与重置, USB RAW直出 */
     zero_node(&g_p3_nodes[0], node_vptr, g_rlcd60_opt_ptrs,    2, &g_p4_rlcd60_props);
     zero_node(&g_p3_nodes[1], node_vptr, g_sub_dcal_page_ptrs, 3, &g_sub_dcal_root_props);
     zero_node(&g_p3_nodes[2], node_vptr, g_sub_rad_page_ptrs,  1, &g_sub_rad_root_props);
     zero_node(&g_p3_nodes[3], node_vptr, g_grp_cfg_page_ptrs,  1, &g_grp_cfg_root_props);
+    zero_node(&g_p3_nodes[4], node_vptr, g_ptp_raw_opt_ptrs,   2, &g_p4_ptp_raw_props);
 
     /* Sub-menu: In-camera double exposure (JPEG-only pure-C codec) */
     zero_node(&g_sub_dexp_nodes[0], node_vptr, g_dexp_en_ptrs,    2,                     &g_dexp_en_props);
@@ -1864,7 +1874,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
 
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
     zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
-    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 4, &g_page3_props);
+    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 5, &g_page3_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 3, &g_tab7_props);
 }
@@ -2382,6 +2392,11 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return a7r3_rear_lcd60_is_ready()
             ? "「显示质量=高」时解锁机背 LCD 60fps 实时取景（EVF 仍保持高质量，纯内存）"
             : "未找到 viewUnified2/libObj 备份读取符号，当前不可用";
+    case STR_SYN_PTP_RAW_T:   return "USB RAW直出";
+    case STR_SYN_PTP_RAW_G:
+        return a7r3_ptp_raw_is_ready()
+            ? "PC遥控USB3.0 bMaxBurst=15与DMA330连拍直出（默认关）"
+            : "未找到 libInfraUsbCmn/libptp，当前不可用";
     case STR_SYN_VID_EN_T:    return "记录设置扩展选项";
     case STR_SYN_VID_EN_G:
         return a7r3_video_mod_is_ready()
@@ -2977,6 +2992,9 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
         case PROC_ID_EXT_REAR_LCD60:
             *out_val = a7r3_rear_lcd60_get_enabled() ? 0 : 1;
             return 1;
+        case PROC_ID_EXT_PTP_RAW:
+            *out_val = a7r3_ptp_raw_get_enabled() ? 0 : 1;
+            return 1;
         case PROC_ID_EXT_DISPLAY_CAL:
             *out_val = a7r3_display_cal_get_preset();
             return 1;
@@ -3289,6 +3307,9 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         case PROC_ID_EXT_REAR_LCD60:
             a7r3_rear_lcd60_set_enabled(val == 0 ? 1 : 0, 1);
             break;
+        case PROC_ID_EXT_PTP_RAW:
+            a7r3_ptp_raw_set_enabled(val == 0 ? 1 : 0);
+            break;
         case PROC_ID_EXT_DISPLAY_CAL:
             a7r3_display_cal_set_preset(val);
             break;
@@ -3408,6 +3429,8 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
         return 1;
     if (proc_id == PROC_ID_EXT_REAR_LCD60 && !a7r3_rear_lcd60_is_ready())
         return 1;
+    if (proc_id == PROC_ID_EXT_PTP_RAW && !a7r3_ptp_raw_is_ready())
+        return 1;
     if (is_dcal_proc(proc_id) && !a7r3_display_cal_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
@@ -3454,6 +3477,8 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
     if (is_vid_proc_grayout(proc_id))
         return 1;
     if (proc_id == PROC_ID_EXT_REAR_LCD60 && !a7r3_rear_lcd60_is_ready())
+        return 1;
+    if (proc_id == PROC_ID_EXT_PTP_RAW && !a7r3_ptp_raw_is_ready())
         return 1;
     if (is_dcal_proc(proc_id) && !a7r3_display_cal_is_ready())
         return 1;
@@ -3611,6 +3636,7 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_staple_track_reset();
             a7r3_long_exp_reset();
             a7r3_wb_ext_reset();
+            a7r3_ptp_raw_reset();
             a7r3_config_mark_dirty();
             return 1;
         default:
