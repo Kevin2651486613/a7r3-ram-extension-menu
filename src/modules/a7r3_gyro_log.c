@@ -1,0 +1,939 @@
+#include "a7r3_gyro_log.h"
+#include "a7r3_sys.h"
+
+/* Verified A7R3 FW 3.10 physical addresses (O_RDONLY /dev/mem, PA = VA - 0x60000000) */
+#define PA_BONOBO_PAGE          0x040C3000u
+#define OFF_BNB1                0x5F0u      /* +0x5A/+0x5C/+0x5E = BE s16 3-axis accel */
+#define PA_RING_PAGE            0x0460C000u
+#define OFF_GYRO_RING           0x780u      /* u16 LE widx; +8 + slot*20: gx, gy, gz, exe */
+
+/* Verified A7R3 FW 3.10 viewUnified2.so offsets (movie recording state) */
+#define VU2_IS_MOVIE_REC_REAL   0x002e09ffUL
+#define VU2_PLT_PLIST_CTOR      0x001584e8UL
+#define VU2_PLT_GET_MODEL_INFO  0x001592a8UL
+#define VU2_PLT_PLIST_DTOR      0x00157df4UL
+#define VU2_PLIST_FIND          0x0015ca35UL
+#define VU2_PLT_MODEL_ID_INST   0x001545c0UL
+#define VU2_PLT_GET_MOVIE_MODEL 0x0015868cUL
+
+/* Verified A7R3 FW 3.10 libInfraFsys.so & libInfraMediaCommon.so offsets */
+#define FSYS_GET_DRV_FROM_PATH  0x00016af1UL
+#define FSYS_GET_DEV_MUTEX_ID   0x00016a11UL
+#define FSYS_UNLOCK_DEVICE      0x00024f09UL
+#define FSYS_SET_CONTEXT        0x0002501dUL
+#define FSYS_GET_MOUNT_DRIVES   0x00017d71UL
+#define FSYS_PRFILE_FSFIRST     0x0002033dUL
+#define FSYS_PRFILE_FSNEXT      0x00020531UL
+#define FSYS_PF2_FOPEN          0x0002cb85UL
+#define FSYS_PF2_FWRITE         0x0002cd75UL
+#define FSYS_PF2_FSYNC          0x0002cd55UL
+#define FSYS_PF2_MKDIR          0x0002cf71UL
+#define FSYS_PF2_FCLOSE         0x0002c9f9UL
+
+#define MC_TNTFS_MKDIR          0x0001a0a1UL
+#define MC_TNTFS_OPENDIR        0x0001a2b1UL
+#define MC_TNTFS_CLOSEDIR       0x0001a3b5UL
+#define MC_TNTFS_READDIR        0x0001a471UL
+#define MC_TNTFS_FOPEN          0x0001aa89UL
+#define MC_TNTFS_FCLOSE         0x0001abb1UL
+#define MC_TNTFS_FWRITE         0x0001ad51UL
+#define MC_TNTFS_FSYNC_STREAM   0x0001aef5UL
+
+#define GYRO_MAP_PRIVATE        0x02
+#define GYRO_MAP_ANONYMOUS      0x20
+
+/* 30 minutes @ 60 Hz = 108,000 samples (~1.24 MiB anonymous RAM, mapped only when enabled) */
+#define MAX_REC_SAMPLES         108000u
+#define PREROLL_SAMPLES         30u         /* 0.50 s pre-roll before rec flag rises */
+#define POSTROLL_SAMPLES        30u         /* 0.50 s post-roll after rec flag drops */
+#define STILL_WIN               30u         /* 0.50 s stillness window for bias adaptation */
+#define WRITE_CHUNK_CAP         8192u
+
+#define STATE_IDLE              0
+#define STATE_RECORDING         1
+#define STATE_POSTROLL          2
+
+extern int pthread_create(unsigned long *tid, const void *attr,
+                          void *(*fn)(void *), void *arg)
+    __attribute__((weak));
+
+typedef int (*is_movie_rec_fn)(void *self, void *view);
+typedef void (*plist_ctor_fn)(void *plist, unsigned int cap);
+typedef void (*plist_dtor_fn)(void *plist);
+typedef int (*get_model_info_fn)(const char *topic, int prop_id, void *out_plist,
+                                 const void *in_plist);
+typedef const void *(*plist_find_fn)(void *plist, unsigned int key);
+typedef void *(*model_id_inst_fn)(void);
+typedef const char *(*get_movie_model_fn)(void *inst);
+
+typedef int (*fsys_get_drv_fn)(const char *path, void **out_drv);
+typedef int (*fsys_get_mutex_fn)(void *mutex_obj);
+typedef void (*fsys_unlock_dev_fn)(int mutex_id);
+typedef void (*fsys_set_ctx_fn)(void *ctx);
+typedef unsigned (*fsys_get_mount_drives_fn)(void);
+typedef int (*prfile_fsfirst_fn)(void *drv, const char *pattern, uint8_t attr, void *find_info);
+typedef int (*prfile_fsnext_fn)(void *drv, void *find_info);
+typedef void *(*pf2_fopen_fn)(const char *path, const char *mode);
+typedef uint32_t (*pf2_fwrite_fn)(const void *buf, uint32_t sz, uint32_t cnt, void *fp);
+typedef int (*pf2_fsync_fn)(void *fp);
+typedef int (*pf2_mkdir_fn)(const char *path);
+typedef int (*pf2_fclose_fn)(void *fp);
+typedef void *(*tntfs_fopen_fn)(const char *path, const char *mode);
+typedef int (*tntfs_fwrite_fn)(void *fp, const void *buf, int len);
+typedef int (*tntfs_fsync_fn)(void *fp);
+typedef int (*tntfs_mkdir_fn)(const char *path, int mode);
+typedef int (*tntfs_fclose_fn)(void *fp);
+typedef void *(*tntfs_opendir_fn)(const char *path);
+typedef const void *(*tntfs_readdir_fn)(void *dir);
+typedef int (*tntfs_closedir_fn)(void *dir);
+
+struct gyro_sample {
+    int16_t gx;
+    int16_t gy;
+    int16_t gz;
+    int16_t ax;
+    int16_t ay;
+    int16_t az;
+};
+
+static volatile int g_installed;
+static volatile int g_ready;
+static volatile int g_enabled;
+static volatile int g_stop;
+static volatile int g_thread_running;
+static volatile unsigned g_wake_seq;
+
+static is_movie_rec_fn g_is_movie_rec;
+static plist_ctor_fn g_plist_ctor;
+static plist_dtor_fn g_plist_dtor;
+static get_model_info_fn g_get_model_info;
+static plist_find_fn g_plist_find;
+static model_id_inst_fn g_model_id_inst;
+static get_movie_model_fn g_get_movie_model;
+static int g_rec_api_ready;
+static int g_m00b_ready;
+
+static fsys_get_drv_fn g_fsys_get_drv;
+static fsys_get_mutex_fn g_fsys_get_mutex;
+static fsys_unlock_dev_fn g_fsys_unlock_dev;
+static fsys_set_ctx_fn g_fsys_set_ctx;
+static fsys_get_mount_drives_fn g_fsys_mount_drives;
+static prfile_fsfirst_fn g_prfile_fsfirst;
+static prfile_fsnext_fn g_prfile_fsnext;
+static pf2_fopen_fn g_pf2_fopen;
+static pf2_fwrite_fn g_pf2_fwrite;
+static pf2_fsync_fn g_pf2_fsync;
+static pf2_mkdir_fn g_pf2_mkdir;
+static pf2_fclose_fn g_pf2_fclose;
+static tntfs_fopen_fn g_tntfs_fopen;
+static tntfs_fwrite_fn g_tntfs_fwrite;
+static tntfs_fsync_fn g_tntfs_fsync;
+static tntfs_mkdir_fn g_tntfs_mkdir;
+static tntfs_fclose_fn g_tntfs_fclose;
+static tntfs_opendir_fn g_tntfs_opendir;
+static tntfs_readdir_fn g_tntfs_readdir;
+static tntfs_closedir_fn g_tntfs_closedir;
+static int g_fsys_ready;
+
+static uint8_t g_find_info[2112] __attribute__((aligned(8)));
+static char g_chunk_buf[WRITE_CHUNK_CAP];
+static struct gyro_sample g_preroll[PREROLL_SAMPLES];
+
+/* Dynamic Q8 zero-bias initialized to verified A7R3 resting baseline */
+static int32_t g_bx_q8 = -6651;   /* -25.98 * 256 */
+static int32_t g_by_q8 =  7447;   /* +29.09 * 256 */
+static int32_t g_bz_q8 = 488172;  /* +1906.92 * 256 */
+
+static int32_t g_st_cnt;
+static int32_t g_st_sx, g_st_sy, g_st_sz;
+static int16_t g_st_minx, g_st_maxx, g_st_miny, g_st_maxy, g_st_minz, g_st_maxz;
+static unsigned g_fallback_seq = 1u;
+
+static void wake_worker(void)
+{
+    g_wake_seq++;
+    a7r3_dsb();
+    a7r3_futex_wake(&g_wake_seq);
+}
+
+static void mem_zero(void *dst, unsigned n)
+{
+    uint8_t *p = (uint8_t *)dst;
+    unsigned i;
+    for (i = 0; i < n; i++)
+        p[i] = 0u;
+}
+
+static int16_t rd_be16(const volatile uint8_t *p, uint32_t off)
+{
+    return (int16_t)(((uint16_t)p[off] << 8) | p[off + 1u]);
+}
+
+static int16_t rd_le16(const volatile uint8_t *p, uint32_t off)
+{
+    return (int16_t)(p[off] | ((uint16_t)p[off + 1u] << 8));
+}
+
+static char up_ch(char c)
+{
+    return (c >= 'a' && c <= 'z') ? (char)(c - ('a' - 'A')) : c;
+}
+
+static int parse_sony_clip_num(const char *name)
+{
+    int v = 0;
+    int i;
+    if (!name || up_ch(name[0]) != 'C')
+        return -1;
+    for (i = 1; i <= 4; i++) {
+        char c = name[i];
+        if (c < '0' || c > '9')
+            return -1;
+        v = v * 10 + (c - '0');
+    }
+    if (name[5] != '.' || up_ch(name[6]) != 'M' || up_ch(name[7]) != 'P' ||
+        name[8] != '4' || name[9] != '\0')
+        return -1;
+    return v;
+}
+
+static unsigned fmt_str(char *dst, const char *s)
+{
+    unsigned n = 0;
+    while (s[n]) {
+        dst[n] = s[n];
+        n++;
+    }
+    return n;
+}
+
+static unsigned fmt_u32(char *dst, uint32_t v)
+{
+    char b[12];
+    unsigned k = 0, i;
+    if (v == 0u) {
+        dst[0] = '0';
+        return 1u;
+    }
+    while (v) {
+        uint32_t q = 0u, r = v;
+        while (r >= 1000000000u) { r -= 1000000000u; q += 100000000u; }
+        while (r >= 100000000u)  { r -= 100000000u;  q += 10000000u;  }
+        while (r >= 10000000u)   { r -= 10000000u;   q += 1000000u;   }
+        while (r >= 1000000u)    { r -= 1000000u;    q += 100000u;    }
+        while (r >= 100000u)     { r -= 100000u;     q += 10000u;     }
+        while (r >= 10000u)      { r -= 10000u;      q += 1000u;      }
+        while (r >= 1000u)       { r -= 1000u;       q += 100u;       }
+        while (r >= 100u)        { r -= 100u;        q += 10u;        }
+        while (r >= 10u)         { r -= 10u;         q += 1u;         }
+        b[k++] = (char)('0' + r);
+        v = q;
+    }
+    for (i = 0; i < k; i++)
+        dst[i] = b[k - 1u - i];
+    return k;
+}
+
+static unsigned fmt_i32(char *dst, int32_t v)
+{
+    if (v < 0) {
+        dst[0] = '-';
+        return 1u + fmt_u32(dst + 1, (uint32_t)(-v));
+    }
+    return fmt_u32(dst, (uint32_t)v);
+}
+
+static void fmt_4digits(char *dst, int num)
+{
+    int d3 = 0, d2 = 0, d1 = 0, d0;
+    if (num < 0) num = 0;
+    if (num > 9999) num = 9999;
+    while (num >= 1000) { num -= 1000; d3++; }
+    while (num >= 100)  { num -= 100;  d2++; }
+    while (num >= 10)   { num -= 10;   d1++; }
+    d0 = num;
+    dst[0] = (char)('0' + d3);
+    dst[1] = (char)('0' + d2);
+    dst[2] = (char)('0' + d1);
+    dst[3] = (char)('0' + d0);
+}
+
+static void resolve_sony_apis(void)
+{
+    a7r3_maps_reload();
+
+    if (!g_rec_api_ready) {
+        unsigned long vu2 = a7r3_mod_base("viewUnified2.so");
+        if (vu2) {
+            const uint16_t *p_rec = (const uint16_t *)(vu2 + (VU2_IS_MOVIE_REC_REAL & ~1UL));
+            if (a7r3_pm_readable(p_rec, 8u) &&
+                p_rec[0] == 0xb580u && p_rec[1] == 0x2216u && p_rec[3] == 0x2303u) {
+                g_is_movie_rec = (is_movie_rec_fn)(uintptr_t)(vu2 + VU2_IS_MOVIE_REC_REAL);
+                g_rec_api_ready = 1;
+            }
+            {
+                const uint32_t *p_ctor = (const uint32_t *)(vu2 + VU2_PLT_PLIST_CTOR);
+                const uint32_t *p_info = (const uint32_t *)(vu2 + VU2_PLT_GET_MODEL_INFO);
+                const uint32_t *p_dtor = (const uint32_t *)(vu2 + VU2_PLT_PLIST_DTOR);
+                const uint16_t *p_find = (const uint16_t *)(vu2 + (VU2_PLIST_FIND & ~1UL));
+                const uint32_t *p_inst = (const uint32_t *)(vu2 + VU2_PLT_MODEL_ID_INST);
+                const uint32_t *p_mod  = (const uint32_t *)(vu2 + VU2_PLT_GET_MOVIE_MODEL);
+                if (a7r3_pm_readable(p_ctor, 4u) && *p_ctor == 0xe28fc607u &&
+                    a7r3_pm_readable(p_info, 4u) && *p_info == 0xe28fc607u &&
+                    a7r3_pm_readable(p_dtor, 4u) && *p_dtor == 0xe28fc607u &&
+                    a7r3_pm_readable(p_inst, 4u) && *p_inst == 0xe28fc607u &&
+                    a7r3_pm_readable(p_mod,  4u) && *p_mod  == 0xe28fc607u &&
+                    a7r3_pm_readable(p_find, 6u) &&
+                    p_find[0] == 0xb580u && p_find[1] == 0x2201u && p_find[2] == 0xaf00u) {
+                    g_plist_ctor      = (plist_ctor_fn)(uintptr_t)(vu2 + VU2_PLT_PLIST_CTOR);
+                    g_get_model_info  = (get_model_info_fn)(uintptr_t)(vu2 + VU2_PLT_GET_MODEL_INFO);
+                    g_plist_dtor      = (plist_dtor_fn)(uintptr_t)(vu2 + VU2_PLT_PLIST_DTOR);
+                    g_plist_find      = (plist_find_fn)(uintptr_t)(vu2 + VU2_PLIST_FIND);
+                    g_model_id_inst   = (model_id_inst_fn)(uintptr_t)(vu2 + VU2_PLT_MODEL_ID_INST);
+                    g_get_movie_model = (get_movie_model_fn)(uintptr_t)(vu2 + VU2_PLT_GET_MOVIE_MODEL);
+                    g_m00b_ready = 1;
+                }
+            }
+        }
+    }
+
+    if (!g_fsys_ready) {
+        unsigned long fsys = a7r3_mod_base("/libInfraFsys.so");
+        unsigned long mc   = a7r3_mod_base("/libInfraMediaCommon.so");
+        if (fsys && mc) {
+            g_fsys_get_drv      = (fsys_get_drv_fn)(uintptr_t)(fsys + FSYS_GET_DRV_FROM_PATH);
+            g_fsys_get_mutex    = (fsys_get_mutex_fn)(uintptr_t)(fsys + FSYS_GET_DEV_MUTEX_ID);
+            g_fsys_unlock_dev   = (fsys_unlock_dev_fn)(uintptr_t)(fsys + FSYS_UNLOCK_DEVICE);
+            g_fsys_set_ctx      = (fsys_set_ctx_fn)(uintptr_t)(fsys + FSYS_SET_CONTEXT);
+            g_fsys_mount_drives = (fsys_get_mount_drives_fn)(uintptr_t)(fsys + FSYS_GET_MOUNT_DRIVES);
+            g_prfile_fsfirst    = (prfile_fsfirst_fn)(uintptr_t)(fsys + FSYS_PRFILE_FSFIRST);
+            g_prfile_fsnext     = (prfile_fsnext_fn)(uintptr_t)(fsys + FSYS_PRFILE_FSNEXT);
+            g_pf2_fopen         = (pf2_fopen_fn)(uintptr_t)(fsys + FSYS_PF2_FOPEN);
+            g_pf2_fwrite        = (pf2_fwrite_fn)(uintptr_t)(fsys + FSYS_PF2_FWRITE);
+            g_pf2_fsync         = (pf2_fsync_fn)(uintptr_t)(fsys + FSYS_PF2_FSYNC);
+            g_pf2_mkdir         = (pf2_mkdir_fn)(uintptr_t)(fsys + FSYS_PF2_MKDIR);
+            g_pf2_fclose        = (pf2_fclose_fn)(uintptr_t)(fsys + FSYS_PF2_FCLOSE);
+
+            g_tntfs_fopen    = (tntfs_fopen_fn)(uintptr_t)(mc + MC_TNTFS_FOPEN);
+            g_tntfs_fwrite   = (tntfs_fwrite_fn)(uintptr_t)(mc + MC_TNTFS_FWRITE);
+            g_tntfs_fsync    = (tntfs_fsync_fn)(uintptr_t)(mc + MC_TNTFS_FSYNC_STREAM);
+            g_tntfs_mkdir    = (tntfs_mkdir_fn)(uintptr_t)(mc + MC_TNTFS_MKDIR);
+            g_tntfs_fclose   = (tntfs_fclose_fn)(uintptr_t)(mc + MC_TNTFS_FCLOSE);
+            g_tntfs_opendir  = (tntfs_opendir_fn)(uintptr_t)(mc + MC_TNTFS_OPENDIR);
+            g_tntfs_readdir  = (tntfs_readdir_fn)(uintptr_t)(mc + MC_TNTFS_READDIR);
+            g_tntfs_closedir = (tntfs_closedir_fn)(uintptr_t)(mc + MC_TNTFS_CLOSEDIR);
+
+            g_fsys_ready = 1;
+        }
+    }
+}
+
+static int query_is_recording(void)
+{
+    int inh;
+    if (!g_rec_api_ready || !g_is_movie_rec)
+        return 0;
+    inh = g_is_movie_rec(NULL, NULL) ? 1 : 0;
+    if (!inh)
+        return 0;
+    if (g_m00b_ready) {
+        uint32_t plist[8];
+        void *inst = g_model_id_inst();
+        const char *mid;
+        int st = -1;
+        int i;
+        if (!inst)
+            return 0;
+        mid = g_get_movie_model(inst);
+        if (!mid)
+            return 0;
+        for (i = 0; i < 8; i++)
+            plist[i] = 0u;
+        g_plist_ctor(plist, 0u);
+        if (g_get_model_info(mid, 0x01, plist, NULL)) {
+            const void *item = g_plist_find(plist, 0x101u);
+            if (item)
+                st = *(const int *)((const uint8_t *)item + 0x10);
+        }
+        g_plist_dtor(plist);
+        return (st == 1 || st == 2) ? 1 : 0;
+    }
+    return 1;
+}
+
+static int acquire_sd_drive(char drive, void **out_drv, int *out_mutex, uint8_t *out_fstype)
+{
+    char drv_root[4];
+    void *drv = NULL;
+    int rc, mutex_id;
+    const uint32_t *state_ptr;
+    const char *dev_name;
+
+    drv_root[0] = drive;
+    drv_root[1] = ':';
+    drv_root[2] = '\\';
+    drv_root[3] = '\0';
+
+    rc = g_fsys_get_drv(drv_root, &drv);
+    if (rc != 0 || !drv)
+        return -1;
+
+    mutex_id = g_fsys_get_mutex((uint8_t *)drv + 0x954);
+    state_ptr = *(const uint32_t *const *)((const uint8_t *)drv + 0x135c);
+    if (!state_ptr || !a7r3_pm_readable(state_ptr, 4u) || ((*state_ptr) & 0x140u) != 0u) {
+        g_fsys_unlock_dev(mutex_id);
+        return -1;
+    }
+
+    /* STRICT SAFETY GUARD: only allow /dev/mmc* SD cards, never internal /dev/nflash* */
+    dev_name = (const char *)drv + 0x954;
+    if (!a7r3_pm_readable(dev_name, 8u) || !a7r3_bytes_eq(dev_name, "/dev/mmc", 8u)) {
+        g_fsys_unlock_dev(mutex_id);
+        return -1;
+    }
+
+    *out_drv = drv;
+    *out_mutex = mutex_id;
+    *out_fstype = *((const uint8_t *)drv + 0x920);
+    return 0;
+}
+
+static int find_max_clip_num_locked(char drive, void *drv, uint8_t fs_type)
+{
+    int max_num = -1;
+    if (fs_type != 0x10u) {
+        char pf = *((const char *)drv + 0x0a);
+        void *ctx = *(void *const *)((const uint8_t *)drv + 0x250);
+        char pat[40];
+        int rc;
+        if (pf < 'A' || pf > 'Z')
+            pf = drive;
+        if (!g_fsys_set_ctx || !g_prfile_fsfirst || !g_prfile_fsnext)
+            return -1;
+        g_fsys_set_ctx(ctx);
+        pat[0] = pf; pat[1] = ':'; pat[2] = '\\';
+        fmt_str(pat + 3, "PRIVATE\\M4ROOT\\CLIP\\*");
+        pat[24] = '\0';
+        if (a7r3_pm_writable((uint8_t *)drv + 0x254, 1u))
+            ((uint8_t *)drv)[0x254] = 0u;
+        mem_zero(g_find_info, sizeof(g_find_info));
+        rc = g_prfile_fsfirst(drv, pat, 0x80u, g_find_info);
+        while (rc == 0) {
+            const char *fname = *(const char *const *)g_find_info;
+            uint8_t attr = g_find_info[0x26];
+            if (fname && a7r3_pm_readable(fname, 10u) && !(attr & 0x10u)) {
+                int num = parse_sony_clip_num(fname);
+                if (num > max_num)
+                    max_num = num;
+            }
+            rc = g_prfile_fsnext(drv, g_find_info);
+        }
+    } else if (g_tntfs_opendir && g_tntfs_readdir && g_tntfs_closedir) {
+        char dpath[40];
+        void *dir;
+        dpath[0] = drive; dpath[1] = ':'; dpath[2] = '\\';
+        fmt_str(dpath + 3, "PRIVATE\\M4ROOT\\CLIP");
+        dpath[22] = '\0';
+        dir = g_tntfs_opendir(dpath);
+        if (dir) {
+            for (;;) {
+                const uint8_t *ent = (const uint8_t *)g_tntfs_readdir(dir);
+                if (!ent || !a7r3_pm_readable(ent, 0x1du))
+                    break;
+                if (ent[0x12] != 4u) {
+                    int num = parse_sony_clip_num((const char *)(ent + 0x13));
+                    if (num > max_num)
+                        max_num = num;
+                }
+            }
+            g_tntfs_closedir(dir);
+        }
+    }
+    return max_num;
+}
+
+static int flush_chunk(uint8_t fs_type, void *fp, const char *buf, unsigned len)
+{
+    unsigned done = 0u;
+    while (done < len) {
+        if (fs_type != 0x10u) {
+            uint32_t wr = g_pf2_fwrite(buf + done, 1u, len - done, fp);
+            if (wr == 0u)
+                return -1;
+            done += wr;
+        } else {
+            int wr = g_tntfs_fwrite(fp, buf + done, (int)(len - done));
+            if (wr <= 0)
+                return -1;
+            done += (unsigned)wr;
+        }
+    }
+    return 0;
+}
+
+static int save_recording_to_sd(const struct gyro_sample *samples, uint32_t count)
+{
+    unsigned drives;
+    int best_drive = -1;
+    int best_clip = -1;
+    int first_mmc_drive = -1;
+    int i;
+    char drv_ch;
+    void *drv = NULL;
+    int mutex_id = 0;
+    uint8_t fs_type = 0;
+    char fname[24];
+    char dpath[24];
+    char fpath[48];
+    void *fp = NULL;
+    unsigned pos = 0u;
+    uint32_t t_us = 0u;
+    uint32_t t_frac = 0u;
+    int err = 0;
+    int32_t bx_q8 = g_bx_q8;
+    int32_t by_q8 = g_by_q8;
+    int32_t bz_q8 = g_bz_q8;
+
+    if (!g_fsys_ready || count == 0u)
+        return -1;
+
+    drives = g_fsys_mount_drives();
+    for (i = 0; i < 26; i++) {
+        void *d = NULL;
+        int mid = 0;
+        uint8_t ft = 0;
+        int clip;
+        if (!(drives & (1u << (unsigned)i)))
+            continue;
+        if (acquire_sd_drive((char)('A' + i), &d, &mid, &ft) != 0)
+            continue;
+        if (first_mmc_drive < 0)
+            first_mmc_drive = i;
+        clip = find_max_clip_num_locked((char)('A' + i), d, ft);
+        g_fsys_unlock_dev(mid);
+        if (clip > best_clip) {
+            best_clip = clip;
+            best_drive = i;
+        }
+    }
+
+    if (best_drive < 0)
+        best_drive = first_mmc_drive;
+    if (best_drive < 0) {
+        a7r3_log_str("SDK_GYRO_NO_SD\n");
+        return -2;
+    }
+
+    drv_ch = (char)('A' + best_drive);
+    if (best_clip >= 0) {
+        fname[0] = 'C';
+        fmt_4digits(fname + 1, best_clip);
+    } else {
+        fname[0] = 'G';
+        fmt_4digits(fname + 1, (int)(g_fallback_seq++));
+    }
+    fmt_str(fname + 5, ".GCSV");
+    fname[10] = '\0';
+
+    if (acquire_sd_drive(drv_ch, &drv, &mutex_id, &fs_type) != 0)
+        return -3;
+
+    if (fs_type != 0x10u) {
+        char pf = *((const char *)drv + 0x0a);
+        void *ctx = *(void *const *)((const uint8_t *)drv + 0x250);
+        if (pf < 'A' || pf > 'Z')
+            pf = drv_ch;
+        g_fsys_set_ctx(ctx);
+        dpath[0] = pf; dpath[1] = ':'; dpath[2] = '\\';
+        fmt_str(dpath + 3, "GYRO"); dpath[7] = '\0';
+        if (g_pf2_mkdir)
+            (void)g_pf2_mkdir(dpath);
+        fpath[0] = pf; fpath[1] = ':'; fpath[2] = '\\';
+        fmt_str(fpath + 3, "GYRO\\");
+        fmt_str(fpath + 8, fname); fpath[18] = '\0';
+        fp = g_pf2_fopen(fpath, "w");
+    } else {
+        dpath[0] = drv_ch; dpath[1] = ':'; dpath[2] = '\\';
+        fmt_str(dpath + 3, "GYRO"); dpath[7] = '\0';
+        if (g_tntfs_mkdir)
+            (void)g_tntfs_mkdir(dpath, 0);
+        fpath[0] = drv_ch; fpath[1] = ':'; fpath[2] = '\\';
+        fmt_str(fpath + 3, "GYRO\\");
+        fmt_str(fpath + 8, fname); fpath[18] = '\0';
+        fp = g_tntfs_fopen(fpath, "w+");
+    }
+
+    if (!fp) {
+        g_fsys_unlock_dev(mutex_id);
+        a7r3_log_str("SDK_GYRO_FOPEN_FAIL\n");
+        return -4;
+    }
+
+    pos += fmt_str(g_chunk_buf + pos,
+        "GYROFLOW IMU LOG\n"
+        "version,1.3\n"
+        "id,sony_ilce_7rm3_fw310_bonobo60\n"
+        "orientation,yxz\n"
+        "note,Sony A7R3 FW3.10 Pure-RAM 60Hz Bonobo gyro\n"
+        "tscale,0.000001\n"
+        "gscale,0.000100\n"
+        "ascale,0.00006104\n"
+        "t,gx,gy,gz,ax,ay,az\n");
+
+    for (uint32_t k = 0; k < count; k++) {
+        const struct gyro_sample *s = &samples[k];
+        /*
+         * Scale raw counts into uniform gscale = 0.000100 rad/s/cnt:
+         *   Pitch/Yaw (0.001200 rad/s/cnt): x 12.00 -> (q8 * 12) >> 8
+         *   Roll      (0.000394 rad/s/cnt): x  3.94 -> (q8 * 1009) >> 16
+         */
+        int32_t gx_q8 = ((int32_t)s->gx << 8) - bx_q8;
+        int32_t gy_q8 = ((int32_t)s->gy << 8) - by_q8;
+        int32_t gz_q8 = ((int32_t)s->gz << 8) - bz_q8;
+        int32_t ix = (gx_q8 * 12 + (gx_q8 >= 0 ? 128 : -128)) >> 8;
+        int32_t iy = (gy_q8 * 12 + (gy_q8 >= 0 ? 128 : -128)) >> 8;
+        int32_t iz = (gz_q8 * 1009 + (gz_q8 >= 0 ? 32768 : -32768)) >> 16;
+
+        pos += fmt_u32(g_chunk_buf + pos, t_us);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, ix);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, iy);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, iz);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, (int32_t)s->ax);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, (int32_t)s->ay);
+        g_chunk_buf[pos++] = ',';
+        pos += fmt_i32(g_chunk_buf + pos, (int32_t)s->az);
+        g_chunk_buf[pos++] = '\n';
+
+        /* Exact 60.000000 Hz Bresenham step (+16666.6667 us) */
+        t_us += 16666u;
+        t_frac += 2u;
+        if (t_frac >= 3u) {
+            t_frac -= 3u;
+            t_us += 1u;
+        }
+
+        if (pos + 96u >= WRITE_CHUNK_CAP) {
+            if (flush_chunk(fs_type, fp, g_chunk_buf, pos) != 0) {
+                err = -5;
+                break;
+            }
+            pos = 0u;
+        }
+    }
+
+    if (!err && pos > 0u) {
+        if (flush_chunk(fs_type, fp, g_chunk_buf, pos) != 0)
+            err = -6;
+    }
+
+    if (fs_type != 0x10u) {
+        if (g_pf2_fsync)
+            (void)g_pf2_fsync(fp);
+        g_pf2_fclose(fp);
+    } else {
+        if (g_tntfs_fsync)
+            (void)g_tntfs_fsync(fp);
+        g_tntfs_fclose(fp);
+    }
+    g_fsys_unlock_dev(mutex_id);
+
+    if (!err) {
+        a7r3_log_str("SDK_GYRO_SAVED ");
+        a7r3_log_str(fpath);
+        a7r3_log_hex(" N=", count);
+    } else {
+        a7r3_log_hex("SDK_GYRO_WRITE_ERR=", (unsigned long)(-err));
+    }
+    return err;
+}
+
+static void update_still_bias(int16_t gx, int16_t gy, int16_t gz)
+{
+    if (g_st_cnt == 0) {
+        g_st_minx = g_st_maxx = gx;
+        g_st_miny = g_st_maxy = gy;
+        g_st_minz = g_st_maxz = gz;
+        g_st_sx = gx; g_st_sy = gy; g_st_sz = gz;
+        g_st_cnt = 1;
+        return;
+    }
+    if (gx < g_st_minx) g_st_minx = gx;
+    if (gx > g_st_maxx) g_st_maxx = gx;
+    if (gy < g_st_miny) g_st_miny = gy;
+    if (gy > g_st_maxy) g_st_maxy = gy;
+    if (gz < g_st_minz) g_st_minz = gz;
+    if (gz > g_st_maxz) g_st_maxz = gz;
+    g_st_sx += gx;
+    g_st_sy += gy;
+    g_st_sz += gz;
+    g_st_cnt++;
+
+    if (g_st_maxx - g_st_minx > 6 || g_st_maxy - g_st_miny > 6 || g_st_maxz - g_st_minz > 28) {
+        g_st_cnt = 0;
+        return;
+    }
+    if (g_st_cnt >= (int32_t)STILL_WIN) {
+        /* Q8 mean of 30 samples: (*256 / 30) ~= (*17476 >> 11) */
+        int32_t mx_q8 = (g_st_sx * 17476) >> 11;
+        int32_t my_q8 = (g_st_sy * 17476) >> 11;
+        int32_t mz_q8 = (g_st_sz * 17476) >> 11;
+        g_bx_q8 = (g_bx_q8 * 3 + mx_q8) >> 2;
+        g_by_q8 = (g_by_q8 * 3 + my_q8) >> 2;
+        g_bz_q8 = (g_bz_q8 * 3 + mz_q8) >> 2;
+        g_st_cnt = 0;
+    }
+}
+
+static void *gyro_log_worker(void *arg)
+{
+    int fd;
+    const volatile uint8_t *p_bnb = NULL;
+    const volatile uint8_t *p_ring = NULL;
+    const volatile uint8_t *b1;
+    const volatile uint8_t *rg;
+    struct gyro_sample *rec_buf = NULL;
+    size_t rec_buf_bytes = (size_t)MAX_REC_SAMPLES * sizeof(struct gyro_sample);
+    uint16_t last_w = 0u;
+    unsigned preroll_pos = 0u;
+    unsigned preroll_fill = 0u;
+    int state = STATE_IDLE;
+    unsigned postroll_left = 0u;
+    uint32_t rec_count = 0u;
+    unsigned last_api_ms = 0u;
+    unsigned last_rec_poll_ms = 0u;
+
+    (void)arg;
+    g_thread_running = 1;
+    a7r3_dsb();
+
+    fd = a7r3_open("/dev/mem", A7R3_O_RDONLY, 0);
+    if (fd < 0) {
+        a7r3_log_str("SDK_GYRO_ERR_DEVMEM\n");
+        g_ready = 0;
+        g_thread_running = 0;
+        a7r3_dsb();
+        return NULL;
+    }
+
+    p_bnb  = (const volatile uint8_t *)a7r3_mmap2(NULL, 4096u, A7R3_PROT_READ, A7R3_MAP_SHARED, fd, PA_BONOBO_PAGE >> 12);
+    p_ring = (const volatile uint8_t *)a7r3_mmap2(NULL, 4096u, A7R3_PROT_READ, A7R3_MAP_SHARED, fd, PA_RING_PAGE >> 12);
+    if (!p_bnb || (unsigned long)p_bnb > 0xfffff000UL ||
+        !p_ring || (unsigned long)p_ring > 0xfffff000UL) {
+        a7r3_log_str("SDK_GYRO_ERR_MMAP\n");
+        a7r3_close(fd);
+        g_ready = 0;
+        g_thread_running = 0;
+        a7r3_dsb();
+        return NULL;
+    }
+
+    b1 = p_bnb + OFF_BNB1;
+    rg = p_ring + OFF_GYRO_RING;
+
+    while (!g_stop) {
+        if (!g_enabled) {
+            unsigned w;
+            if (state != STATE_IDLE && rec_buf && rec_count > PREROLL_SAMPLES + 15u)
+                (void)save_recording_to_sd(rec_buf, rec_count);
+            state = STATE_IDLE;
+            postroll_left = 0u;
+            rec_count = 0u;
+            preroll_pos = 0u;
+            preroll_fill = 0u;
+            if (rec_buf) {
+                a7r3_munmap(rec_buf, rec_buf_bytes);
+                rec_buf = NULL;
+            }
+            w = g_wake_seq;
+            a7r3_dsb();
+            if (!g_stop && !g_enabled)
+                a7r3_futex_wait(&g_wake_seq, w, 500u);
+            continue;
+        }
+
+        if (!rec_buf) {
+            rec_buf = (struct gyro_sample *)a7r3_mmap2(NULL, rec_buf_bytes,
+                                                       A7R3_PROT_READ | A7R3_PROT_WRITE,
+                                                       GYRO_MAP_PRIVATE | GYRO_MAP_ANONYMOUS, -1, 0u);
+            if (!rec_buf || (unsigned long)rec_buf > 0xfffff000UL) {
+                rec_buf = NULL;
+                a7r3_log_str("SDK_GYRO_ERR_RECBUF\n");
+                g_enabled = 0;
+                continue;
+            }
+            last_w = (uint16_t)rd_le16(rg, 0u) & 0xFu;
+            preroll_pos = 0u;
+            preroll_fill = 0u;
+            state = STATE_IDLE;
+            rec_count = 0u;
+        }
+
+        {
+            unsigned now = a7r3_now_ms();
+            uint16_t cur_w;
+
+            if ((!g_rec_api_ready || !g_fsys_ready) && (unsigned)(now - last_api_ms) >= 500u) {
+                last_api_ms = now;
+                resolve_sony_apis();
+            }
+
+            cur_w = (uint16_t)rd_le16(rg, 0u) & 0xFu;
+            if (cur_w != last_w) {
+                uint16_t steps = (uint16_t)((cur_w - last_w) & 0xFu);
+                int16_t ax = rd_be16(b1, 0x5Au);
+                int16_t ay = rd_be16(b1, 0x5Cu);
+                int16_t az = rd_be16(b1, 0x5Eu);
+                for (uint16_t k = 1u; k <= steps; k++) {
+                    uint16_t slot = (uint16_t)((last_w + k) & 0xFu);
+                    uint32_t off = 8u + (uint32_t)slot * 20u;
+                    struct gyro_sample s;
+                    uint16_t exe;
+                    s.gx = rd_le16(rg, off);
+                    s.gy = rd_le16(rg, off + 2u);
+                    s.gz = rd_le16(rg, off + 4u);
+                    exe  = (uint16_t)rd_le16(rg, off + 6u);
+                    s.ax = ax;
+                    s.ay = ay;
+                    s.az = az;
+
+                    if (state == STATE_RECORDING || state == STATE_POSTROLL) {
+                        if (rec_count < MAX_REC_SAMPLES)
+                            rec_buf[rec_count++] = s;
+                        if (state == STATE_POSTROLL && postroll_left > 0u)
+                            postroll_left--;
+                    }
+                    g_preroll[preroll_pos] = s;
+                    preroll_pos++;
+                    if (preroll_pos >= PREROLL_SAMPLES)
+                        preroll_pos = 0u;
+                    if (preroll_fill < PREROLL_SAMPLES)
+                        preroll_fill++;
+                    if (state == STATE_IDLE && exe != 0u)
+                        update_still_bias(s.gx, s.gy, s.gz);
+                }
+                last_w = cur_w;
+            }
+
+            if (state == STATE_POSTROLL && postroll_left == 0u) {
+                state = STATE_IDLE;
+                if (rec_count > PREROLL_SAMPLES + 15u) {
+                    a7r3_nanosleep_ms(250u);
+                    (void)save_recording_to_sd(rec_buf, rec_count);
+                }
+                rec_count = 0u;
+                last_w = (uint16_t)rd_le16(rg, 0u) & 0xFu;
+            }
+
+            if (g_rec_api_ready && (unsigned)(now - last_rec_poll_ms) >= 40u) {
+                int is_rec;
+                last_rec_poll_ms = now;
+                is_rec = query_is_recording();
+                if (is_rec && state != STATE_RECORDING) {
+                    unsigned i, start_idx;
+                    if (state == STATE_POSTROLL && rec_count > PREROLL_SAMPLES + 15u)
+                        (void)save_recording_to_sd(rec_buf, rec_count);
+                    state = STATE_RECORDING;
+                    postroll_left = 0u;
+                    rec_count = 0u;
+                    start_idx = (preroll_fill == PREROLL_SAMPLES) ? preroll_pos : 0u;
+                    for (i = 0; i < preroll_fill; i++) {
+                        unsigned idx = start_idx + i;
+                        if (idx >= PREROLL_SAMPLES)
+                            idx -= PREROLL_SAMPLES;
+                        rec_buf[rec_count++] = g_preroll[idx];
+                    }
+                } else if (!is_rec && state == STATE_RECORDING) {
+                    state = STATE_POSTROLL;
+                    postroll_left = POSTROLL_SAMPLES;
+                }
+            }
+        }
+
+        a7r3_nanosleep_ms(10u);
+    }
+
+    if (rec_buf)
+        a7r3_munmap(rec_buf, rec_buf_bytes);
+    a7r3_munmap((void *)(uintptr_t)p_bnb, 4096u);
+    a7r3_munmap((void *)(uintptr_t)p_ring, 4096u);
+    a7r3_close(fd);
+    g_thread_running = 0;
+    a7r3_dsb();
+    return NULL;
+}
+
+int a7r3_gyro_log_install(void)
+{
+    unsigned long tid = 0;
+    int (*volatile pcreate)(unsigned long *, const void *,
+                            void *(*)(void *), void *) = pthread_create;
+
+    if (g_installed)
+        return 0;
+
+    g_stop = 0;
+    g_enabled = 0;
+    g_ready = 0;
+    g_rec_api_ready = 0;
+    g_m00b_ready = 0;
+    g_fsys_ready = 0;
+    resolve_sony_apis();
+
+    if (!pcreate || pcreate(&tid, NULL, gyro_log_worker, NULL) != 0) {
+        a7r3_log_hex("SDK_GYRO_LOG_READY=", 0UL);
+        return -1;
+    }
+
+    g_ready = 1;
+    g_installed = 1;
+    a7r3_dsb();
+    a7r3_log_hex("SDK_GYRO_LOG_READY=", 1UL);
+    return 0;
+}
+
+void a7r3_gyro_log_remove(void)
+{
+    unsigned waited = 0u;
+
+    if (!g_installed)
+        return;
+
+    g_enabled = 0;
+    g_stop = 1;
+    wake_worker();
+
+    while (g_thread_running && waited < 2000u) {
+        a7r3_nanosleep_ms(20u);
+        waited += 20u;
+    }
+
+    g_ready = 0;
+    g_installed = 0;
+    a7r3_dsb();
+    a7r3_log_hex("SDK_GYRO_LOG_RESTORED=", 1UL);
+}
+
+int a7r3_gyro_log_is_ready(void)
+{
+    return g_ready;
+}
+
+int a7r3_gyro_log_get_enabled(void)
+{
+    return g_enabled;
+}
+
+void a7r3_gyro_log_set_enabled(int on)
+{
+    int v = (on && g_ready) ? 1 : 0;
+    if (v == g_enabled)
+        return;
+    g_enabled = v;
+    wake_worker();
+    a7r3_log_hex("SDK_GYRO_LOG_EN=", (unsigned long)v);
+}

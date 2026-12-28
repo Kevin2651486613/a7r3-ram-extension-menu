@@ -18,7 +18,7 @@
       "radial_menu", "ai_bridge", "menu_touch", "gesture", "frame_mask",
       "lut", "bulb14", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
-      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "wb_ext",
+      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "gyro_log", "wb_ext",
       "ptp_raw"
     ],
     "photo": [
@@ -30,11 +30,11 @@
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut",
-      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "wb_ext"
+      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "gyro_log", "wb_ext"
     ],
     "lite": [
       "pb_focus", "lv_wave", "disp_state", "menu_touch",
-      "radial_menu", "double_exp", "liro"
+      "radial_menu", "double_exp", "liro", "gyro_log"
     ]
   },
   "features": [
@@ -337,6 +337,18 @@
       "default": true,
       "bss_est_kb": 32,
       "description_zh": "通过 ObjCamera 原生命令按需切换 Liro 闪光灯连接状态，取景恢复曝光模拟且保留 TTL / AF 辅助 / HSS"
+    },
+    {
+      "id": "gyro_log",
+      "macro": "A7R3_FEAT_GYRO_LOG",
+      "name_zh": "Gyroflow 陀螺仪日志（60Hz .GCSV）",
+      "category": "tab4",
+      "sources": ["src/modules/a7r3_gyro_log.c"],
+      "requires": [],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 12,
+      "description_zh": "只读读取 Bonobo 60 Hz 三轴陀螺仪环形缓冲（PA 0x0460C780）与加速度计，录影停止后自动于 SD 卡写入 GYRO\\Cxxxx.GCSV 供 Gyroflow 后期增稳"
     },
     {
       "id": "wb_ext",

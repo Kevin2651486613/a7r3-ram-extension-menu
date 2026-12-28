@@ -65,6 +65,7 @@ MODULE_SRCS = [
     MODULES_DIR / "a7r3_sw_jpeg.c",
     MODULES_DIR / "a7r3_double_exp.c",
     MODULES_DIR / "a7r3_liro.c",
+    MODULES_DIR / "a7r3_gyro_log.c",
     MODULES_DIR / "a7r3_wb_ext.c",
     MODULES_DIR / "a7r3_ptp_raw.c",
     MODULES_DIR / "a7r3_config.c",

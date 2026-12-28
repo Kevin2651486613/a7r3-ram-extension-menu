@@ -450,3 +450,12 @@ void a7r3_liro_menu_set_enabled(int on) { (void)on; }
 void a7r3_liro_menu_clear_phys_latch(void) {}
 int  a7r3_liro_menu_ready(void) { return 0; }
 #endif
+
+#if !A7R3_FEAT_GYRO_LOG
+#include "a7r3_gyro_log.h"
+int  a7r3_gyro_log_install(void) { return 0; }
+void a7r3_gyro_log_remove(void) {}
+int  a7r3_gyro_log_is_ready(void) { return 0; }
+int  a7r3_gyro_log_get_enabled(void) { return 0; }
+void a7r3_gyro_log_set_enabled(int on) { (void)on; }
+#endif

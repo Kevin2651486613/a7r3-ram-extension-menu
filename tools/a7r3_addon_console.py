@@ -78,6 +78,7 @@ HOOK_CHECKS = (
     ("SDK_MTOUCH_HOOKS=0x1", "原生菜单触摸控制钩子"),
     ("SDK_MASK_INSTALLED=0x1", "实时取景画幅遮罩钩子"),
     ("SDK_LUT_READY=0x1", "自定义 LUT 4 管线与风格包就绪"),
+    ("SDK_GYRO_LOG_READY=0x1", "Gyroflow 60Hz 陀螺仪日志模块"),
     ("SDK_BULB14_READY=0x1", "B门 14-bit RAW 纯内存控制就绪"),
     ("SDK_ASPECT43_READY=0x1", "原生 4:3 画幅纯内存控制就绪"),
     ("SDK_WIFI5G_READY=0x1", "纯内存 5GHz 热点控制就绪"),
@@ -85,6 +86,7 @@ HOOK_CHECKS = (
 
 RESTORE_MARKERS = (
     "SDK_TAB7_RESTORED=",
+    "SDK_GYRO_LOG_RESTORED=",
     "SDK_WIFI5G_RESTORED=",
     "SDK_ASPECT43_RESTORED=",
     "SDK_BULB14_RESTORED=",

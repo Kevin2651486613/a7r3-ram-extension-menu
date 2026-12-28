@@ -460,6 +460,21 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
   - `viewStlrec.uxc` SHA-256 指纹：`0x26` `372bb19f...945bb`（`2367` B）、`0x29` `62e66099...9d1d7`（`2318` B）、`0x2a` `6dce97a5...0ef5b`（`2452` B）。
   - `DISP` 布局资源 ID：Photo `0x02008026..0x0200802a`；Movie `0x0203a01d / 0x0203a01f / 0x0203a027 / 0x0203a029`。
 
+---
+
+## 17. 五轴防抖 Bonobo 60 Hz 三轴陀螺仪与加速度计（`a7r3_gyro_log.c`）
+
+- **纯只读 `/dev/mem` 物理地址（`PA = av-cam VA - 0x60000000`）**：
+  - **16 槽 60.00 Hz 三轴陀螺仪环形缓冲**：`PA 0x0460C780`（`VA 0x6460C780`，由 `av-cam.bin` `0x63867f48` 周期写入）：
+    - `+0x00`（`u16 LE`）：当前写入槽位索引 `widx`（`0..15`，实机 1 kHz 测速精准 `60.00 Hz`）；
+    - `+0x08 + slot*20`：`+0x00` `gx`（`s16 LE`，来源 `BNB3 +0x2A`，Pitch 俯仰）、`+0x02` `gy`（`s16 LE`，来源 `BNB3 +0x2C`，Yaw 偏航）、`+0x04` `gz`（`s16 LE`，来源 `BNB3 +0x5C`，Roll 横滚）、`+0x06` `exe`（`u16 LE`，USB 模式 `0` / 取景录影 `32`）。
+  - **Bonobo DSP1 活体数据包 `BNB1`**：`PA 0x040C35F0`（`VA 0x640C35F0`），`+0x5A / +0x5C / +0x5E`（`BE s16`）为 3 轴加速度计（`1g ≈ 16384`）。
+- **Gyroflow v1.3 标定参数（ILCE-7RM3 v3.10 实机 + Gyroflow v1.7.1 光流 3×3 交叉验证）**：
+  - 精确轴向：`orientation = yxz`；
+  - 物理刻度：Pitch/Yaw = `0.001200 rad/s/cnt`（`0.06875 °/s/cnt`，`±130 °/s`），Roll = `0.000394 rad/s/cnt`（`0.02257 °/s/cnt`，`±50 °/s`，`3.05×` 高增益）；统一折算写入 `.GCSV` 时 `gscale = 0.000100 rad/s/cnt`、`tscale = 0.000001`、`ascale = 0.00006104`。
+  - 菜单与配置：Tab7 第 5 页第 2 项（`PROC_ID_EXT_GYRO_LOG = 0x7f61`），配置键 `"gyro_log"`；写入 SD 卡根目录 `GYRO\Cxxxx.GCSV`（严格 `/dev/mmc` 守卫，不触碰 `PRIVATE\M4ROOT\CLIP` 数据库目录）。
+
+
 
 
 
