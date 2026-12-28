@@ -462,17 +462,21 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
 
 ---
 
-## 17. 五轴防抖 Bonobo 60 Hz 三轴陀螺仪与加速度计（`a7r3_gyro_log.c`）
+## 17. 五轴防抖 Bonobo 60 Hz 三轴陀螺仪、加速度计与镜头元数据（`a7r3_gyro_log.c`）
 
 - **纯只读 `/dev/mem` 物理地址（`PA = av-cam VA - 0x60000000`）**：
   - **16 槽 60.00 Hz 三轴陀螺仪环形缓冲**：`PA 0x0460C780`（`VA 0x6460C780`，由 `av-cam.bin` `0x63867f48` 周期写入）：
     - `+0x00`（`u16 LE`）：当前写入槽位索引 `widx`（`0..15`，实机 1 kHz 测速精准 `60.00 Hz`）；
-    - `+0x08 + slot*20`：`+0x00` `gx`（`s16 LE`，来源 `BNB3 +0x2A`，Pitch 俯仰）、`+0x02` `gy`（`s16 LE`，来源 `BNB3 +0x2C`，Yaw 偏航）、`+0x04` `gz`（`s16 LE`，来源 `BNB3 +0x5C`，Roll 横滚）、`+0x06` `exe`（`u16 LE`，USB 模式 `0` / 取景录影 `32`）。
+    - `+0x08 + slot*20`：`+0x00` `gx`（`s16 LE`，来源 `BNB3 +0x2A`，Pitch 俯仰）、`+0x02` `gy`（`s16 LE`，来源 `BNB3 +0x2C`，Yaw 偏航）、`+0x04` `gz`（`s16 LE`，来源 `BNB3 +0x5C`，Roll 横滚）、`+0x06` `flen_mm`（`u16 LE`，由 `0x638bfbe4` 写入实时整毫米焦距，USB 休眠态为 `0`）。
   - **Bonobo DSP1 活体数据包 `BNB1`**：`PA 0x040C35F0`（`VA 0x640C35F0`），`+0x5A / +0x5C / +0x5E`（`BE s16`）为 3 轴加速度计（`1g ≈ 16384`）。
-- **Gyroflow v1.3 标定参数（ILCE-7RM3 v3.10 实机 + Gyroflow v1.7.1 光流 3×3 交叉验证）**：
+  - **实时镜头与视频元数据（用于自动填写 Gyroflow 读出时间与解析内参矩阵）**：
+    - `PA 0x046117AE`（`VA 0x646117AE`，`u16 LE`）：电子镜头实时焦距（单位 `0.1 mm`，如 `350 = 35.0 mm`）；
+    - `PA 0x04655C81`（`VA 0x64655C81`，由 `0x6384d3a8` 写入，以 `\0` 结尾的静态 ASCII `LensModel` 字符串，实机读出如 `"E 28-75mm F2.8-2.8"`，无指针解引用）；
+    - `PA 0x045F7FF0`（`cam_ctx`）：`+0x20` `mov_size_req`（`4 = 4K`，其他 = `1080p`）、`+0x24` `frate_req`、`+0x1E4` `eff_apsc`（`u8`，`0 = 全画幅`，非 `0 = Super35/APS-C`）、`+0x820` `steadyshot_info_movie`（`0 = 机身防抖关闭`，非 `0 = 开启`）、`+0x828` / `+0x810` `us_steadyshot_focal_length`（无触点手动镜头兜底焦距，单位 `mm`）。
+- **Gyroflow v1.3 标定参数与零手填预设（ILCE-7RM3 v3.10 实机 + Gyroflow v1.7.1 光流 3×3 交叉验证）**：
   - 精确轴向：`orientation = yxz`；
-  - 物理刻度：Pitch/Yaw = `0.001200 rad/s/cnt`（`0.06875 °/s/cnt`，`±130 °/s`），Roll = `0.000394 rad/s/cnt`（`0.02257 °/s/cnt`，`±50 °/s`，`3.05×` 高增益）；统一折算写入 `.GCSV` 时 `gscale = 0.000100 rad/s/cnt`、`tscale = 0.000001`、`ascale = 0.00006104`。
-  - 菜单与配置：Tab7 第 5 页第 2 项（`PROC_ID_EXT_GYRO_LOG = 0x7f61`），配置键 `"gyro_log"`；写入 SD 卡根目录 `GYRO\Cxxxx.GCSV`（严格 `/dev/mmc` 守卫，不触碰 `PRIVATE\M4ROOT\CLIP` 数据库目录）。
+  - 物理刻度：Pitch/Yaw = `0.001200 rad/s/cnt`（`0.06875 °/s/cnt`，`±130 °/s`），Roll = `0.000394 rad/s/cnt`（`0.02257 °/s/cnt`，`±50 °/s`，`3.05×` 高增益）；统一折算写入 `.GCSV` 时 `gscale = 0.000100 rad/s/cnt`、`tscale = 0.000001`、`ascale = 0.00006104`，头部自带 `frame_readout_time`（4K 全幅 `24.5 ms` / 4K S35 `16.0 ms` / 1080p 全幅 `13.6 ms` / 1080p S35 `6.1 ms`）、`lens_model`、`focal_length`。
+  - 伴生预设：停录时同步在 `GYRO\Cxxxx.gyroflow` 写入解析针孔内参矩阵（`fx = fy = focal_mm / sensor_w_mm * video_w`，纯 32 位整型无 `libgcc` 除法）与自动同步参数；菜单与配置位于 Tab7 第 5 页第 2 项（`PROC_ID_EXT_GYRO_LOG = 0x7f61`，配置键 `"gyro_log"`），严格 `/dev/mmc` 守卫，不触碰 `PRIVATE\M4ROOT\CLIP` 数据库目录。
 
 
 

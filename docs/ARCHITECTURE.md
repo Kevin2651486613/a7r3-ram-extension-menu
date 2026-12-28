@@ -295,4 +295,4 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 
 - **零 Hook 独立只读采集线程**：不修改任何索尼代码段、GOT 或虚表，仅以 `O_RDONLY` + `PROT_READ` 映射 `PA 0x0460C780`（Bonobo 16 槽 60.00 Hz 三轴陀螺仪环）与 `PA 0x040C35F0`（`BNB1` 三轴加速度计）；开关关闭时线程经 `futex_wait` 挂起（零 CPU、零录音缓冲内存）。
 - **录像监听与防首尾裁切**：复用 `viewUnified2.so` `WrapperSettingUtil::isMovieRecording` + `m00b` 录影状态机，开启后按需映射匿名内存缓冲（最高 30 分钟），提供 **0.50 s 预录 + 0.50 s 后录** 与静止态动态零偏跟踪（Q8 定点，零浮点/零 `libgcc` 除法）。
-- **SD 卡同名落盘**：停录后扫描 `PRIVATE\M4ROOT\CLIP\Cxxxx.MP4` 获取最新编号，经严格 `/dev/mmc` 守卫的 `libInfraFsys.so` / `libInfraMediaCommon.so` 接口流式写入 SD 卡根目录 `GYRO\Cxxxx.GCSV`（标准 Gyroflow IMU LOG v1.3，`orientation=yxz`），Tab7 第 5 页第 2 项提供开关并接入 `A7R3EXT\CONFIG.CFG`（键 `gyro_log`）。
+- **SD 卡同名落盘与零手填预设**：停录后扫描 `PRIVATE\M4ROOT\CLIP\Cxxxx.MP4` 获取最新编号，并结合只读读取的实时镜头名（`PA 0x04655C81`）、0.1 mm 焦距（`PA 0x046117AE`）及 `cam_ctx`（`PA 0x045F7FF0` 分辨率 / FF-Super35 / IBIS 状态），经严格 `/dev/mmc` 守卫的 `libInfraFsys.so` / `libInfraMediaCommon.so` 接口流式写入 `GYRO\Cxxxx.GCSV`（标准 Gyroflow IMU LOG v1.3，`orientation=yxz`）与伴生预设 `GYRO\Cxxxx.gyroflow`（含精准果冻读出时间与解析针孔内参矩阵）；Tab7 第 5 页第 2 项提供开关并接入 `A7R3EXT\CONFIG.CFG`（键 `gyro_log`）。
