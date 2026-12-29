@@ -2120,7 +2120,7 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return "开:插TTL灯时取景亮度随快门/光圈/ISO变化，闪光/TTL/HSS正常；关:恢复原厂插灯固定曝光";
     case STR_SYN_GYRO_LOG_T:    return "Gyroflow 陀螺仪日志";
     case STR_SYN_GYRO_LOG_G:
-        return "开:录影时以60Hz自动将三轴陀螺仪保存至卡根目录 GYRO\\Cxxxx.GCSV 供Gyroflow增稳(建议关机身防抖)";
+        return "开:录影时以60Hz自动保存 GYRO\\Cxxxx.AGYR(含变焦/防抖霍尔)+.GCSV+.gyroflow 供Gyroflow增稳";
     case STR_SYN_LEXP_T:       return "扩展长曝档位";
     case STR_SYN_LEXP_G:
         return a7r3_long_exp_is_ready()

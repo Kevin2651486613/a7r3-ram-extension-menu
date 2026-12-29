@@ -341,14 +341,14 @@
     {
       "id": "gyro_log",
       "macro": "A7R3_FEAT_GYRO_LOG",
-      "name_zh": "Gyroflow 陀螺仪日志（60Hz .GCSV）",
+      "name_zh": "Gyroflow v2.0 陀螺仪日志（.AGYR + .GCSV）",
       "category": "tab4",
       "sources": ["src/modules/a7r3_gyro_log.c"],
       "requires": [],
       "requires_kmod": false,
       "default": true,
-      "bss_est_kb": 12,
-      "description_zh": "只读读取 Bonobo 60 Hz 三轴陀螺仪环形缓冲（PA 0x0460C780）与加速度计，录影停止后自动于 SD 卡写入 GYRO\\Cxxxx.GCSV 供 Gyroflow 后期增稳"
+      "bss_est_kb": 14,
+      "description_zh": "通过只读缓存一致 pread64 读取 Bonobo 60 Hz 三轴陀螺仪、加速度计、IBIS 霍尔传感器与实时 0.1 mm 变焦焦距，录影停止后自动于 SD 卡写入 GYRO\\Cxxxx.AGYR + .GCSV + .gyroflow 供 Gyroflow 后期增稳"
     },
     {
       "id": "wb_ext",

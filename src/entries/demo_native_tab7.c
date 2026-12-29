@@ -88,7 +88,7 @@ static void *native_tab7_worker(void *arg)
     a7r3_aspect43_install();
     a7r3_staple_track_install();
     a7r3_liro_install();             /* Liro frame probe / filter, no-op without a gate */
-    a7r3_gyro_log_install();         /* 60 Hz Bonobo Gyroflow .GCSV logger (off until enabled) */
+    a7r3_gyro_log_install();         /* 60 Hz Bonobo Gyroflow v2.0 .AGYR/.GCSV logger (off until enabled) */
     a7r3_wifi5g_install();
     a7r3_focus_bracket_install();
     a7r3_video_mod_install();
