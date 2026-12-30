@@ -180,11 +180,33 @@ static int aed_copy_and_verify_from_sd(const char *rel)
         if (g_set_ctx) {
             g_set_ctx(ctx);
         }
+        /* Try PrFile (FAT32) first, then TNTFS (exFAT/SDXC with "rb"). */
         fp = g_pf2_open(path, "r");
         if (!fp && g_tntfs_open && g_tntfs_read && g_tntfs_close) {
-            fp = g_tntfs_open(path, "r");
+            fp = g_tntfs_open(path, "rb");
             if (fp) {
                 use_tntfs = 1;
+            }
+        }
+        /* Fallback: try uppercase 8.3-style path if needed (FAT/TNTFS case quirk). */
+        if (!fp) {
+            char upath[64];
+            unsigned k = 0u;
+            while (path[k] != '\0' && k + 1u < sizeof(upath)) {
+                char c = path[k];
+                upath[k] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+                k++;
+            }
+            upath[k] = '\0';
+            if (g_set_ctx) {
+                g_set_ctx(ctx);
+            }
+            fp = g_pf2_open(upath, "r");
+            if (!fp && g_tntfs_open && g_tntfs_read && g_tntfs_close) {
+                fp = g_tntfs_open(upath, "rb");
+                if (fp) {
+                    use_tntfs = 1;
+                }
             }
         }
         if (!fp) {
