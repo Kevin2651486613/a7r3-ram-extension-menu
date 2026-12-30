@@ -125,19 +125,36 @@ static int tmp_bt_is_tmpfs(void)
     return last_ok;
 }
 
+#define A7R3_MS_REMOUNT 32UL
+
 static long g_mount_rc;
 static int g_mount_ok;   /* a mount call returned 0 once: never mount again (retries must not stack mounts) */
+static int g_remount_ok; /* MS_REMOUNT to 16M succeeded once: never remount again */
 
 static int ensure_tmp_bt_tmpfs(void)
 {
-    if (tmp_bt_is_tmpfs())
-        return 0;
+    if (tmp_bt_is_tmpfs()) {
+        if (g_remount_ok)
+            return 0;
+        /* Some cameras pre-mount /tmp_bt as tmpfs,size=1024k (1 MiB), which is
+         * too small for PLUGIN.SO (>1 MiB). Expand it in place to 16M once. */
+        g_mount_rc = a7r3_sys4(SYS_MOUNT, (long)(uintptr_t)"none", (long)(uintptr_t)"/tmp_bt",
+                               (long)(uintptr_t)"tmpfs", (long)A7R3_MS_REMOUNT,
+                               (long)(uintptr_t)"size=16M", 0);
+        if (g_mount_rc == 0) {
+            g_remount_ok = 1;
+            return 0;
+        }
+        /* Remount failed: fall through once to stack a fresh 16M tmpfs over /tmp_bt. */
+    }
     if (g_mount_ok)
         return -1;
     g_mount_rc = a7r3_sys4(SYS_MOUNT, (long)(uintptr_t)"none", (long)(uintptr_t)"/tmp_bt",
                            (long)(uintptr_t)"tmpfs", 0, (long)(uintptr_t)"size=16M", 0);
-    if (g_mount_rc == 0)
+    if (g_mount_rc == 0) {
         g_mount_ok = 1;
+        g_remount_ok = 1;
+    }
     return tmp_bt_is_tmpfs() ? 0 : -1;
 }
 
