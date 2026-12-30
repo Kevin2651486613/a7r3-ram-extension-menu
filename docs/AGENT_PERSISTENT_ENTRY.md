@@ -27,7 +27,7 @@
 - `a7r3_loader_trigger()` 的 `g_state` 改为 ARMv7 原生 `ldrex`/`strex` 原子 CAS，消除双击竞态。
 - 新增 `SDK_LDR_CAP=` / `SDK_LDR_MMAP_FAIL` / `SDK_LDR_TOO_BIG` 日志标记。
 - 新增 `libObj.so` `TextSprite::SetString`（GOT `0x0121aa9c`，同时兼容冷启动 lazy PLT0 `0x000fc3dc` 与已解析 `0x005dbe09`）纯内存钩子，将原「认证标识」（`0x0204ecba/bb/bc`）改为「一键注入」/「从 SD 卡加载拓展菜单。」/「确定加载拓展菜单？」；主分支 `a7r3_native_tab7.c` 已改为链式调用 `g_orig_text_setstr_got`，注入前后文案保持一致。
-- 构建产物：`build/a7r3_loader_preload.so`（`13,776 B`，sha256 `bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4`，md5 `35df4669e147f02a464722cf5fee2476`）。
+- 构建产物：`build/a7r3_loader_preload.so`（`13,776 B`，sha256 `c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df`，md5 `35df4669e147f02a464722cf5fee2476`）。
 - 升级命令（**闪存写入，仅替换 `/etc/A7R3PRE.SO`，不动 `/etc/ld.so.preload`**）：
   `python3 -I tools/camera_dump/preload_write.py upgrade --approved-stage`
 - `tools/build_entry_artifacts.sh plugin` 已改为委托 `tools/build_addon.py`。
@@ -37,7 +37,7 @@
 ```bash
 # A7R3PRE.SO（入口库）：src/loader 以 -DA7R3_PRELOAD_MODE=1 编译
 tools/build_entry_artifacts.sh preload
-# 期望 sha256 bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4
+# 期望 sha256 c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df
 
 # PLUGIN.SO（SD 卡插件）：直接从本分支的 src/ 编译（已合并 origin/main，含 LUT、gesture、frame mask）
 A7R3_FW_LIB_DIR=/path/to/firmware/lib tools/build_entry_artifacts.sh plugin
