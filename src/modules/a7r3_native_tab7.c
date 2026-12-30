@@ -248,7 +248,7 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define PROC_ID_EXT_GRP_BODY         0x7f7c
 #define PROC_ID_EXT_GRP_CFG          0x7f7d
 #define PROC_ID_EXT_GYRO_LOG         0x7f7f
-#define PROC_ID_EXT_MAX              0x7f95
+#define PROC_ID_EXT_MAX              0x7f97
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u

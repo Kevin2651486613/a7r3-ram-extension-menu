@@ -136,9 +136,13 @@ static int aed_copy_and_verify_from_sd(const char *rel)
     aed_ensure_tmpfs();
 
     for (d = 0u; d < 2u; d++) {
+        char drv_root[4];
         char path[64];
         void *drv = 0;
+        void *ctx = 0;
         void *fp = 0;
+        const uint32_t *state_ptr;
+        const char *dev_name;
         int mtx = -1;
         int use_tntfs = 0;
         uint32_t total = 0u;
@@ -148,27 +152,43 @@ static int aed_copy_and_verify_from_sd(const char *rel)
         uint32_t carry_bytes = 0u;
         int write_ok = 1;
 
+        if (!g_get_drv || !g_get_mutex || !g_unlock_dev) {
+            return -1;
+        }
         if (aed_build_path(path, sizeof(path), drives[d], rel) != 0) {
             continue;
         }
-        if (g_get_drv && g_get_drv(path, &drv) == 0 && drv && g_get_mutex && g_unlock_dev) {
-            /* Lock device mutex via fsys convention if available. */
-            mtx = g_get_mutex(drv);
-            if (g_set_ctx) {
-                g_set_ctx(drv);
-            }
+        drv_root[0] = drives[d];
+        drv_root[1] = ':';
+        drv_root[2] = '\\';
+        drv_root[3] = '\0';
+        if (g_get_drv(drv_root, &drv) != 0 || !drv) {
+            continue;
         }
-        fp = g_pf2_open(path, "rb");
+        mtx = g_get_mutex((uint8_t *)drv + 0x954);
+        state_ptr = *(const uint32_t *const *)((const uint8_t *)drv + 0x135c);
+        if (!state_ptr || !a7r3_pm_readable(state_ptr, 4u) || ((*state_ptr) & 0x140u) != 0u) {
+            g_unlock_dev(mtx);
+            continue;
+        }
+        dev_name = (const char *)drv + 0x954;
+        if (!a7r3_pm_readable(dev_name, 8u) || !a7r3_bytes_eq(dev_name, "/dev/mmc", 8u)) {
+            g_unlock_dev(mtx);
+            continue;
+        }
+        ctx = *(void *const *)((const uint8_t *)drv + 0x250);
+        if (g_set_ctx) {
+            g_set_ctx(ctx);
+        }
+        fp = g_pf2_open(path, "r");
         if (!fp && g_tntfs_open && g_tntfs_read && g_tntfs_close) {
-            fp = g_tntfs_open(path, "rb");
+            fp = g_tntfs_open(path, "r");
             if (fp) {
                 use_tntfs = 1;
             }
         }
         if (!fp) {
-            if (mtx >= 0 && g_unlock_dev) {
-                g_unlock_dev(mtx);
-            }
+            g_unlock_dev(mtx);
             continue;
         }
 
