@@ -12,7 +12,7 @@
 | 位置 | 内容 | 作用 |
 | --- | --- | --- |
 | `/etc/ld.so.preload`（16 B） | `/etc/A7R3PRE.SO\n` | 动态链接器在进程启动时加载入口库 |
-| `/etc/A7R3PRE.SO`（13,776 B） | 通用加载器（SHA-256 `bdc0cf60...`，MD5 `35df4669...`） | 仅在 `im.elf` 内生效；① 将设置第 7 页原「认证标识」纯内存改名为「**一键注入**」（兼容冷启动 `PLT0`）；② 点击后通过 **2 MiB 匿名 `mmap`** 临时缓冲读取 SD 卡 `A7R3EXT\PLUGIN.SO`，写回 `/tmp_bt/a7r3_plugin.so` 校验并释放缓冲后再 `dlopen()` |
+| `/etc/A7R3PRE.SO`（14,048 B） | 通用加载器 **v1.2**（SHA-256 `19ccff5b...`，MD5 `f6a8f002...`；历史版本 `v1.0` = `13,776 B` / `v1.1` = `13,956 B`） | 仅在 `im.elf` 内生效；① 将设置第 7 页原「认证标识」纯内存改名为「**一键注入**」（兼容冷启动 `PLT0`）；② 自动将预挂 1 MiB `/tmp_bt` 扩至 `16M`；③ 日志写入 `SDK_LDR_VER=v1.2`；④ 通过 **2 MiB 匿名 `mmap`** 临时缓冲读取 SD 卡 `A7R3EXT\PLUGIN.SO`，写回校验并释放缓冲后再 `dlopen()` |
 | `/dev/nflasha5` 头部 64 B | **必须全零**（MD5 `3b5d3c7d207e37dceeedd301e35e2e58`） | 禁用 WBI 休眠快启快照，确保每次开机都是冷启动，防止热启动跳过 `/etc/ld.so.preload` 或覆盖状态 |
 | SD 卡 `A7R3EXT\` + `LUT\` | `PLUGIN.SO` / `FL4.KO` / `LUT_PRB.KO` / `DUALHUD.BIN` / `DUALHUD2.BIN` / `LUT\*` | 拓展菜单主插件与资源（由 `feat/native-tab7-a1` 的 `tools/export_sd_pack.py` 生成） |
 
@@ -51,7 +51,7 @@ python tools/install_persistent_entry.py restore
 ### `install` 自动执行的步骤
 0. **运行前风险提示与首次确认**：打印闪存写入/失保/变砖/`nflasha5` 清零风险声明，需输入大写 **`AGREE`** 才会开始连接相机（`check` 只读模式不提示）；实际写闪存前还需输入大写 **`YES`** 二次确认。
 1. **连接并校验机型**：必须为 ILCE-7RM3 v3.10，取不到型号直接中止。
-2. **校验本地入口库**：优先使用 `build/a7r3_loader_preload.so`，缺失时自动回退到仓库自带的 `prebuilt/a7r3_loader_preload.so`（开箱即用，无需安装 LLVM），校验 SHA-256 等于 `c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df`。
+2. **校验本地入口库**：优先使用 `build/a7r3_loader_preload.so`，缺失时自动回退到仓库自带的 `prebuilt/a7r3_loader_preload.so`（开箱即用，无需安装 LLVM），校验 SHA-256 等于 `19ccff5b403ea41a569952867f6a528f809bef187ab9708ec61611df12fd1e6d`。
 3. **只读巡检现状**：输出 `/etc/A7R3PRE.SO`、`/etc/ld.so.preload`、`/etc/a7r3_off`、`/dev/nflasha5` 头部 64B 是否全零、以及 `im.elf` 是否加载了最新 inode。
 4. **完整备份 `/dev/nflasha10`**（仅写 `/tmp_bt` 内存，输出到 `build/camera_dump/`，可通过 `--skip-backup` 跳过）。
 5. **RAM-only 自检**：临时上传至 `/tmp_bt` 并执行 `LD_PRELOAD` 探测，必须返回 `ram_md5_ok: True` 和 `PRELOAD_OK`；失败则立即中止，绝不写入闪存。

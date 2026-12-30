@@ -2,7 +2,7 @@
 # Rebuild the two camera artifacts of the persistent-entry branch and check their sha256.
 #
 #   preload  -> build/a7r3_loader_preload.so          (installed on the camera as /etc/A7R3PRE.SO)
-#                expected sha256 c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df
+#                expected sha256 19ccff5b403ea41a569952867f6a528f809bef187ab9708ec61611df12fd1e6d (v1.2)
 #   plugin   -> build/demo_native_tab7_ram_sd_payload.so (installed on the SD card as A7R3EXT/PLUGIN.SO)
 #                delegates to tools/build_addon.py so it never drifts from the module manifest
 #
@@ -40,7 +40,7 @@ build_preload() {
   (cd "$REPO" && "$CLANG" "${COMMON_FLAGS[@]}" -DA7R3_PRELOAD_MODE=1 \
       -Isrc -Isrc/core -Isrc/loader -o "$out" \
       src/core/a7r3_sys.c src/loader/a7r3_loader_check.c src/loader/a7r3_flash_loader.c)
-  check_sha "$out" c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df
+  check_sha "$out" 19ccff5b403ea41a569952867f6a528f809bef187ab9708ec61611df12fd1e6d
 }
 
 build_plugin() {

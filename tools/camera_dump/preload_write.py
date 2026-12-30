@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LIB = REPO / "build" / "a7r3_loader_preload.so"
 PREBUILT_LIB = REPO / "prebuilt" / "a7r3_loader_preload.so"
-LIB_SHA = "c4f95587cef16f4be94d9a0697ce59750759b974026b6dc1d095e95ea30f34df"
+LIB_SHA = "19ccff5b403ea41a569952867f6a528f809bef187ab9708ec61611df12fd1e6d"
 
 
 def resolve_lib_path() -> Path:

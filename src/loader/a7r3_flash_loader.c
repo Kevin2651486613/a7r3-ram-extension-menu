@@ -17,6 +17,7 @@
 #include "a7r3_sys.h"
 #include "a7r3_loader_check.h"
 
+#define A7R3_LOADER_VERSION "v1.2"
 #define LOADER_LOG      "/tmp_bt/a7r3_loader.log"
 #define TMP_PLUGIN      "/tmp_bt/a7r3_plugin.so"
 #define GATE_ARM        "/tmp_bt/addon_arm"
@@ -374,6 +375,7 @@ static int ldr_run(void)
 
     a7r3_log_init(LOADER_LOG);
     a7r3_log_str("SDK_LDR_ALIVE\n");
+    a7r3_log_str("SDK_LDR_VER=" A7R3_LOADER_VERSION "\n");
     a7r3_log_hex("SDK_LDR_CAP=", PLUGIN_CAP);
     a7r3_log_hex("SDK_LDR_MOUNT_RC=", (unsigned long)g_mount_rc);
     a7r3_log_str("SDK_LDR_TMPFS_OK\n");
