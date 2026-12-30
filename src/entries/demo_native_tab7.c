@@ -39,6 +39,7 @@
 #include "a7r3_laea5.h"
 #include "a7r3_pixel_bin.h"
 #include "a7r3_ftp_sync.h"
+#include "a7r3_aed_switcher.h"
 #include "a7r3_config.h"
 #include "a7r3_native_tab7.h"
 #include "a7r3_version.h"
@@ -118,6 +119,7 @@ static void *native_tab7_worker(void *arg)
     a7r3_laea5_install();
     a7r3_pixel_bin_install();
     a7r3_ftp_sync_install();
+    a7r3_aed_switcher_install();
     a7r3_radial_menu_install();
 
     if (a7r3_native_tab7_install() != 0) {
@@ -161,6 +163,7 @@ static void *native_tab7_worker(void *arg)
                 a7r3_laea5_remove();
                 a7r3_pixel_bin_remove();
                 a7r3_ftp_sync_remove();
+                a7r3_aed_switcher_remove();
                 a7r3_wb_ext_remove();
                 a7r3_dexp_remove();
                 a7r3_ev_dial_remove();
