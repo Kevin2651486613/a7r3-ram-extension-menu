@@ -15,11 +15,11 @@
 > - **[Beginner manual](docs/OPERATION_MANUAL_BEGINNER.md)** — only explains how to open and use each feature, in plain language with no jargon. Start here if this is your first time. (Written in Chinese.)
 
 > [!TIP]
-> ### What's new in v3.7.0 (plus latest stability & memory optimizations, pure-RAM)
+> ### What's new in v3.7.1 (includes all v3.7.0 features, pure-RAM)
 > - **Focus Area Limit**: Sony-style **2×7 (14-mode) icon checkbox overlay** (Wide / Zone / Center / Flex S/M/L / Expand Spot + 7 Lock-on AF variants) with live `CautionConfig.so` (`getSubNodes`) filtering, opaque RGBA4444 rendering, default Chinese anti-aliased title/buttons (`对焦区域限制` / `确定` / `取消`, auto-switches to EN), `af_limit.mask` persistence in `CONFIG.CFG`, and 1 s lazy retry for `CautionConfig.so`.
 > - **Pure-RAM AED Model Switcher**: located on Tab 7 page 4; stages custom `sa_aed.bin` to `/tmp_bt/sa_aed_active.bin` and bind-mounts over `/usr/sabin/sa_aed.bin` (**zero Flash writes**), with exFAT/TNTFS `rb` support and uppercase path fallback. Bundles `sd_card/A7R3EXT/MODELS/bird_c2c.bin` and `bird_c3b.bin` (`1,080,708 B` each).
 > - **Live-View Waveform Auto-Hide**: hides the live-view waveform during Focus Area Limit and 4 shortcut overlays (`ViewFocusArea`, `ViewFocusArea_C`, `ViewRecDriveMode`, `ViewIsoSensitivity`) with lazy retry for `vu4`/`vu7`.
-> - **Latest stability & `.bss` optimizations (`main`)**: dedicated touch callback slot for `af_limit` (fixes waveform tap-cycle & double-tap zoom regression), shared mutually-exclusive modal/wave `.bss` buffers (**`-1.13 MB`**), and 1000 ms throttling of lazy `vu3`/`vu5` probes with deduped `vu4` maps reads.
+> - **v3.7.1 stability & `.bss` optimizations**: dedicated touch callback slot for `af_limit` (fixes waveform tap-cycle & double-tap zoom regression), shared mutually-exclusive modal/wave `.bss` buffers (**`-1.13 MB`**), and 1000 ms throttling of lazy `vu3`/`vu5` probes with deduped `vu4` maps reads.
 
 > [!TIP]
 > ### What's new in v3.6.2 (33/33 features, pure-RAM)

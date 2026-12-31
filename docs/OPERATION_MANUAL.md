@@ -1,7 +1,7 @@
 # α7R III 纯 RAM 拓展菜单操作手册（拓展功能部分）
 
 > 适用工程：`Kevin2651486613/a7r3-ram-extension-menu`
-> 适用分支与源码版本：`main`，Release **`v3.6.2`**（2026-12-30，33/33 全功能，合入 PR #36 B门 14-bit ARM hook 修复、PR #37 天文 RAW 处理旁路、删除弹窗防误触修复、9/25 宫格安全触控、`SDK_EXT_VER` 与 `status` 扩展）
+> 适用分支与源码版本：`main`，Release **`v3.7.1`**（2027-01-01，基于 `v3.7.0` 新增 2×7 对焦区域限制、纯 RAM AED 模型切换与鸟眼模型、实时波形图快捷浮层自动隐藏，并完成波形图触摸回归修复、`-1.13 MB .bss` 瘦身、`vu3`/`vu5` 懒钩子限频、`CautionConfig.so` 重试及 `af_limit.mask` 持久化）
 > 适用相机：Sony α7R III（ILCE-7RM3），**仅固件 v3.10**
 > 本手册重点说明机内「拓展菜单」中添加的拓展功能：入口、选项、操作步骤、生效条件、常见置灰原因与恢复方法。注入工具链的细节见 [`../README.md`](../README.md) 与 [`TOOLS_AND_BUILD.md`](TOOLS_AND_BUILD.md)；架构原理见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。另有面向普通用户的《小白版手册》[`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md)，只讲功能怎么用。
 
@@ -554,6 +554,25 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 ---
 
 *手册版本：已更新至 **`v3.6.1`**（2026-12-30，32/32 全功能），§0.2 预编译文件校验值为同日实测。*
+
+---
+
+## v3.7.0 / v3.7.1 新增与变更说明（2026-12-31 ~ 2027-01-01）
+
+- **对焦区域限制（Focus Area Limit，`src/modules/a7r3_af_limit.{h,c}`）**：
+  - 索尼原厂风格 **2 行 × 7 列（14 模式）图标勾选弹窗**（广域 / 区 / 中央 / 自由点 S/M/L / 扩展自由点，以及对应的 7 个锁定 AF），通过 `CautionConfig.so`（`getSubNodes`）实时过滤对焦区域菜单与快捷键列表。
+  - 修复 RGBA4444 透明通道问题，不再透出相册/背景；确认保存，取消或菜单/外部点击丢弃并完整恢复底层画面。
+  - 标题与按钮默认使用中文抗锯齿位图（**「对焦区域限制」** / **「确定」** / **「取消」**），英文界面自动切换为 `Focus Area Limit` / `OK` / `Cancel`。
+  - `v3.7.1` 起已接入 `CONFIG.CFG`（`af_limit.mask`，1..`0x3FFF`）持久化，重启重新注入后自动恢复勾选。
+- **纯 RAM 动物眼部检测（AED）模型切换器（`src/modules/a7r3_aed_switcher.c`）**：
+  - 位于 Tab 7 第 4 页，纯 RAM 暂存 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 到 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**）。
+  - 支持 exFAT / TNTFS `rb` 读取与大写路径回退；仓库内置 `sd_card/A7R3EXT/MODELS/bird_c2c.bin` 与 `bird_c3b.bin`（各 `1,080,708 B`）。
+- **实时取景波形图自动隐藏**：
+  - 打开「对焦区域限制」以及 4 个快捷浮层（`ViewFocusArea` / `ViewFocusArea_C` / `ViewRecDriveMode` / `ViewIsoSensitivity`）时自动隐藏波形图，避免遮挡 UI；含 `vu4` / `vu7` 开机懒加载 1 秒重试。
+- **v3.7.1 稳定性与内存优化**：
+  - 新增独立 `g_af_limit_touch_cb` 回调槽位，修复打开/关闭对焦区域限制后**实时/相册波形图触摸切换与双击放大失效**的问题。
+  - 共享互斥弹窗与波形图 `.bss` 缓冲（`a7r3_fb_shared_modal` / `a7r3_fb_shared_wave_img` / `a7r3_fb_shared_wave_cnt`），插件常驻 `.bss` 降低 **`1.13 MB`**。
+  - `vu3` / `vu5` 懒钩子探测从无限制改为 **1000 ms 限频**，`CautionConfig.so` 增加 **1000 ms 延迟重试**，`vu4` 同次重试内去重读取基址。
 
 ---
 

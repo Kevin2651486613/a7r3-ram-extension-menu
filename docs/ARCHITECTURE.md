@@ -342,3 +342,15 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 - **菜单行同步**：「全部旁路」与单项会互相影响，但原厂菜单在修改后只重读被编辑的那一行。因此每次切换后，`rawov_sync_rows()` 用原厂打开页面时使用的 `CmnViewSettingNode::setItemSelectedBySRNum`（虚表 `+0xc0`）为六行选中正确的选项。
 - **还原**：「恢复全部默认设置」与 `quit` 都执行 `RESTORE | 0x1f`；卸载成功时日志为 `SDK_RAW_OV_RESTORED=0x1`。
 - **只读探针**：`a7r3_lut_probe.ko` 现在核对 28 处（原有 10 处、17 处锚点、1 项 5 字节可读性检查），并打印 `RAWOV_LIVE pga=.. lim28=.. shd=.. lga=.. mxcm=..`。
+
+## 25. v3.7.0 / v3.7.1 对焦区域限制、纯 RAM AED 切换器与稳定性架构
+
+- **对焦区域限制（`src/modules/a7r3_af_limit.{h,c}`）**：
+  - 挂钩 `CautionConfig.so` 三个 `CmnViewSettingNode*::getSubNodes` 虚表槽位（`vtable + 0xF8`：`0x00928218` / `0x00910C50` / `0x009176D8`），通过 `child->properties`（偏移 `+0x0C`）识别克隆节点并按 14-bit `g_mask`（`0x3FFF`）实时过滤。
+  - 使用原生 RGBA4444（alpha 在 bits 3..0）+ `a7r3_fb_overlay_set_fast()` 渲染 `608×304` 弹窗，标题/按钮默认使用内置 4-bit 抗锯齿中文位图（EN 模式回退 ASCII），`af_limit.mask` 接入 `CONFIG.CFG`。
+  - `a7r3_input.c` 为其提供独立触摸回调槽位 `g_af_limit_touch_cb`（避免覆盖 `a7r3_pb_wave.c` 占用的 `g_touch_intercept_cb`），并在 `a7r3_af_limit_tick()` 中对 `/CautionConfig.so` 执行 1000 ms 懒加载重试。
+- **纯 RAM AED 模型切换器（`src/modules/a7r3_aed_switcher.c`）**：
+  - 复用 `libInfraFsys.so`（PrFILE2）与 `libInfraMediaCommon.so`（TNTFS `rb` 模式 + 大写路径回退）读取 `1,080,708 B` 模型文件，暂存至 `/tmp_bt/sa_aed_active.bin` 后 `mount -o bind` 覆盖 `/usr/sabin/sa_aed.bin`，零 Flash 写入。
+- **共享互斥 `.bss` 与懒钩子限频（`v3.7.1`）**：
+  - 在 `a7r3_fb.{h,c}` 提供仅由主工作线程串行访问的共享缓冲 `a7r3_fb_shared_modal[640*480]`（`af_limit` / `radial_menu` 共用）、`a7r3_fb_shared_wave_img` 与 `a7r3_fb_shared_wave_cnt`（`lv_wave` / `pb_wave` 共用），削减 `.bss` 约 **`1.13 MB`**。
+  - `a7r3_pb_focus.c` 对 `pbz_try_hook_vu3()` / `pbz_try_hook_vu5()` 增加 **1000 ms 限频**；`a7r3_lv_wave.c` 的 `lv_vw_install_all()` 同次重试内缓存 `vu7`/`vu4` 基址，消除无意义的 `/proc/self/maps` 高频读取。
