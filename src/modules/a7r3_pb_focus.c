@@ -2053,11 +2053,22 @@ void a7r3_pb_focus_tick(int md3_open)
         return;
 
     if (!g_vzp_hooked) {
-        pbz_try_hook_vu3();
-        pbz_try_hook_zoom_scale(g_obj_base);
+        static unsigned last_vu3_probe_ms;
+        unsigned now_p = a7r3_now_ms();
+        if ((unsigned)(now_p - last_vu3_probe_ms) >= 1000u) {
+            last_vu3_probe_ms = now_p;
+            pbz_try_hook_vu3();
+            pbz_try_hook_zoom_scale(g_obj_base);
+        }
     }
-    if (!g_del_hooked)
-        pbz_try_hook_vu5();
+    if (!g_del_hooked) {
+        static unsigned last_vu5_probe_ms;
+        unsigned now_p = a7r3_now_ms();
+        if ((unsigned)(now_p - last_vu5_probe_ms) >= 1000u) {
+            last_vu5_probe_ms = now_p;
+            pbz_try_hook_vu5();
+        }
+    }
 
     if (g_pbz_open_seq != g_last_pbz_open_seq) {
         g_last_pbz_open_seq = g_pbz_open_seq;

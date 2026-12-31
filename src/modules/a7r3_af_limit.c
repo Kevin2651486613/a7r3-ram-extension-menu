@@ -766,7 +766,10 @@ static void render_overlay(void)
     a7r3_fb_overlay_pump();
 }
 
-int a7r3_af_limit_install(void)
+static unsigned g_cc_mask;
+static unsigned g_cc_last_try_ms;
+
+static void af_cc_try_install(void)
 {
     static const unsigned long offs[3] = {
         CC_FA_LOCKON_PHASE_SLOT,
@@ -779,9 +782,35 @@ int a7r3_af_limit_install(void)
         hook_cc_lockc
     };
     unsigned long cc_base;
-    unsigned ok_mask = 0u;
+    unsigned prev = g_cc_mask;
     int i;
 
+    if (g_cc_mask == 0x7u)
+        return;
+    cc_base = a7r3_mod_base("/CautionConfig.so");
+    g_cc_base = cc_base;
+    if (!cc_base)
+        return;
+    for (i = 0; i < 3; i++) {
+        volatile unsigned long *slot;
+        if (g_cc_mask & (1u << (unsigned)i))
+            continue;
+        slot = (volatile unsigned long *)(cc_base + offs[i]);
+        if (a7r3_pm_writable((const void *)slot, 4u) && *slot != 0UL) {
+            g_cc_orig[i] = (cc_getsub_fn)(uintptr_t)(*slot);
+            g_cc_slots[i] = slot;
+            a7r3_dsb();
+            *slot = (unsigned long)(uintptr_t)hooks[i];
+            a7r3_dsb();
+            g_cc_mask |= (1u << (unsigned)i);
+        }
+    }
+    if (g_cc_mask != prev)
+        a7r3_log_hex("SDK_AFLIM_CC_HOOK=", (unsigned long)g_cc_mask);
+}
+
+int a7r3_af_limit_install(void)
+{
     if (g_installed)
         return 0;
     g_installed = 1;
@@ -793,31 +822,19 @@ int a7r3_af_limit_install(void)
     g_need_save = 0;
     g_need_restore = 0;
     g_saved_ok = 0;
+    g_cc_mask = 0u;
+    g_cc_last_try_ms = a7r3_now_ms();
 
-    cc_base = a7r3_mod_base("/CautionConfig.so");
-    g_cc_base = cc_base;
-    if (cc_base) {
-        for (i = 0; i < 3; i++) {
-            volatile unsigned long *slot = (volatile unsigned long *)(cc_base + offs[i]);
-            if (a7r3_pm_writable((const void *)slot, 4u) && *slot != 0UL) {
-                g_cc_orig[i] = (cc_getsub_fn)(uintptr_t)(*slot);
-                g_cc_slots[i] = slot;
-                a7r3_dsb();
-                *slot = (unsigned long)(uintptr_t)hooks[i];
-                a7r3_dsb();
-                ok_mask |= (1u << (unsigned)i);
-            }
-        }
-        a7r3_log_hex("SDK_AFLIM_CC_HOOK=", (unsigned long)ok_mask);
-    } else {
+    af_cc_try_install();
+    if (g_cc_mask == 0u)
         a7r3_log_str("SDK_AFLIM_CC_HOOK=NO_CC\n");
-    }
     return 0;
 }
 
 void a7r3_af_limit_remove(void)
 {
     int i;
+    g_cc_mask = 0u;
     for (i = 0; i < 3; i++) {
         if (g_cc_slots[i] && g_cc_orig[i]) {
             a7r3_dsb();
@@ -875,6 +892,13 @@ int a7r3_af_limit_is_open(void)
 
 void a7r3_af_limit_tick(void)
 {
+    if (g_installed && g_cc_mask != 0x7u) {
+        unsigned now = a7r3_now_ms();
+        if ((unsigned)(now - g_cc_last_try_ms) >= 1000u) {
+            g_cc_last_try_ms = now;
+            af_cc_try_install();
+        }
+    }
     if (g_need_restore) {
         g_need_restore = 0;
         a7r3_fb_overlay_hide();

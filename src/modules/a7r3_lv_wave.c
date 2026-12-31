@@ -1159,13 +1159,21 @@ static void lv_vw_install_all(void)
         { "/viewUnified4.so", 0x00295988UL, 0x002959a8UL, 0x002959acUL, 0x00295a74UL, lv_vw_d1_3, lv_vw_d0_3, lv_vw_ev_3 },
     };
     unsigned prev = g_lv_vw_mask;
+    unsigned long vu7_base = 0UL, vu4_base = 0UL;
+    int vu7_looked = 0, vu4_looked = 0;
     int i;
     for (i = 0; i < 4; i++) {
         struct lv_vw_watch *w = &g_lv_vws[i];
         unsigned long base;
         if (g_lv_vw_mask & (1u << (unsigned)i))
             continue;
-        base = a7r3_mod_base(defs[i].lib);
+        if (i == 0) {
+            if (!vu7_looked) { vu7_base = a7r3_mod_base(defs[i].lib); vu7_looked = 1; }
+            base = vu7_base;
+        } else {
+            if (!vu4_looked) { vu4_base = a7r3_mod_base(defs[i].lib); vu4_looked = 1; }
+            base = vu4_base;
+        }
         w->lib = defs[i].lib;
         w->vptr_off = defs[i].vptr_off;
         w->d1_off = defs[i].d1_off;
