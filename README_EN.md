@@ -22,20 +22,6 @@
 > - **Includes all `v3.7.0` / `v3.7.1` features & optimizations**: Focus Area Limit (2×7 Chinese-default icon overlay + `CONFIG.CFG` persistence), pure-RAM AED model switcher (`bird_c2c.bin` / `bird_c3b.bin`), live-view waveform auto-hide on shortcut overlays, dedicated `af_limit` touch callback slot, shared modal/wave `.bss` buffers (`-1.13 MB`), and 1000 ms throttling of lazy `vu3`/`vu5` probes.
 
 > [!TIP]
-> ### What's new in v3.6.2 (33/33 features, pure-RAM)
-> - **Merged PR #36 (`jimtjames`)**: fixes 14-bit Bulb hook entering `-marm` code in Thumb state (`| 1u`), closing #35; rebuilt `FL4.KO` and `a7r3_bulb14.ko`.
-> - **Merged PR #37 (`jimtjames`)**: adds astrophotography **RAW correction bypasses** (`PGA / Lim28 / SHD / LGA / MXCM` + Bypass All, 6-item submenu; data-only writes with symmetric restore).
-> - **Delete dialog & index grid touch**: prevents playback waveform from swallowing `UP`/`DISP` or showing over the delete dialog, hides AF focus box during delete dialog, and adds safe 9/25-up index grid touch.
-> - **Version & diagnostics**: logs `SDK_EXT_VER=v3.6.2` on startup; `tools/a7r3_addon_console.py status` now prints version, plugin MD5, `/etc` & `/tmp_bt` free space, and persistent loader state.
-> - **Persistent entry note**: `feat/persistent-entry-flash` now remounts pre-mounted `1 MiB` `/tmp_bt` tmpfs to `16M` and updates `preload_write.py`'s pinned SHA-256 (`c4f95587...`).
-
-> [!TIP]
-> ### What's new in v3.6.1 (32/32 features, pure-RAM)
-> - **Smartphone-style proportional playback pinch-to-zoom** (`a7r3_pb_focus.c` + `a7r3_gesture.c`): hooks `libObj+0x14bfb8` (18-byte `zoom_scale` record) while preserving Sony's stock `0x102` / `reference` pixel baseline and clip bounds — **frame-0 `1.00×` start**, **1:1 proportional pinch** (`base * span / gap`, aligned to `1.1^index` wheel steps), `14px` snappy entry threshold, clean pinch-in exit at `<= 0.95×`, and **60fps native single-finger drag in all directions**. *(Clean-room architecture inspired by [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin).)*
-> - **Calibrated menu & playback touch**: live-calibrated bottom-right `MENU ↩` back hitbox (`x=[530..640], y=[430..480]`) and tap-outside-popup return (`x=[66..575], y=[25..411]`); added **single-photo delete confirmation popup** touch (`viewUnified5.so` `ViewDeleteThis4Single`: tap Cancel/outside to cancel safely, tap Delete to confirm).
-> - **Includes everything from v3.6.0**: single-binary runtime EN/ZH switch (PR #34), background FTP `2×128KB` double-buffer with boot high-water mark, Visual Auto-Trigger `(beta)` (PR #33), Display Cal v2.1 Gamma LUT + 15-axis + Astro Red (PR #30), LA-EA5 AF boost, 2×2 pixel-binned 10MP RAW, Gyroflow v2.0 `.AGYR`, macOS native App v2.5.0 (PR #28) & USB bridge (PR #19), and 14-bit Bulb / S&Q / scope z-order fixes.
-
-> [!TIP]
 > ### Desktop GUI (Beta Preview)
 > - **[Desktop UI Preview 0.1.1 (Beta / Pre-release)](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/desktop-preview-0.1.1)** — guided desktop wizard (now with bundled SD pack and folder shortcuts). **Still in Beta testing**; GitHub's homepage Releases card shows only `Latest`, so access it via this link or the Releases list.
 > - **[A7R3-SD-Installer (Community standalone project)](https://a7r3-sd-installer.app.workbuddy.host/)** — community-maintained Windows desktop deployment wrapper ([PR #42](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/42)). **Note**: independent from this repository's pure-RAM mainline; its persistent-entry option writes to camera flash (reusing the `feat/persistent-entry-flash` loader). Review its risk notice before use.

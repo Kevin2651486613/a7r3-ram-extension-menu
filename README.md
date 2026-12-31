@@ -22,20 +22,6 @@
 > - **完整包含 `v3.7.0` / `v3.7.1` 全部功能与优化**：对焦区域限制（2×7 中文弹窗 + `CONFIG.CFG` 持久化）、纯 RAM AED 动物眼部模型切换器（内置 `bird_c2c.bin` / `bird_c3b.bin`）、快捷弹窗自动隐藏实时波形图、修复波形图触摸回调槽位冲突、共享互斥 `.bss` 缓冲（`-1.13 MB`）与 `vu3`/`vu5`/`vu4` 懒钩子 1000 ms 限频。
 
 > [!TIP]
-> ### v3.6.2 主要更新（33/33 全功能 · 纯内存）
-> - **合并 PR #36（`jimtjames`）**：修复 B门 14-bit hook 以 Thumb 状态（`| 1u`）跳入 ARM 代码（`-marm`）的 bug（关闭 #35），已重编 `FL4.KO` 与 `a7r3_bulb14.ko`。
-> - **合并 PR #37（`jimtjames`）**：新增天文摄影 **RAW 处理旁路**（`PGA / Lim28 / SHD / LGA / MXCM` 共 5 项 + 「全部旁路」6 项子菜单，纯数据字节覆写与对称还原）。
-> - **删除弹窗与回放索引触控完善**：修复删除弹窗呼出时物理 `DISP`/上键及触摸「删除」被回放示波器吃掉的问题，弹窗期间自动隐藏波形图与 AF 对焦点框；新增 9/25 宫格索引安全版触控。
-> - **版本与诊断增强**：`addon.log` 启动写入 `SDK_EXT_VER=v3.6.2`；`tools/a7r3_addon_console.py status` 新增版本、插件 MD5、`/etc` 与 `/tmp_bt` 剩余空间及固化状态输出。
-> - **固化入口提醒**：`feat/persistent-entry-flash` 分支已同步修复 `1 MiB` `/tmp_bt` 自动 `MS_REMOUNT` 扩容至 `16M` 并更新 `preload_write.py` 钉死哈希（`c4f95587...`）。
-
-> [!TIP]
-> ### v3.6.1 主要更新（32/32 全功能 · 纯内存）
-> - **手机式等比回放双指缩放**（`a7r3_pb_focus.c` + `a7r3_gesture.c`）：挂钩 `libObj+0x14bfb8`（18 字节 `zoom_scale` 记录），保留索尼原版 `0x102` / `reference` 像素基准与裁剪边界——实现**第 0 帧直入 `1.00×` 最小倍率**、**1:1 等比指距缩放**（`base * span / gap`，`1.1^index` 波轮档位对齐）、`14px` 灵敏触发门限、捏合回 `<= 0.95×` 自动干净退出、以及 **60fps 原生全方向丝滑单指拖动**。*(架构思路致谢 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)，清洁室重写)*
-> - **菜单与回放触控标定完善**：实机抓帧重新标定主菜单/二级菜单右下角 `MENU ↩` 返回热区（`x=[530..640], y=[430..480]`）与二级弹窗内容框外任意区域点击返回（`x=[66..575], y=[25..411]`）；新增**单张删除确认弹窗**触摸适配（挂钩 `viewUnified5.so` `ViewDeleteThis4Single`：`取消`/框外安全取消、`删除`确认）。
-> - **v3.6.0 基础特性完整保留**：单二进制运行时中英文切换（PR #34）、后台 FTP `2×128KB` 双缓冲与水位线归零、视觉自动抓拍 `(beta)`（PR #33）、校色 v2.1 Gamma LUT + 15 轴 + 天文红屏（PR #30）、LA-EA5 增强、2×2 像素合并 10MP RAW、Gyroflow v2.0 `.AGYR`、macOS 原生 App v2.5.0（PR #28）与 USB 桥接（PR #19）、14-bit B 门 / S&Q / 示波器层级修复。
-
-> [!TIP]
 > ### 桌面端图形界面（Beta 测试）
 > - **[Desktop UI Preview 0.1.1（Beta 测试版 / Pre-release）](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/desktop-preview-0.1.1)** — 图形化向导客户端（已内置 SD 卡包与目录快捷入口），**目前仍处于 Beta 测试阶段**（GitHub 首页右侧栏仅展示 `Latest` 正式版，需从此链接或 Releases 列表页进入）。
 > - **[A7R3 一键固化器（A7R3-SD-Installer，社区独立项目）](https://a7r3-sd-installer.app.workbuddy.host/)** — 社区维护的 Windows 桌面可视化部署工具（[PR #42](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/42)）。**注意**：该项目独立于本仓库纯 RAM 主线，其固化入口功能包含写相机闪存流程（复用 `feat/persistent-entry-flash` 分支加载器），使用前请自行核对风险说明。
