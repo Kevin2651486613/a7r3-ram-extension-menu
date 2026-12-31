@@ -71,6 +71,17 @@ class CiCompileModulePlanTests(unittest.TestCase):
         self.assertTrue(ci_compile_modules._watchlisted("__atomic_load_4"))
         self.assertFalse(ci_compile_modules._watchlisted("a7r3_config_get"))
 
+    def test_clang_warning_compat_flag_is_added_only_when_supported(self) -> None:
+        flag = "-Wno-error=unused-but-set-global"
+        with mock.patch.object(build_addon.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual([flag], build_addon.clang_warning_compat_flags("clang"))
+            self.assertIn("-Werror=unknown-warning-option", run.call_args.args[0])
+            self.assertIn(flag, run.call_args.args[0])
+
+            run.return_value.returncode = 1
+            self.assertEqual([], build_addon.clang_warning_compat_flags("clang"))
+
     def test_main_resolves_relative_output_dir_for_both_pipeline_stages(self) -> None:
         relative_output = Path("build") / "relative_ci_obj_diag"
         expected_output = relative_output.resolve()

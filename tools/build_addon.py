@@ -107,6 +107,26 @@ def resolve_llvm_bin(cli_val: Path | None) -> Path | None:
     return None
 
 
+def clang_warning_compat_flags(compiler: str | Path) -> list[str]:
+    flag = "-Wno-error=unused-but-set-global"
+    probe = subprocess.run(
+        [
+            str(compiler),
+            "-Werror=unknown-warning-option",
+            flag,
+            "-x",
+            "c",
+            "-fsyntax-only",
+            "-",
+        ],
+        input="",
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    return [flag] if probe.returncode == 0 else []
+
+
 def resolve_fw_lib_dir(cli_val: Path | None) -> Path | None:
     if cli_val is not None:
         return cli_val
@@ -431,6 +451,7 @@ def main() -> int:
         "-Wall",
         "-Wextra",
         "-Werror",
+        *clang_warning_compat_flags(clang),
         "-Wno-unused-parameter",
         "-Wl,-z,now",
         "-Wl,-Bsymbolic",

@@ -127,6 +127,7 @@ def run_diagnostics(output_dir: Path, compiler: str, readelf: str, llvm_size: st
             obj = object_dir / f"{stem}.armv7.o"
             command = [
                 compiler, *COMMON_FLAGS,
+                *build_addon.clang_warning_compat_flags(compiler),
                 f"-I{ROOT / 'src'}",
                 f"-I{ROOT / 'src/core'}",
                 f"-I{ROOT / 'src/modules'}",
