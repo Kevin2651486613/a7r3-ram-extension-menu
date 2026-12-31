@@ -15,6 +15,13 @@
 > - **[小白版操作手册](docs/OPERATION_MANUAL_BEGINNER.md)** — 只讲每个功能怎么打开、怎么用，不讲原理；第一次使用推荐先看这一份。
 
 > [!TIP]
+> ### v3.7.0 主要更新（含最新稳定性优化 · 纯内存）
+> - **对焦区域限制（Focus Area Limit）**：索尼原厂风格 **2×7（14 模式）图标勾选弹窗**（广域 / 区 / 中央 / 自由点 S/M/L / 扩展自由点 + 对应 7 个锁定 AF），通过 `CautionConfig.so`（`getSubNodes`）实时过滤对焦区域菜单与快捷键列表；默认中文抗锯齿标题与按钮（**「对焦区域限制」** / **「确定」** / **「取消」**，英文界面自动切回英文）；已接入 `CONFIG.CFG`（`af_limit.mask`）持久化，并含 `CautionConfig.so` 懒加载 1 秒重试。
+> - **纯 RAM 动物眼部检测（AED）模型切换器**：位于 Tab 7 第 4 页，纯 RAM 暂存 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 至 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**），支持 exFAT/TNTFS `rb` 模式与大写路径回退；仓库内置两份鸟眼检测模型 `sd_card/A7R3EXT/MODELS/bird_c2c.bin` 与 `bird_c3b.bin`（各 `1,080,708 B`）。
+> - **实时取景波形图自动隐藏**：打开「对焦区域限制」及 4 个快捷浮层（`ViewFocusArea` / `ViewFocusArea_C` / `ViewRecDriveMode` / `ViewIsoSensitivity`）时自动隐藏波形图，含 `vu4`/`vu7` 开机懒加载重试。
+> - **最新稳定性与内存优化（`main`）**：修复对焦区域限制覆盖波形图触摸回调槽位导致点击切换/双击放大失效的问题；共享互斥弹窗与波形图 `.bss` 缓冲（**`-1.13 MB`**）；`vu3`/`vu5` 懒钩子探测改为 **1000 ms 限频**并去重 `vu4` 基址读取，明显降低开机未进回放前的 CPU/maps 扫描开销。
+
+> [!TIP]
 > ### v3.6.2 主要更新（33/33 全功能 · 纯内存）
 > - **合并 PR #36（`jimtjames`）**：修复 B门 14-bit hook 以 Thumb 状态（`| 1u`）跳入 ARM 代码（`-marm`）的 bug（关闭 #35），已重编 `FL4.KO` 与 `a7r3_bulb14.ko`。
 > - **合并 PR #37（`jimtjames`）**：新增天文摄影 **RAW 处理旁路**（`PGA / Lim28 / SHD / LGA / MXCM` 共 5 项 + 「全部旁路」6 项子菜单，纯数据字节覆写与对称还原）。
