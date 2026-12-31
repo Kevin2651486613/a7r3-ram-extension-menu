@@ -15,6 +15,7 @@
 #include "a7r3_display_cal.h"
 #include "a7r3_radial_menu.h"
 #include "a7r3_disp_state.h"
+#include "a7r3_af_limit.h"
 #include "a7r3_dual_hud.h"
 #include "a7r3_double_exp.h"
 
@@ -1075,6 +1076,147 @@ static unsigned lv_pick_fresh_slot(int *changed_out)
     return g_slot;
 }
 
+/* ---- Auto-hide waveform on Sony shortcut adjustment overlays ----
+ * Hooks D1/D0/Event vtable slots on ViewFocusArea (vu7), ViewRecDriveMode (vu4),
+ * ViewFocusArea_C (vu4), and ViewIsoSensitivity (vu4) using the same pattern
+ * as a7r3_menu_touch.c (ViewWhiteBalance / ViewFnMenu). */
+typedef void *(*lv_vw_dtor_fn)(void *self);
+typedef int   (*lv_vw_ev_fn)(void *self, void *ev, void *arg);
+
+struct lv_vw_watch {
+    const char *lib;
+    unsigned long vptr_off;
+    unsigned long d1_off;
+    unsigned long d0_off;
+    unsigned long ev_off;
+    lv_vw_dtor_fn d1_hook;
+    lv_vw_dtor_fn d0_hook;
+    lv_vw_ev_fn   ev_hook;
+    unsigned long base;
+    volatile unsigned long *d1_slot;
+    volatile unsigned long *d0_slot;
+    volatile unsigned long *ev_slot;
+    lv_vw_dtor_fn d1_orig;
+    lv_vw_dtor_fn d0_orig;
+    lv_vw_ev_fn   ev_orig;
+    void *volatile cur;
+};
+
+static struct lv_vw_watch g_lv_vws[4];
+static unsigned g_lv_vw_mask;
+static unsigned g_lv_vw_last_try_ms;
+
+static int lv_vw_is_open(const struct lv_vw_watch *w)
+{
+    const void *v = w->cur;
+    if (!w->base || !v || !a7r3_pm_readable(v, 0x10u))
+        return 0;
+    if (*(const unsigned long *)v != (w->base + w->vptr_off))
+        return 0;
+    return (*(const int *)((const uint8_t *)v + 0x04u) != 0) ? 1 : 0;
+}
+
+static int lv_any_shortcut_open(void)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (lv_vw_is_open(&g_lv_vws[i]))
+            return 1;
+    }
+    return 0;
+}
+
+#define DEFINE_LV_VW_HOOKS(IDX) \
+static void *lv_vw_d1_##IDX(void *s) { \
+    if (g_lv_vws[IDX].cur == s) { g_lv_vws[IDX].cur = NULL; a7r3_dsb(); } \
+    return g_lv_vws[IDX].d1_orig ? g_lv_vws[IDX].d1_orig(s) : s; \
+} \
+static void *lv_vw_d0_##IDX(void *s) { \
+    if (g_lv_vws[IDX].cur == s) { g_lv_vws[IDX].cur = NULL; a7r3_dsb(); } \
+    return g_lv_vws[IDX].d0_orig ? g_lv_vws[IDX].d0_orig(s) : s; \
+} \
+static int lv_vw_ev_##IDX(void *s, void *ev, void *arg) { \
+    g_lv_vws[IDX].cur = s; a7r3_dsb(); \
+    return g_lv_vws[IDX].ev_orig ? g_lv_vws[IDX].ev_orig(s, ev, arg) : 0; \
+}
+
+DEFINE_LV_VW_HOOKS(0)
+DEFINE_LV_VW_HOOKS(1)
+DEFINE_LV_VW_HOOKS(2)
+DEFINE_LV_VW_HOOKS(3)
+
+static void lv_vw_install_all(void)
+{
+    static const struct {
+        const char *lib;
+        unsigned long vptr_off, d1_off, d0_off, ev_off;
+        lv_vw_dtor_fn d1_fn, d0_fn;
+        lv_vw_ev_fn ev_fn;
+    } defs[4] = {
+        { "/viewUnified7.so", 0x0007fab8UL, 0x0007fad8UL, 0x0007fadcUL, 0x0007fba4UL, lv_vw_d1_0, lv_vw_d0_0, lv_vw_ev_0 },
+        { "/viewUnified4.so", 0x00297be8UL, 0x00297c08UL, 0x00297c0cUL, 0x00297cd4UL, lv_vw_d1_1, lv_vw_d0_1, lv_vw_ev_1 },
+        { "/viewUnified4.so", 0x00284850UL, 0x00284870UL, 0x00284874UL, 0x0028493cUL, lv_vw_d1_2, lv_vw_d0_2, lv_vw_ev_2 },
+        { "/viewUnified4.so", 0x00295988UL, 0x002959a8UL, 0x002959acUL, 0x00295a74UL, lv_vw_d1_3, lv_vw_d0_3, lv_vw_ev_3 },
+    };
+    unsigned prev = g_lv_vw_mask;
+    int i;
+    for (i = 0; i < 4; i++) {
+        struct lv_vw_watch *w = &g_lv_vws[i];
+        unsigned long base;
+        if (g_lv_vw_mask & (1u << (unsigned)i))
+            continue;
+        base = a7r3_mod_base(defs[i].lib);
+        w->lib = defs[i].lib;
+        w->vptr_off = defs[i].vptr_off;
+        w->d1_off = defs[i].d1_off;
+        w->d0_off = defs[i].d0_off;
+        w->ev_off = defs[i].ev_off;
+        w->d1_hook = defs[i].d1_fn;
+        w->d0_hook = defs[i].d0_fn;
+        w->ev_hook = defs[i].ev_fn;
+        w->base = base;
+        w->cur = NULL;
+        if (!base)
+            continue;
+        w->d1_slot = (volatile unsigned long *)(base + w->d1_off);
+        w->d0_slot = (volatile unsigned long *)(base + w->d0_off);
+        w->ev_slot = (volatile unsigned long *)(base + w->ev_off);
+        if (a7r3_pm_writable((const void *)w->d1_slot, 4u) &&
+            a7r3_pm_writable((const void *)w->d0_slot, 4u) &&
+            a7r3_pm_writable((const void *)w->ev_slot, 4u) &&
+            *w->d1_slot && *w->d0_slot && *w->ev_slot) {
+            w->d1_orig = (lv_vw_dtor_fn)(uintptr_t)(*w->d1_slot);
+            w->d0_orig = (lv_vw_dtor_fn)(uintptr_t)(*w->d0_slot);
+            w->ev_orig = (lv_vw_ev_fn)(uintptr_t)(*w->ev_slot);
+            a7r3_dsb();
+            *w->d1_slot = (unsigned long)(uintptr_t)w->d1_hook;
+            *w->d0_slot = (unsigned long)(uintptr_t)w->d0_hook;
+            *w->ev_slot = (unsigned long)(uintptr_t)w->ev_hook;
+            a7r3_dsb();
+            g_lv_vw_mask |= (1u << (unsigned)i);
+        }
+    }
+    if (g_lv_vw_mask != prev)
+        a7r3_log_hex("SDK_LVWAVE_VW=", (unsigned long)g_lv_vw_mask);
+}
+
+static void lv_vw_remove_all(void)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        struct lv_vw_watch *w = &g_lv_vws[i];
+        if (w->d1_slot && w->d1_orig) *w->d1_slot = (unsigned long)(uintptr_t)w->d1_orig;
+        if (w->d0_slot && w->d0_orig) *w->d0_slot = (unsigned long)(uintptr_t)w->d0_orig;
+        if (w->ev_slot && w->ev_orig) *w->ev_slot = (unsigned long)(uintptr_t)w->ev_orig;
+        w->d1_slot = w->d0_slot = w->ev_slot = NULL;
+        w->d1_orig = w->d0_orig = NULL;
+        w->ev_orig = NULL;
+        w->cur = NULL;
+    }
+    g_lv_vw_mask = 0u;
+    a7r3_dsb();
+}
+
 int a7r3_lv_wave_install(void)
 {
     int fd;
@@ -1110,6 +1252,7 @@ int a7r3_lv_wave_install(void)
     g_lv_last_chg_ms = 0u;
     g_shown = 0;
     lv_reset_touch();
+    lv_vw_install_all();
     a7r3_log_str("SDK_LVWAVE_OK\n");
     return 0;
 }
@@ -1121,6 +1264,14 @@ void a7r3_lv_wave_tick(void)
 
     if (!g_lv)
         return;
+
+    if (g_lv_vw_mask != 0xfu) {
+        unsigned t = a7r3_now_ms();
+        if ((unsigned)(t - g_lv_vw_last_try_ms) >= 1000u) {
+            g_lv_vw_last_try_ms = t;
+            lv_vw_install_all();
+        }
+    }
 
     /* The circular quick menu is a fb_panel overlay that would be covered by the
      * waveform overlay (painted later in the present hook). Hide the waveform
@@ -1134,7 +1285,8 @@ void a7r3_lv_wave_tick(void)
         (!g_use_mv && a7r3_dual_hud_get_lcd_mode() == 6) ||
         a7r3_menu_touch_menu_open() || a7r3_menu_touch_fn_open() ||
         a7r3_menu_touch_wb_open() || a7r3_lut_view_is_open() ||
-        a7r3_display_cal_is_view_open() || a7r3_dexp_browser_is_open()) {
+        a7r3_display_cal_is_view_open() || a7r3_dexp_browser_is_open() ||
+        a7r3_af_limit_is_open() || lv_any_shortcut_open()) {
         lv_hide();
         return;
     }
@@ -1211,6 +1363,7 @@ void a7r3_lv_wave_tick(void)
 
 void a7r3_lv_wave_remove(void)
 {
+    lv_vw_remove_all();
     lv_hide();
     if (g_mv) {
         a7r3_munmap((void *)g_mv, MV_MAP_LEN);

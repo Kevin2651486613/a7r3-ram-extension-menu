@@ -40,6 +40,7 @@ int  a7r3_pb_focus_is_movie(void);
 
 /* 1 = in live view (not in playback, enlarge, movie playback, or system overlay). */
 int  a7r3_pb_focus_is_liveview(void);
+unsigned a7r3_pb_focus_ui_state(void);
 
 /* 最近一次 PlayStillSingle 回调里的主图信息（w/h/rot 来自回调 w[2..4]，orient 为 EXIF 方向，未取到 EXIF 时为 1），
  * 返回回调序号（每次回放新图 +1）。 */

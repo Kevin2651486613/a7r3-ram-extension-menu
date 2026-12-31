@@ -2016,6 +2016,15 @@ int a7r3_pb_focus_is_movie(void)
     return g_pb_is_movie ? 1 : 0;
 }
 
+unsigned a7r3_pb_focus_ui_state(void)
+{
+    unsigned st = 0u;
+    uint8_t enl = 0u, mov = 0u;
+    if (!read_pb_flags(&st, &enl, &mov))
+        return 0u;
+    return st;
+}
+
 int a7r3_pb_focus_is_liveview(void)
 {
     unsigned st;

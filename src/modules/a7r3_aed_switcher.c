@@ -15,6 +15,7 @@
 #define AED_FSYS_GET_MUTEX   0x00016a11UL
 #define AED_FSYS_UNLOCK_DEV  0x00024f09UL
 #define AED_FSYS_SET_CTX     0x0002501dUL
+#define AED_FSYS_MOUNT_DRVS  0x00017d71UL
 #define AED_FSYS_PF2_FOPEN   0x0002cb85UL
 #define AED_FSYS_PF2_FREAD   0x0002cc31UL
 #define AED_FSYS_PF2_FCLOSE  0x0002c9f9UL
@@ -28,6 +29,7 @@ typedef int      (*aed_get_drv_fn)(const char *path, void **out_drv);
 typedef int      (*aed_get_mutex_fn)(void *dev_name);
 typedef int      (*aed_unlock_dev_fn)(int mutex_id);
 typedef void     (*aed_set_ctx_fn)(void *ctx);
+typedef unsigned (*aed_mount_drvs_fn)(void);
 typedef void    *(*aed_pf2_fopen_fn)(const char *path, const char *mode);
 typedef uint32_t (*aed_pf2_fread_fn)(void *buf, uint32_t sz, uint32_t cnt, void *fp);
 typedef int      (*aed_pf2_fclose_fn)(void *fp);
@@ -41,6 +43,7 @@ static aed_get_drv_fn      g_get_drv;
 static aed_get_mutex_fn    g_get_mutex;
 static aed_unlock_dev_fn   g_unlock_dev;
 static aed_set_ctx_fn      g_set_ctx;
+static aed_mount_drvs_fn   g_mount_drvs;
 static aed_pf2_fopen_fn    g_pf2_open;
 static aed_pf2_fread_fn    g_pf2_read;
 static aed_pf2_fclose_fn   g_pf2_close;
@@ -71,17 +74,18 @@ static void aed_resolve_fsys(void)
         return;
     }
     a7r3_maps_reload();
-    fsys_base = a7r3_mod_base("libInfraFsys.so");
+    fsys_base = a7r3_mod_base("/libInfraFsys.so");
     if (fsys_base) {
         g_get_drv    = (aed_get_drv_fn)   (fsys_base + AED_FSYS_GET_DRV);
         g_get_mutex  = (aed_get_mutex_fn) (fsys_base + AED_FSYS_GET_MUTEX);
         g_unlock_dev = (aed_unlock_dev_fn)(fsys_base + AED_FSYS_UNLOCK_DEV);
         g_set_ctx    = (aed_set_ctx_fn)   (fsys_base + AED_FSYS_SET_CTX);
+        g_mount_drvs = (aed_mount_drvs_fn)(fsys_base + AED_FSYS_MOUNT_DRVS);
         g_pf2_open   = (aed_pf2_fopen_fn) (fsys_base + AED_FSYS_PF2_FOPEN);
         g_pf2_read   = (aed_pf2_fread_fn) (fsys_base + AED_FSYS_PF2_FREAD);
         g_pf2_close  = (aed_pf2_fclose_fn)(fsys_base + AED_FSYS_PF2_FCLOSE);
     }
-    mc_base = a7r3_mod_base("libInfraMediaCommon.so");
+    mc_base = a7r3_mod_base("/libInfraMediaCommon.so");
     if (mc_base) {
         g_tntfs_open  = (aed_tntfs_fopen_fn) (mc_base + AED_MC_TNTFS_FOPEN);
         g_tntfs_read  = (aed_tntfs_fread_fn) (mc_base + AED_MC_TNTFS_FREAD);
@@ -125,7 +129,7 @@ static int aed_build_path(char *out, unsigned cap, char drive, const char *rel)
 
 static int aed_copy_and_verify_from_sd(const char *rel)
 {
-    static const char drives[2] = { 'E', 'F' };
+    unsigned mask = 0u;
     unsigned d;
     int out_fd;
     aed_resolve_fsys();
@@ -134,8 +138,14 @@ static int aed_copy_and_verify_from_sd(const char *rel)
         return -1;
     }
     aed_ensure_tmpfs();
+    if (g_mount_drvs) {
+        mask = g_mount_drvs();
+        a7r3_log_hex("AED_DRIVES=", (unsigned long)mask);
+    }
 
-    for (d = 0u; d < 2u; d++) {
+    for (d = 0u; d < 26u; d++) {
+        char letter = (char)('A' + d);
+        char pf;
         char drv_root[4];
         char path[64];
         void *drv = 0;
@@ -143,6 +153,7 @@ static int aed_copy_and_verify_from_sd(const char *rel)
         void *fp = 0;
         const uint32_t *state_ptr;
         const char *dev_name;
+        uint8_t fs_type = 0u;
         int mtx = -1;
         int use_tntfs = 0;
         uint32_t total = 0u;
@@ -152,13 +163,16 @@ static int aed_copy_and_verify_from_sd(const char *rel)
         uint32_t carry_bytes = 0u;
         int write_ok = 1;
 
+        if (mask != 0u) {
+            if (!(mask & (1u << d)))
+                continue;
+        } else if (letter != 'E' && letter != 'F') {
+            continue;
+        }
         if (!g_get_drv || !g_get_mutex || !g_unlock_dev) {
             return -1;
         }
-        if (aed_build_path(path, sizeof(path), drives[d], rel) != 0) {
-            continue;
-        }
-        drv_root[0] = drives[d];
+        drv_root[0] = letter;
         drv_root[1] = ':';
         drv_root[2] = '\\';
         drv_root[3] = '\0';
@@ -176,43 +190,36 @@ static int aed_copy_and_verify_from_sd(const char *rel)
             g_unlock_dev(mtx);
             continue;
         }
-        ctx = *(void *const *)((const uint8_t *)drv + 0x250);
-        if (g_set_ctx) {
-            g_set_ctx(ctx);
-        }
-        /* Try PrFile (FAT32) first, then TNTFS (exFAT/SDXC with "rb"). */
-        fp = g_pf2_open(path, "r");
-        if (!fp && g_tntfs_open && g_tntfs_read && g_tntfs_close) {
-            fp = g_tntfs_open(path, "rb");
-            if (fp) {
-                use_tntfs = 1;
-            }
-        }
-        /* Fallback: try uppercase 8.3-style path if needed (FAT/TNTFS case quirk). */
-        if (!fp) {
-            char upath[64];
-            unsigned k = 0u;
-            while (path[k] != '\0' && k + 1u < sizeof(upath)) {
-                char c = path[k];
-                upath[k] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
-                k++;
-            }
-            upath[k] = '\0';
-            if (g_set_ctx) {
-                g_set_ctx(ctx);
-            }
-            fp = g_pf2_open(upath, "r");
-            if (!fp && g_tntfs_open && g_tntfs_read && g_tntfs_close) {
-                fp = g_tntfs_open(upath, "rb");
-                if (fp) {
-                    use_tntfs = 1;
-                }
-            }
-        }
-        if (!fp) {
+        pf = *((const char *)drv + 0x0a);
+        if (pf < 'A' || pf > 'Z')
+            pf = letter;
+        if (aed_build_path(path, sizeof(path), pf, rel) != 0) {
             g_unlock_dev(mtx);
             continue;
         }
+        fs_type = *((const uint8_t *)drv + 0x920);
+        a7r3_log_hex("AED_TRY=", ((unsigned long)(unsigned char)pf << 16) |
+                                 ((unsigned long)fs_type << 8) |
+                                 (unsigned long)(g_tntfs_open ? 1u : 0u));
+        if (fs_type == 0x10u) {
+            /* TNTFS (exFAT/SDXC): match a7r3_flash_loader.c verbatim (no g_set_ctx). */
+            if (g_tntfs_open && g_tntfs_read && g_tntfs_close) {
+                fp = g_tntfs_open(path, "rb");
+                if (fp) use_tntfs = 1;
+            }
+        } else {
+            ctx = *(void *const *)((const uint8_t *)drv + 0x250);
+            if (g_set_ctx) {
+                g_set_ctx(ctx);
+            }
+            fp = g_pf2_open(path, "r");
+        }
+        if (!fp) {
+            a7r3_log_hex("AED_OPEN_FAIL=", ((unsigned long)(unsigned char)pf << 8) | (unsigned long)fs_type);
+            g_unlock_dev(mtx);
+            continue;
+        }
+        a7r3_log_hex("AED_OPEN_OK=", ((unsigned long)(unsigned char)pf << 8) | (unsigned long)use_tntfs);
 
         out_fd = a7r3_open(AED_STAGE_PATH, A7R3_O_WRONLY | A7R3_O_CREAT | A7R3_O_TRUNC, 0644);
         if (out_fd < 0) {

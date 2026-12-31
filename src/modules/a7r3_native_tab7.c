@@ -26,6 +26,7 @@
 #include "a7r3_liro.h"
 #include "a7r3_wb_ext.h"
 #include "a7r3_ptp_raw.h"
+#include "a7r3_af_limit.h"
 #include "a7r3_gyro_log.h"
 #include "a7r3_laea5.h"
 #include "a7r3_pixel_bin.h"
@@ -224,6 +225,7 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define PROC_ID_EXT_VER_AUTHOR       0x7f85
 #define PROC_ID_EXT_VER_NOTE         0x7f86
 #define PROC_ID_EXT_VER_LOADER       0x7f96
+#define PROC_ID_EXT_AF_LIMIT         0x7f98
 #define PROC_ID_EXT_AED_MODEL        0x7f97
 #define PROC_ID_EXT_FTP_SYNC         0x7f87
 #define PROC_ID_EXT_FTP_SCAN         0x7f88
@@ -248,7 +250,7 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define PROC_ID_EXT_GRP_BODY         0x7f7c
 #define PROC_ID_EXT_GRP_CFG          0x7f7d
 #define PROC_ID_EXT_GYRO_LOG         0x7f7f
-#define PROC_ID_EXT_MAX              0x7f97
+#define PROC_ID_EXT_MAX              0x7f98
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -505,6 +507,8 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define STR_SYN_VER_AUTHOR_T      0x7f010748u
 #define STR_SYN_VER_NOTE_T        0x7f010749u
 #define STR_SYN_VER_LOADER_T      0x7f01074au
+#define STR_SYN_AFLIM_T           0x7f01074bu
+#define STR_SYN_AFLIM_G           0x7f01074cu
 #define STR_SYN_GYRO_LOG_T        0x7f010710u
 #define STR_SYN_GYRO_LOG_G        0x7f010711u
 #define STR_SYN_FTP_SYNC_T        0x7f010720u
@@ -893,6 +897,7 @@ DECL_EXEC_ITEM   (g_ver_row_date, STR_SYN_VER_DATE_T,   STR_SYN_VER_G, PROC_ID_E
 DECL_EXEC_ITEM   (g_ver_row_auth, STR_SYN_VER_AUTHOR_T, STR_SYN_VER_G, PROC_ID_EXT_VER_AUTHOR)
 DECL_EXEC_ITEM   (g_ver_row_note, STR_SYN_VER_NOTE_T,   STR_SYN_VER_G, PROC_ID_EXT_VER_NOTE)
 DECL_EXEC_ITEM   (g_ver_row_ldr,  STR_SYN_VER_LOADER_T, STR_SYN_VER_G, PROC_ID_EXT_VER_LOADER)
+DECL_EXEC_ITEM   (g_p4_af_limit,  STR_SYN_AFLIM_T,      STR_SYN_AFLIM_G, PROC_ID_EXT_AF_LIMIT)
 DECL_TOGGLE_ITEM(g_p4_cfg_auto, STR_SYN_CFG_AUTO_T, STR_SYN_CFG_AUTO_G, PROC_ID_EXT_CFG_AUTOSAVE)
 DECL_EXEC_ITEM  (g_p4_cfg_save, STR_SYN_CFG_SAVE_T, STR_SYN_CFG_SAVE_G, PROC_ID_EXT_CFG_SAVE)
 DECL_TOGGLE_ITEM(g_p4_ui_lang, STR_SYN_LANG_TITLE, STR_SYN_LANG_GUIDE, PROC_ID_EXT_UI_LANG)
@@ -1353,9 +1358,9 @@ static void *g_p3_ptrs[6] = {
     &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2],
     &g_p3_nodes[3], &g_p3_nodes[4], &g_p3_nodes[5]
 };
-static struct cmn_setting_node g_p4_nodes[5];
-static void *g_p4_ptrs[5] = {
-    &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4]
+static struct cmn_setting_node g_p4_nodes[6];
+static void *g_p4_ptrs[6] = {
+    &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
 };
 
 static struct cmn_setting_node g_opt_nodes_aed_model[4];
@@ -2069,8 +2074,9 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p4_nodes[0], node_vptr, g_sub_ftp_page_ptrs,   2, &g_p4_ftp_menu_props);
     zero_node(&g_p4_nodes[1], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
     zero_node(&g_p4_nodes[2], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
-    zero_node(&g_p4_nodes[3], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
-    zero_node(&g_p4_nodes[4], node_vptr, g_aed_model_ptrs,      4, &g_p4_aed_model_props);
+    zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs,      4, &g_p4_aed_model_props);
+    zero_node(&g_p4_nodes[4], node_vptr, NULL,                  0, &g_p4_af_limit_props);
+    zero_node(&g_p4_nodes[5], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
 
     zero_node(&g_sub_dexp_nodes[0], node_vptr, g_dexp_en_ptrs,    2,                     &g_dexp_en_props);
     zero_node(&g_sub_dexp_nodes[1], node_vptr, g_dexp_blend_ptrs, A7R3_DEXP_BLEND_COUNT, &g_dexp_blend_props);
@@ -2236,7 +2242,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
     zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
     zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
-    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 5, &g_page4_props);
+    zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 6, &g_page4_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 4, &g_tab7_props);
 }
@@ -2911,6 +2917,8 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_VER_DATE_T:   return A7R3_TR("编译：" __DATE__ " " __TIME__, "Build: " __DATE__ " " __TIME__);
     case STR_SYN_VER_AUTHOR_T: return A7R3_TR("作者：" A7R3_EXT_AUTHOR, "Author: " A7R3_EXT_AUTHOR);
     case STR_SYN_VER_NOTE_T:   return A7R3_TR("说明：纯内存加载 · 断电即还原", "Pure RAM only · Lost on reboot");
+    case STR_SYN_AFLIM_T:       return A7R3_TR("对焦区域限制", "Focus Area Limit");
+    case STR_SYN_AFLIM_G:       return A7R3_TR("两列勾选页面（纯内存）", "Two-column checkbox page (RAM)");
     case STR_SYN_VER_LOADER_T: {
         static int s_state = -1; /* -1=uninit, 0=not installed, 1=tag in s_ver, 2=unknown */
         static char s_ver[20];
@@ -4445,6 +4453,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             return 1;
         case PROC_ID_EXT_CFG_SAVE:
             a7r3_config_request_save_now();
+            return 1;
+        case PROC_ID_EXT_AF_LIMIT:
+            a7r3_af_limit_open();
             return 1;
         case PROC_ID_EXT_FTP_SCAN:
             a7r3_ftp_sync_trigger_scan();

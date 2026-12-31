@@ -13,6 +13,7 @@
     "src/modules/a7r3_config.c",
     "src/modules/a7r3_aed_switcher.c",
     "src/modules/a7r3_remote_transfer.c",
+    "src/modules/a7r3_af_limit.c",
     "src/modules/a7r3_native_tab7.c",
     "src/modules/a7r3_feature_stubs.c"
   ],
