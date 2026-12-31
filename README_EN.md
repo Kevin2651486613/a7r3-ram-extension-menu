@@ -31,6 +31,7 @@
 > [!TIP]
 > ### Desktop GUI (Beta Preview)
 > - **[Desktop UI Preview 0.1.1 (Beta / Pre-release)](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/desktop-preview-0.1.1)** — guided desktop wizard (now with bundled SD pack and folder shortcuts). **Still in Beta testing**; GitHub's homepage Releases card shows only `Latest`, so access it via this link or the Releases list.
+> - **[A7R3-SD-Installer (Community standalone project)](https://a7r3-sd-installer.app.workbuddy.host/)** — community-maintained Windows desktop deployment wrapper ([PR #42](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/42)). **Note**: independent from this repository's pure-RAM mainline; its persistent-entry option writes to camera flash (reusing the `feat/persistent-entry-flash` loader). Review its risk notice before use.
 
 A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α7R III (ILCE-7RM3, target firmware v3.10)**. It injects an original, clean-room `.so` into the memory of the running `im.elf` process over USB Service Mode and adds a native **7th top-level category, "Extension Menu" （拓展菜单）, to the camera's stock `MENU` bar** (user-mode hooks strictly modify only `.got` slots and writable vtables; the optional kernel/RTOS enhancement `a7r3_fl4.ko` lives only in runtime memory). The whole process performs **zero Flash/NAND writes**, and the camera returns to 100% stock state after a power cycle.
 
