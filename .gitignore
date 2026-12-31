@@ -20,6 +20,7 @@ build/
 !sd_card/A7R3EXT/LUT_PRB.KO
 !sd_card/A7R3EXT/A7R3_DMA.KO
 !sd_card/A7R3EXT/*.BIN
+!sd_card/A7R3EXT/MODELS/*.bin
 !sd_card/LUT/*.bin
 *.out
 
