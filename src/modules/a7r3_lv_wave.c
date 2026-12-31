@@ -96,8 +96,8 @@ static volatile int g_tap_pending, g_dbl_tap_req, g_enlarged;
 static volatile unsigned g_tap_ms;
 
 static unsigned g_cur_w = LV_SM_W, g_cur_h = LV_SM_H;
-static uint16_t g_cnt[LV_MAX_W][LV_MAX_H];
-static uint16_t g_img[A7R3_FB_OVL_MAX_PIXELS];
+#define g_cnt a7r3_fb_shared_wave_cnt
+#define g_img a7r3_fb_shared_wave_img
 
 static unsigned lv_udiv(unsigned num, unsigned den)
 {

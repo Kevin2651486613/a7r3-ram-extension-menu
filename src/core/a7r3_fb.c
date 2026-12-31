@@ -2553,3 +2553,7 @@ int a7r3_fb_pop_probed_pa(unsigned long *out_pa)
     g_pa_tail = t + 1u;
     return 1;
 }
+
+uint16_t a7r3_fb_shared_modal[A7R3_FB_W * A7R3_FB_H];
+uint16_t a7r3_fb_shared_wave_img[A7R3_FB_OVL_MAX_PIXELS];
+uint16_t a7r3_fb_shared_wave_cnt[A7R3_FB_OVL_MAX_W][A7R3_FB_OVL_MAX_H];

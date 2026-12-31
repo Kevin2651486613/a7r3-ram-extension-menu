@@ -80,8 +80,8 @@ static unsigned g_tp_down_ms;
 static volatile int g_tap_pending, g_dbl_tap_req;
 static volatile unsigned g_tap_ms;
 static unsigned g_cur_w = WV_SM_W, g_cur_h = WV_SM_H;
-static uint16_t g_cnt[WV_MAX_W][WV_MAX_H];
-static uint16_t g_img[A7R3_FB_OVL_MAX_PIXELS];
+#define g_cnt a7r3_fb_shared_wave_cnt
+#define g_img a7r3_fb_shared_wave_img
 static uint16_t g_shp_img[SHP_W * SHP_H];
 static int g_shp_shown;
 

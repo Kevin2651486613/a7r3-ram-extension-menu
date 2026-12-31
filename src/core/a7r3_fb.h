@@ -141,4 +141,10 @@ void a7r3_fb_ghost_hide(void);
 void a7r3_fb_ghost_pump(void);
 int  a7r3_fb_ghost_is_on(void);
 
+/* Shared scratch buffers for mutually exclusive worker-thread modules.
+ * Cuts ~1.16 MB of permanent .bss with zero runtime overhead. */
+extern uint16_t a7r3_fb_shared_modal[A7R3_FB_W * A7R3_FB_H];
+extern uint16_t a7r3_fb_shared_wave_img[A7R3_FB_OVL_MAX_PIXELS];
+extern uint16_t a7r3_fb_shared_wave_cnt[A7R3_FB_OVL_MAX_W][A7R3_FB_OVL_MAX_H];
+
 #endif /* A7R3_FB_HEADER_H */

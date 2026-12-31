@@ -71,7 +71,7 @@ static volatile int g_dirty;
 static volatile int g_need_save;
 static volatile int g_need_restore;
 static int g_saved_ok;
-static uint16_t g_af_ovl[AF_PNL_W * AF_PNL_H];
+#define g_af_ovl a7r3_fb_shared_modal
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout (same as a7r3_aspect43.c) */
 struct aflim_cmn_node {

@@ -139,7 +139,7 @@ static volatile int g_swallow_hold_up;
 static volatile unsigned g_swallow_hold_key;
 static struct a7r3_menu_exit_sm g_cfg_menu_exit;
 static uint16_t g_img[RAD_W * RAD_H];
-static uint16_t g_cfg_img[A7R3_FB_W * A7R3_FB_H];
+#define g_cfg_img a7r3_fb_shared_modal
 
 static int radial_sector_of(int dx2, int dy2)
 {
