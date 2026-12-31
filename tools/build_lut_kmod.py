@@ -223,6 +223,16 @@ def main() -> int:
         BUILD_DIR / "a7r3_hevc_pb_probe.ko",
         need_cleanup=True,
     )
+    build_ko(
+        clang,
+        lld,
+        objcopy,
+        readelf,
+        [KMOD_DIR / "a7r3_aed_boost.c"],
+        [KMOD_DIR / "meta_aed_boost.S"],
+        BUILD_DIR / "a7r3_aed_boost.ko",
+        need_cleanup=True,
+    )
     return 0
 
 

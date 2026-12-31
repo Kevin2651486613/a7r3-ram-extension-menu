@@ -24,4 +24,11 @@ int a7r3_kmod_laea5_loaded(void);
 int a7r3_kmod_ensure_laea5(void);
 int a7r3_kmod_unload_laea5(void);
 
+/* Pure-RAM SA-AED Animal/Bird Eye burst tracking boost (a7r3_aed_boost.ko).
+ * Loads A7R3EXT\AED_BST.KO from SD, falling back to /tmp_bt/a7r3_aed_boost.ko
+ * for pure-RAM USB deployment. Unloads cleanly restoring stock FW 3.10 bytes. */
+int a7r3_kmod_aed_boost_loaded(void);
+int a7r3_kmod_ensure_aed_boost(void);
+int a7r3_kmod_unload_aed_boost(void);
+
 #endif /* A7R3_KMOD_H */

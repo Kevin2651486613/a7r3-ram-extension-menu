@@ -599,3 +599,13 @@ int  a7r3_vis_trig_get_zone(void) { return 0; }
 void a7r3_vis_trig_set_zone(int zone) { (void)zone; }
 void a7r3_vis_trig_reset(void) {}
 #endif
+
+#if !A7R3_FEAT_AED_BOOST
+#include "a7r3_aed_boost.h"
+int  a7r3_aed_boost_install(void) { return 0; }
+void a7r3_aed_boost_remove(void) {}
+void a7r3_aed_boost_reset(void) {}
+int  a7r3_aed_boost_is_ready(void) { return 0; }
+int  a7r3_aed_boost_get_enabled(void) { return 0; }
+void a7r3_aed_boost_set_enabled(int on) { (void)on; }
+#endif

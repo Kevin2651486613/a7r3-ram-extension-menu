@@ -391,3 +391,77 @@ int a7r3_kmod_unload_laea5(void)
     a7r3_log_str("SDK_KMOD_LAEA5=UNLOADED\n");
     return 1;
 }
+
+#define KMOD_SD_AED_BOOST_PATH   "A7R3EXT\\AED_BST.KO"
+#define KMOD_RAM_AED_BOOST_PATH  "/tmp_bt/a7r3_aed_boost.ko"
+#define KMOD_AED_BOOST_NAME      "a7r3_aed_boost"
+
+static int kmod_read_local_file(const char *path, uint8_t *buf, unsigned cap)
+{
+    unsigned n = 0u;
+    int fd = a7r3_open(path, A7R3_O_RDONLY, 0);
+    if (fd < 0)
+        return -1;
+    while (n < cap) {
+        long r = a7r3_read(fd, buf + n, (size_t)(cap - n));
+        if (r < 0) {
+            a7r3_close(fd);
+            return -1;
+        }
+        if (r == 0)
+            break;
+        n += (unsigned)r;
+    }
+    a7r3_close(fd);
+    return (int)n;
+}
+
+int a7r3_kmod_aed_boost_loaded(void)
+{
+    return kmod_proc_has(KMOD_AED_BOOST_NAME);
+}
+
+int a7r3_kmod_ensure_aed_boost(void)
+{
+    int n;
+    long rc;
+
+    if (kmod_proc_has(KMOD_AED_BOOST_NAME)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=ALREADY\n");
+        return 1;
+    }
+    n = a7r3_shutter_sfx_read_sd_file(KMOD_SD_AED_BOOST_PATH, g_kmod_img, KMOD_IMG_CAP);
+    if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+        n = kmod_read_local_file(KMOD_RAM_AED_BOOST_PATH, g_kmod_img, KMOD_IMG_CAP);
+    }
+    if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=NO_KO\n");
+        return 0;
+    }
+    rc = kmod_init(g_kmod_img, (unsigned)n);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_AED_BOOST_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    if (!kmod_proc_has(KMOD_AED_BOOST_NAME)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=MISSING\n");
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_AED_BOOST=LOADED\n");
+    return 1;
+}
+
+int a7r3_kmod_unload_aed_boost(void)
+{
+    long rc;
+
+    if (!kmod_proc_has(KMOD_AED_BOOST_NAME))
+        return 1;
+    rc = kmod_delete(KMOD_AED_BOOST_NAME);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_AED_BOOST_RM_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_AED_BOOST=UNLOADED\n");
+    return 1;
+}

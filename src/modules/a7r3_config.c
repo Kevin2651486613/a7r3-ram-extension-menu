@@ -33,6 +33,7 @@
 #include "a7r3_laea5.h"
 #include "a7r3_pixel_bin.h"
 #include "a7r3_ftp_sync.h"
+#include "a7r3_aed_boost.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
 #define CFG_SD_REL_PATH     "A7R3EXT\\CONFIG.CFG"
@@ -631,6 +632,7 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("gyro_log",         0, 1,  a7r3_gyro_log_is_ready,        a7r3_gyro_log_get_enabled,         a7r3_gyro_log_set_enabled),
     CFG_INT("laea5",            0, 1,  a7r3_laea5_is_ready,           a7r3_laea5_get_enabled,            a7r3_laea5_set_enabled),
     CFG_INT("pixel_bin",        0, 1,  a7r3_pixel_bin_is_ready,       a7r3_pixel_bin_get_enabled,        a7r3_pixel_bin_set_enabled),
+    CFG_INT("aed_boost",        0, 1,  a7r3_aed_boost_is_ready,       a7r3_aed_boost_get_enabled,        a7r3_aed_boost_set_enabled),
     CFG_INT("ftp_sync",         0, 1,  a7r3_ftp_sync_is_ready,        a7r3_ftp_sync_get_enabled,         a7r3_ftp_sync_set_enabled),
     /* Persist sensitivity & zone only; visual trigger always boots OFF to avoid unexpected shots on startup. */
     CFG_INT("vis_trig.sens",    0, A7R3_VTRIG_SENS_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_sens, a7r3_vis_trig_set_sens),

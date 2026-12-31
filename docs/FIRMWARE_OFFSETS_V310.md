@@ -521,3 +521,22 @@ RTOS 端 `av-cam.bin`，基址 `0x635c6000`；物理地址 = 虚拟地址 − `0
 - 内核控制字：`A7R3_LUT_FD_RAW_OV = 0x7E66`（`QUERY 0x100`、`CHECK 0x101`、`APPLY 0x200`、`RESTORE 0x300`）。返回实际掩码，或负的错误码：`-1` 权限、`-5` 回读失败且已回滚、`-14` 内存不可读、`-19` 固件不匹配、`-22` 命令无效、`-71` 守卫未通过、`-84` 出现未知值、`-117` 回滚也失败。
 - 菜单：`PROC_ID_EXT_RAWOV_SUBMENU..MXCM = 0x7f59..0x7f5f`，字符串 `0x7f010780..0x7f01078d`。
 - `viewUnified2.so`：打开页面时逐行读值并选中 `0x215162`；修改后只重读被编辑的行 `0x215e04 → 0x212c18`；`CmnViewSettingNode::setItemSelectedBySRNum(int)` 位于虚表 `+0xc0`，序号从 1 开始。
+
+---
+
+## 20. SA-AED 动物眼/鸟眼连拍跟踪增强（`a7r3_aed_boost.ko` v3）
+
+RTOS 端 `av-cam.bin`（基址 `0x635c6000`，`PA = VA - 0x60000000`），全部 6 个内联补丁位均位于 `.text`，**严禁改写 `AED_CFG` (`PA 0x04631E98` / `Backup.bin 0x00060000`)**；支持 `stop_machine` + `DCCMVAC/ICIALLUIS` + `on_each_cpu` 原子热插拔，`rmmod` 全字节对称还原原厂。
+
+| 补丁位 | `av-cam.bin` VA | 长度 | 所属函数 | 作用 |
+| --- | --- | --- | --- | --- |
+| Site 1 | `0x63D86BE0` | 24 B | `ResultCalculator::updateState (0x63D86B88)` | 修复原厂 `cur >= Tlow && cur > prev.score` 死代码：未锁态（`st1 != 2`）仍严格要求 `>= Thigh (0.80)` 零误锁，已锁态（`st1 == 2`）允许 `>= Tlow (0.4928)` 续锁 |
+| Site 2 | `0x63D86C78` | 6 B | `ResultCalculator::updateState` | `movs r6, #1` → `adds r6, r7, #1`（`7e 1c`），将已锁态 `Tlow..Thigh` 命中提升为 `st0 = 2`，驱动 `0x63AF4238` 正常刷新跟踪 ROI 与状态机 |
+| Site 3 | `0x63AF5428` | 18 B | `AedJobScheduler::execute (0x63AF5340)` | 已锁态由单 `1.5×` ROI + 1 背景废帧改为走多尺度跟踪提交路径（`mode=1, count=3` → `b.w #0x63af55e8`） |
+| Site 4 | `0x63D86892` | 4 B | `RegionProvider::make3ROI_FFC0 (0x63D86826)` | `movw r8, #0xffc0` → `#0xffd0`（`4f f6 d0 78`），使输出 `seq = 0xFFD0 / 0xFFD1` 通过 `0x63D86B56` 处 `(seq & 0xFFD0) == 0xFFD0` 的连拍 Staple 保持门控 |
+| Site 5 | `0x63D868D2` | 6 B | `RegionProvider::make3ROI_FFC0` | `cmp r7, #3` → `#2`（`02 2f`），每帧固定提交 **2 枚跟踪 ROI（`1.5×` + `2.0×`）**，匹配原厂双 tile DSP 算力预算（≤16.7 ms），完整维持 S1 实时取景 60 Hz 无拖滞 |
+| Site 6 | `0x63AF48A4` | 6 B | `ResultCalculator::calculate` | `cmp r3, #2` → `#0`（`00 2b`），将隐藏锁眼亮框确认帧数由 4 帧（360–750 ms）缩短为 2 帧（28–36 ms） |
+
+- 菜单：`Group 2: 拍摄功能增强` 第 2 页第 2 项（`PROC_ID_EXT_AED_BOOST = 0x7f99`，字符串 `0x7f010737..0x7f010738`，配置键 `aed_boost`，默认关闭）。
+- 模块搜索路径：优先读取 SD 卡 `A7R3EXT\AED_BST.KO`，不存在时回退读取纯内存 `/tmp_bt/a7r3_aed_boost.ko`。
+
