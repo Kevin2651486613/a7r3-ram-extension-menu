@@ -346,15 +346,25 @@ static int do_aspect43_toggle(void *arg)
         *(volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA = A7R3_SA_ASPECT_HW_PATCH;
         for (i = 0u; i < 3u; i++)
             bc[i * 2u + 1u] = A7R3_BASECROP_43_DIMS[i];
+        flush_aspect43_caches();
+        if (*(const volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA != A7R3_SA_ASPECT_HW_PATCH ||
+            bc[1] != A7R3_BASECROP_43_DIMS[0] ||
+            bc[3] != A7R3_BASECROP_43_DIMS[1] ||
+            bc[5] != A7R3_BASECROP_43_DIMS[2]) {
+            *(volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA = A7R3_SA_ASPECT_HW_ORIG;
+            for (i = 0u; i < 3u; i++)
+                bc[i * 2u + 1u] = aspect43_bc_orig[i];
+            flush_aspect43_caches();
+            return -5;
+        }
         a7r3_aspect43_enabled = 1u;
     } else {
         a7r3_aspect43_enabled = 0u;
         *(volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA = A7R3_SA_ASPECT_HW_ORIG;
         for (i = 0u; i < 3u; i++)
             bc[i * 2u + 1u] = aspect43_bc_orig[i];
+        flush_aspect43_caches();
     }
-
-    flush_aspect43_caches();
     return 0;
 }
 

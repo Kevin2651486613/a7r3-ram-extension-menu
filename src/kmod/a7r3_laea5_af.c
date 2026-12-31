@@ -174,6 +174,15 @@ static int do_apply(void *arg)
         for (j = 0; j < g_patches[i].len; j++)
             live[j] = g_patches[i].repl[j];
         sync_cache_range(g_patches[i].va, g_patches[i].len);
+        if (!mem_eq(live, g_patches[i].repl, g_patches[i].len)) {
+            do {
+                unsigned char *rlive = (unsigned char *)(uintptr_t)g_patches[i].va;
+                for (j = 0; j < g_patches[i].len; j++)
+                    rlive[j] = g_patches[i].orig[j];
+                sync_cache_range(g_patches[i].va, g_patches[i].len);
+            } while (i-- != 0);
+            return -5;
+        }
     }
 
     write_ldr_pc(CMD3D_VA, ((uint32_t)(uintptr_t)hook_3d_c) & ~1u);
@@ -184,6 +193,24 @@ static int do_apply(void *arg)
     c[8] = 0u;
     c[9] = 0u;
     sync_cache_range((uintptr_t)&c[8], 2u);
+    if (c[8] != 0u || c[9] != 0u) {
+        c[8] = g_orig_c8;
+        c[9] = g_orig_c9;
+        sync_cache_range((uintptr_t)&c[8], 2u);
+        for (i = 0; i < 8u; i++) {
+            ((unsigned char *)(uintptr_t)CMD3D_VA)[i] = g_3d_orig[i];
+            ((unsigned char *)(uintptr_t)CMD5A_VA)[i] = g_5a_orig[i];
+        }
+        sync_cache_range(CMD3D_VA, 8u);
+        sync_cache_range(CMD5A_VA, 8u);
+        for (i = 0; i < NUM_PATCHES; i++) {
+            unsigned char *rlive = (unsigned char *)(uintptr_t)g_patches[i].va;
+            for (j = 0; j < g_patches[i].len; j++)
+                rlive[j] = g_patches[i].orig[j];
+            sync_cache_range(g_patches[i].va, g_patches[i].len);
+        }
+        return -5;
+    }
 
     g_applied = 1;
     return 0;
