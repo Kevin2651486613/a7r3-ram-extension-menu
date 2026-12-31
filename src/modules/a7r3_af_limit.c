@@ -7,6 +7,7 @@
  * Zero flash writes, zero proprietary .uxc assets.
  */
 #include "a7r3_af_limit.h"
+#include "a7r3_config.h"
 #include "a7r3_fb.h"
 #include "a7r3_draw.h"
 #include "a7r3_i18n.h"
@@ -258,6 +259,7 @@ static void commit_and_close(void)
     if (g_mask == 0u)
         g_mask = AF_LIM_ALL_MASK;
     a7r3_dsb();
+    a7r3_config_mark_dirty();
     a7r3_log_hex("SDK_AFLIM_APPLY=", (unsigned long)g_mask);
     a7r3_af_limit_close();
 }

@@ -1,4 +1,5 @@
 #include "a7r3_config.h"
+#include "a7r3_af_limit.h"
 #include "a7r3_aspect43.h"
 #include "a7r3_bulb14.h"
 #include "a7r3_display_cal.h"
@@ -504,6 +505,16 @@ static void cfg_ui_lang_set(int v)
     a7r3_i18n_set_lang((unsigned)clamped);
 }
 
+static int cfg_af_limit_mask_get(void)
+{
+    return (int)a7r3_af_limit_get_mask();
+}
+
+static void cfg_af_limit_mask_set(int v)
+{
+    a7r3_af_limit_set_mask((unsigned)v);
+}
+
 /* =========================================================================
  * Declarative Parameter Table (ordered strictly by runtime dependency!)
  * ========================================================================= */
@@ -635,6 +646,7 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     /* Persist sensitivity & zone only; visual trigger always boots OFF to avoid unexpected shots on startup. */
     CFG_INT("vis_trig.sens",    0, A7R3_VTRIG_SENS_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_sens, a7r3_vis_trig_set_sens),
     CFG_INT("vis_trig.zone",    0, A7R3_VTRIG_ZONE_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_zone, a7r3_vis_trig_set_zone),
+    CFG_INT("af_limit.mask",    1, (1 << A7R3_AF_LIMIT_COUNT) - 1, NULL, cfg_af_limit_mask_get, cfg_af_limit_mask_set),
 };
 
 #define CFG_TABLE_COUNT ((unsigned)(sizeof(g_cfg_table) / sizeof(g_cfg_table[0])))
