@@ -15,11 +15,11 @@
 > - **[小白版操作手册](docs/OPERATION_MANUAL_BEGINNER.md)** — 只讲每个功能怎么打开、怎么用，不讲原理；第一次使用推荐先看这一份。
 
 > [!TIP]
-> ### v3.7.1 主要更新（含 v3.7.0 全部新增功能 · 纯内存）
-> - **对焦区域限制（Focus Area Limit）**：索尼原厂风格 **2×7（14 模式）图标勾选弹窗**（广域 / 区 / 中央 / 自由点 S/M/L / 扩展自由点 + 对应 7 个锁定 AF），通过 `CautionConfig.so`（`getSubNodes`）实时过滤对焦区域菜单与快捷键列表；默认中文抗锯齿标题与按钮（**「对焦区域限制」** / **「确定」** / **「取消」**，英文界面自动切回英文）；已接入 `CONFIG.CFG`（`af_limit.mask`）持久化，并含 `CautionConfig.so` 懒加载 1 秒重试。
-> - **纯 RAM 动物眼部检测（AED）模型切换器**：位于 Tab 7 第 4 页，纯 RAM 暂存 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 至 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**），支持 exFAT/TNTFS `rb` 模式与大写路径回退；仓库内置两份鸟眼检测模型 `sd_card/A7R3EXT/MODELS/bird_c2c.bin` 与 `bird_c3b.bin`（各 `1,080,708 B`）。
-> - **实时取景波形图自动隐藏**：打开「对焦区域限制」及 4 个快捷浮层（`ViewFocusArea` / `ViewFocusArea_C` / `ViewRecDriveMode` / `ViewIsoSensitivity`）时自动隐藏波形图，含 `vu4`/`vu7` 开机懒加载重试。
-> - **v3.7.1 稳定性与内存优化**：修复对焦区域限制覆盖波形图触摸回调槽位导致点击切换/双击放大失效的问题；共享互斥弹窗与波形图 `.bss` 缓冲（**`-1.13 MB`**）；`vu3`/`vu5` 懒钩子探测改为 **1000 ms 限频**并去重 `vu4` 基址读取，明显降低开机未进回放前的 CPU/maps 扫描开销。
+> ### v3.7.2 主要更新（当前最新正式版 · 真 14-bit B 门关键修复 · 纯内存）
+> - **修复 `v3.6.0` ~ `v3.7.1`「14-bit B 门」回归 bug**：移除失效的方案 A 钩子（`0x6390b932`，该钩子提前改写 `0x0b → 0x37` 导致漏写 `[r4+0x9ac]=1` 并破坏 `[784]`，实机验证不仅 B 门仍为 12-bit，开启后普通 M 档也会被降级为 12-bit），改为干净的原位 2 处放行（`0x6390bb14: nop`、`0x6390bb56: movs r3,#0; nop`），完整保留原厂 `[G2+0x34]/[G+0x78]` 守卫、`[9ac]=1` 与 `[76c]` 同步，绝不读取 `[r4+0x1b8]`。
+> - **兼容已固化旧版补丁的机器**：可同时识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁，切换开关均确定有效；同步更新 `a7r3_bulb14.ko`，`FL4.KO` 瘦身至 `50,696 B`。
+> - **版本策略**：受该回归影响的 `v3.6.0` ~ `v3.7.1` Release 已下架，请统一升级至 [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)（保留 Git Tag 历史）。
+> - **完整包含 `v3.7.0` / `v3.7.1` 全部功能与优化**：对焦区域限制（2×7 中文弹窗 + `CONFIG.CFG` 持久化）、纯 RAM AED 动物眼部模型切换器（内置 `bird_c2c.bin` / `bird_c3b.bin`）、快捷弹窗自动隐藏实时波形图、修复波形图触摸回调槽位冲突、共享互斥 `.bss` 缓冲（`-1.13 MB`）与 `vu3`/`vu5`/`vu4` 懒钩子 1000 ms 限频。
 
 > [!TIP]
 > ### v3.6.2 主要更新（33/33 全功能 · 纯内存）
@@ -61,10 +61,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 当前版本 | [`v3.6.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.6.2)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；33/33 全功能，合入 PR #36 B门 14-bit ARM hook 修复与 PR #37 天文 RAW 处理旁路、删除弹窗防误触修复、9/25 宫格安全触控、`SDK_EXT_VER` 与 `status` 扩展） |
-| `v3.6.2` Release 主插件 | `PLUGIN.SO` / `demo_native_tab7_ram.so`（`1,102,616 bytes`，SHA-256 `e8b78be82b335ada4b6a96521f25b451329e57322f59bc3361045e5d3ab5f2fa`，见 [`v3.6.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.6.2)） |
-| 随仓库内置 `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so)（`1,102,616 bytes`，SHA-256 `e8b78be82b335ada4b6a96521f25b451329e57322f59bc3361045e5d3ab5f2fa`，纯原创零 Sony 固件字节，开箱即用） |
-| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`51,088 bytes`，`9338ea66...65513`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`7,824 bytes`，`e2942722...`） |
+| 当前版本 | [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；真 14-bit B 门原位干净修复、对焦区域限制、纯 RAM AED 切换器、稳定性与 `.bss` 优化） |
+| `v3.7.2` Release 主插件 | `PLUGIN.SO`（`1,138,584 bytes`，SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`）与 `FL4.KO`（`50,696 bytes`，SHA-256 `e1f56ec9e50208ddf76a9fa4d984200482ff16838689674a141c6abecebedd94`，见 [`v3.7.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)） |
+| 随仓库内置 `.so` | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO)（`1,138,584 bytes`，SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`，纯原创零 Sony 固件字节，开箱即用） |
+| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`50,696 bytes`，`e1f56ec9...ebedd94`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`7,824 bytes`，`e2942722...`） |
 | 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，`10324993...13484f`，MIT）与 [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook)（`18,256 bytes`，7 组 S-Log2/S-Log3/HLG 直出 Rec.709 还原包，`3a812315...3b9eaa`） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 
@@ -77,7 +77,7 @@
 | 所在位置 | 菜单项 | 类型 | 功能说明 |
 | --- | --- | --- | --- |
 | 第 1 页 | **DISP显示**（分组子菜单） | 二级菜单 | 含 `DISP同显增强`（V2 全信息同显）、`画幅遮罩` / `遮罩样式`、`实时取景示波器`（修复取景参考线遮挡问题） |
-| 第 1 页 | **拍摄功能增强**（`6+1` 两页） | 二级菜单 | 含 `原生 4:3 画幅`、`B门 14-bit RAW`（方案 A 已修复写卡卡死，实测 4.000s 真 14-bit）、`扩展长曝档位`、`STAPLE 追踪增强`、`外接闪光灯曝光模拟 (LIRO)`、**`LA-EA5 增强`**（螺丝刀 A 口 AF）、**`像素合并 10MP`**（2×2 相位居中 RAW） |
+| 第 1 页 | **拍摄功能增强**（`6+1` 两页） | 二级菜单 | 含 `原生 4:3 画幅`、`B门 14-bit RAW`（`v3.7.2` 原位干净放行 @ `0x6390bafe`，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit）、`扩展长曝档位`、`STAPLE 追踪增强`、`外接闪光灯曝光模拟 (LIRO)`、**`LA-EA5 增强`**（螺丝刀 A 口 AF）、**`像素合并 10MP`**（2×2 相位居中 RAW） |
 | 第 1 页 | **包围对焦** | 2 页二级菜单 | 张数 `5~21` 奇数、步幅 `1~10`、方向（近→远/远→近/围绕焦点）、分组显示、回原点与实时侧栏浮窗 |
 | 第 1 页 | **机内双重曝光**（`6+1` 两页） | 2 页二级菜单 | 纯整数 JPEG 重曝（MPF ~1s 叠影、4 组 FIFO 队列、`APP2("DXP1")` 秒开浏览器、EVF 眼感对齐） |
 | 第 1 页 | **AWB 增强**（4 页二级菜单） | 4 页二级菜单 | 采样模式、锁定、阻尼、白点辅助、分区微调、闪光偏置、SD 预设与弹窗自动消隐浮窗 |

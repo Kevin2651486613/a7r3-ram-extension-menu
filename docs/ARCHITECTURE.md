@@ -343,7 +343,7 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 - **还原**：「恢复全部默认设置」与 `quit` 都执行 `RESTORE | 0x1f`；卸载成功时日志为 `SDK_RAW_OV_RESTORED=0x1`。
 - **只读探针**：`a7r3_lut_probe.ko` 现在核对 28 处（原有 10 处、17 处锚点、1 项 5 字节可读性检查），并打印 `RAWOV_LIVE pga=.. lim28=.. shd=.. lga=.. mxcm=..`。
 
-## 25. v3.7.0 / v3.7.1 对焦区域限制、纯 RAM AED 切换器与稳定性架构
+## 25. v3.7.0 ~ v3.7.2 对焦区域限制、纯 RAM AED 切换器、稳定性与 B 门 14-bit 修复
 
 - **对焦区域限制（`src/modules/a7r3_af_limit.{h,c}`）**：
   - 挂钩 `CautionConfig.so` 三个 `CmnViewSettingNode*::getSubNodes` 虚表槽位（`vtable + 0xF8`：`0x00928218` / `0x00910C50` / `0x009176D8`），通过 `child->properties`（偏移 `+0x0C`）识别克隆节点并按 14-bit `g_mask`（`0x3FFF`）实时过滤。
@@ -354,3 +354,6 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 - **共享互斥 `.bss` 与懒钩子限频（`v3.7.1`）**：
   - 在 `a7r3_fb.{h,c}` 提供仅由主工作线程串行访问的共享缓冲 `a7r3_fb_shared_modal[640*480]`（`af_limit` / `radial_menu` 共用）、`a7r3_fb_shared_wave_img` 与 `a7r3_fb_shared_wave_cnt`（`lv_wave` / `pb_wave` 共用），削减 `.bss` 约 **`1.13 MB`**。
   - `a7r3_pb_focus.c` 对 `pbz_try_hook_vu3()` / `pbz_try_hook_vu5()` 增加 **1000 ms 限频**；`a7r3_lv_wave.c` 的 `lv_vw_install_all()` 同次重试内缓存 `vu7`/`vu4` 基址，消除无意义的 `/proc/self/maps` 高频读取。
+- **B 门 14-bit 原位干净放行（`v3.7.2`）**：
+  - 经实机 `b14diag`/`b14tx` 与未压缩 ARW 位深验证，`v3.6.0`~`v3.7.1` 的方案 A 钩子（`0x6390b932`）因提前改写 `0x0b → 0x37` 导致 `0x6390b998` 尾部不命中、漏写 `[r4+0x9ac]=1` 且改变 `[784]`，使 B 门与普通 M 档均降级为 12-bit。
+  - `a7r3_fl4.ko` 与独立 `a7r3_bulb14.ko` 已统一替换为 `0x6390bafe` 处的 2 处原位放行（`0x6390bb14: nop`、`0x6390bb56: movs r3,#0; nop`），完整保留原厂 `[G2+0x34]/[G+0x78]` 守卫、`[r4+0x9ac]=1` 与 `[r4+0x76c]` 同步，绝不读取 `[r4+0x1b8]`；`bulb14_probe_live()` 同时兼容识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁。

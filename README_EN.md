@@ -15,11 +15,11 @@
 > - **[Beginner manual](docs/OPERATION_MANUAL_BEGINNER.md)** — only explains how to open and use each feature, in plain language with no jargon. Start here if this is your first time. (Written in Chinese.)
 
 > [!TIP]
-> ### What's new in v3.7.1 (includes all v3.7.0 features, pure-RAM)
-> - **Focus Area Limit**: Sony-style **2×7 (14-mode) icon checkbox overlay** (Wide / Zone / Center / Flex S/M/L / Expand Spot + 7 Lock-on AF variants) with live `CautionConfig.so` (`getSubNodes`) filtering, opaque RGBA4444 rendering, default Chinese anti-aliased title/buttons (`对焦区域限制` / `确定` / `取消`, auto-switches to EN), `af_limit.mask` persistence in `CONFIG.CFG`, and 1 s lazy retry for `CautionConfig.so`.
-> - **Pure-RAM AED Model Switcher**: located on Tab 7 page 4; stages custom `sa_aed.bin` to `/tmp_bt/sa_aed_active.bin` and bind-mounts over `/usr/sabin/sa_aed.bin` (**zero Flash writes**), with exFAT/TNTFS `rb` support and uppercase path fallback. Bundles `sd_card/A7R3EXT/MODELS/bird_c2c.bin` and `bird_c3b.bin` (`1,080,708 B` each).
-> - **Live-View Waveform Auto-Hide**: hides the live-view waveform during Focus Area Limit and 4 shortcut overlays (`ViewFocusArea`, `ViewFocusArea_C`, `ViewRecDriveMode`, `ViewIsoSensitivity`) with lazy retry for `vu4`/`vu7`.
-> - **v3.7.1 stability & `.bss` optimizations**: dedicated touch callback slot for `af_limit` (fixes waveform tap-cycle & double-tap zoom regression), shared mutually-exclusive modal/wave `.bss` buffers (**`-1.13 MB`**), and 1000 ms throttling of lazy `vu3`/`vu5` probes with deduped `vu4` maps reads.
+> ### What's new in v3.7.2 (latest release · true 14-bit Bulb fix · pure-RAM)
+> - **Fixes the `v3.6.0`–`v3.7.1` 14-bit Bulb regression**: removes the broken Scheme A hook (`0x6390b932`, which caused both Bulb and normal M-mode shots such as `1/40s` to drop to 12-bit on real hardware by skipping `[r4+0x9ac]=1` and altering `[784]`). Replaced with the clean in-place tail patch at `0x6390bafe` (`0x6390bb14: nop`, `0x6390bb56: movs r3,#0; nop`), preserving stock `[G2+0x34]/[G+0x78]` guards, `[r4+0x9ac]=1`, and `[r4+0x76c]` sync without ever reading `[r4+0x1b8]`.
+> - **Compatible with legacy-flashed cameras**: recognizes `ORIG`, `CLEAN_PATCH`, and legacy flashed `0x6390bafe` patches cleanly; also updated standalone `a7r3_bulb14.ko`, shrinking `FL4.KO` to `50,696 B`.
+> - **Release notice**: affected Releases `v3.6.0`–`v3.7.1` have been removed (git tags preserved); please upgrade to [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2).
+> - **Includes all `v3.7.0` / `v3.7.1` features & optimizations**: Focus Area Limit (2×7 Chinese-default icon overlay + `CONFIG.CFG` persistence), pure-RAM AED model switcher (`bird_c2c.bin` / `bird_c3b.bin`), live-view waveform auto-hide on shortcut overlays, dedicated `af_limit` touch callback slot, shared modal/wave `.bss` buffers (`-1.13 MB`), and 1000 ms throttling of lazy `vu3`/`vu5` probes.
 
 > [!TIP]
 > ### What's new in v3.6.2 (33/33 features, pure-RAM)
@@ -61,10 +61,10 @@ A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α
 
 | Item | Content |
 | --- | --- |
-| Current version | [`v3.6.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.6.2) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); 33/33 features, merging PR #36 Bulb14 ARM hook fix & PR #37 astro RAW bypasses, delete-dialog wave guard, safe 9/25-up index touch, `SDK_EXT_VER` & `status` extras) |
-| `v3.6.2` Release plugin | `PLUGIN.SO` / `demo_native_tab7_ram.so` (`1,102,616 bytes`, SHA-256 `e8b78be82b335ada4b6a96521f25b451329e57322f59bc3361045e5d3ab5f2fa`, on the [`v3.6.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.6.2)) |
-| Bundled `.so` | [`prebuilt/demo_native_tab7_ram.so`](prebuilt/demo_native_tab7_ram.so) (`1,102,616 bytes`, SHA-256 `e8b78be82b335ada4b6a96521f25b451329e57322f59bc3361045e5d3ab5f2fa`, original code with zero Sony firmware bytes) |
-| Bundled LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`51,088 bytes`, `9338ea66...65513`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`7,824 bytes`, `e2942722...`) |
+| Current version | [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); clean in-place 14-bit Bulb fix, Focus Area Limit, pure-RAM AED switcher, stability & `.bss` optimizations) |
+| `v3.7.2` Release artifacts | `PLUGIN.SO` (`1,138,584 bytes`, SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`) and `FL4.KO` (`50,696 bytes`, SHA-256 `e1f56ec9e50208ddf76a9fa4d984200482ff16838689674a141c6abecebedd94`, on the [`v3.7.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)) |
+| Bundled `.so` | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO) (`1,138,584 bytes`, SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`, original code with zero Sony firmware bytes) |
+| Bundled LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`50,696 bytes`, `e1f56ec9...ebedd94`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`7,824 bytes`, `e2942722...`) |
 | Bundled LUT style packs | [`prebuilt/default-18.bin`](prebuilt/default-18.bin) (`38,832 bytes`, 18 styles ready to use, `10324993...13484f`, MIT) and [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook) (`18,256 bytes`, 7 S-Log2/S-Log3/HLG-to-Rec.709 restoration looks, `3a812315...3b9eaa`) |
 | Standalone Release mirror | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so) (fallback download only when `prebuilt/` is emptied and no local `build/` exists) |
 
@@ -77,7 +77,7 @@ After injection, pressing `MENU` adds the stock-style **7th top-level category "
 | Location | Menu item | Type | Description |
 | --- | --- | --- | --- |
 | Page 1 | **DISP Display** | Submenu | `Level+Histogram` (V2 full-info), `Frame Mask` / `Mask Style`, `Live-View Scopes` (grid-line occlusion fixed) |
-| Page 1 | **Shooting Boost** (`6+1`, 2 pages) | Submenu | `Native 4:3`, `Bulb 14-bit RAW` (Scheme A hang fix, verified true 14-bit at `4.000s`), `Ext Long Exp`, `STAPLE Tracking`, `LIRO Flash Sim`, **`LA-EA5 AF+`**, **`Pixel Bin 10MP`** (2×2 phase-centered RAW) |
+| Page 1 | **Shooting Boost** (`6+1`, 2 pages) | Submenu | `Native 4:3`, `Bulb 14-bit RAW` (`v3.7.2` clean in-place patch @ `0x6390bafe`, hardware-verified true 14-bit for `<30s`/`>30s` Bulb & M-mode), `Ext Long Exp`, `STAPLE Tracking`, `LIRO Flash Sim`, **`LA-EA5 AF+`**, **`Pixel Bin 10MP`** (2×2 phase-centered RAW) |
 | Page 1 | **Focus Bracket** | 2-page submenu | Odd counts `5~21`, step `1~10`, direction (Near→Far / Far→Near / Center), group display, return-to-origin, live sidebar |
 | Page 1 | **Double Exposure** (`6+1`, 2 pages) | 2-page submenu | Pure-integer JPEG double exposure (~1s MPF ghost, 4-pair FIFO queue, `APP2("DXP1")` instant browser, EVF eye alignment) |
 | Page 1 | **AWB Enhance** | 4-page submenu | Sampling mode, lock, damping, white-point assist, zone tuning, strobe bias, SD presets, auto-hiding HUD |
