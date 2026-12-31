@@ -4,6 +4,8 @@ build/
 !prebuilt/
 !prebuilt/demo_native_tab7_ram.so
 !prebuilt/a7r3_loader_preload.so
+# sd-installer vendors the loader v1.2 build from feat/persistent-entry-flash
+!sd-installer/vendor/loader_v1.2/a7r3_loader_preload.so
 *.ko
 !prebuilt/a7r3_fl4.ko
 !prebuilt/a7r3_lut_probe.ko
