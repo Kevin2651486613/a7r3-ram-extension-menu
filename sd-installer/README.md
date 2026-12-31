@@ -30,7 +30,7 @@
 | --- | --- |
 | 当前版本 | **v0.4.2**（2026-12-31）· [发布说明](docs/releases/v0.4.2.md) · [全部版本](#版本历史) |
 | 官网下载 | <https://a7r3-sd-installer.app.workbuddy.host/> |
-| GitHub Release | 见本仓库 Releases（由发布者上传的 `A7R3-SD-Installer-v0.4.2.zip`，社区构建见 [TuTaciiefn fork Releases](https://github.com/TuTaciiefn/a7r3-ram-extension-menu/releases)） |
+| GitHub Release | 主仓库 [TuTaciiefn/A7R3-SD-Installer Releases](https://github.com/TuTaciiefn/A7R3-SD-Installer/releases) — 每个版本（v0.1.0 → v0.4.2）的发布说明；v0.4.2 附 `A7R3-SD-Installer-v0.4.2.zip`，v0.4.1 附历史 EXE（仅作归档，建议使用 v0.4.2） |
 | 下载包内容 | `A7R3-SD-Installer.exe` + `使用说明.md`（ZIP 2 个条目，74,066,612 字节） |
 | EXE SHA-256 | `774ca56860e0edf68a04fa16cada42447f98c2378c89e7654292229b1783a90e`（74,597,154 字节） |
 | ZIP SHA-256 | `8aa4ca11cfdc84646882d6f83d59b58b9b790604a545d8fcc5c6d211ccffc8f2` |
@@ -68,7 +68,7 @@
 
 ## 版本历史
 
-每个版本的独立发布说明在 [`docs/releases/`](docs/releases/README.md)，简要总表见 [`CHANGELOG.md`](CHANGELOG.md)。
+每个版本的独立发布说明在 [`docs/releases/`](docs/releases/README.md)，简要总表见 [`CHANGELOG.md`](CHANGELOG.md)，并同时归档为主仓库的 [GitHub Releases](https://github.com/TuTaciiefn/A7R3-SD-Installer/releases)。
 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |

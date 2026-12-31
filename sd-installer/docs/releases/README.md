@@ -2,6 +2,8 @@
 
 本目录为 A7R3 一键固化器（A7R3-SD-Installer）每个发布版本的独立说明，按版本从新到旧排列。
 
+每个版本同时归档为主仓库的 [GitHub Releases](https://github.com/TuTaciiefn/A7R3-SD-Installer/releases)：v0.4.2 附下载包 `A7R3-SD-Installer-v0.4.2.zip`，v0.4.1 附历史构建 EXE（旧版，仅作归档）；v0.1.0 → v0.4.0 的构建物未随本次归档上传，仅保留更新说明。
+
 - 简要变更总表：[`../../CHANGELOG.md`](../../CHANGELOG.md)
 - 开发、构建与验收细节：[`../开发与验收说明.md`](../开发与验收说明.md)
 - 用户手册：[`../使用说明.md`](../使用说明.md)
