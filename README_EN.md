@@ -307,6 +307,23 @@ python tools/export_sd_pack.py --clean
 
 ---
 
+## Windows desktop one-click installer (A7R3-SD-Installer, community wrapper)
+
+[`sd-installer/`](sd-installer/README.md) is a community-maintained Windows desktop wrapper (GPL-3.0) that turns this repository's SD-card deployment into a visual "pick card → one-click write → backup / verify / roll back" workflow, and bundles the desktop camera tools, LUT workbench and content tools. **It is an independent community project and is not part of the pure-RAM injection path.**
+
+| Item | Details |
+| --- | --- |
+| Current version | **v0.4.2** (2026-12-31) · [Homepage](sd-installer/README.md) · [Per-version release notes](sd-installer/docs/releases/README.md) · [Changelog](sd-installer/CHANGELOG.md) |
+| Download | [Official site](https://a7r3-sd-installer.app.workbuddy.host/) (the ZIP contains only `A7R3-SD-Installer.exe` and `使用说明.md`) |
+| Requirements | Windows 10/11 x64 · ILCE-7RM3 firmware v3.10 |
+| Highlights | One-click SD-card deployment (transactional write / verify / backup / rollback); persistent camera-entry install / upgrade / one-click rollback; bundled loader v1.2; automatic upstream plugin updates; LUT workbench; shutter-sound / PC Remote / FTP tools |
+| Manual | [`sd-installer/docs/使用说明.md`](sd-installer/docs/使用说明.md) (Chinese) |
+
+> [!WARNING]
+> The installer's "camera entry → persistent install / rollback" writes to camera flash (replacing `/etc/A7R3PRE.SO` etc.). It is a high-risk operation, supported only on ILCE-7RM3 v3.10, and only runs after the user completes the in-app risk confirmation and types the required confirmation phrase. It reuses loader v1.2 from the `feat/persistent-entry-flash` branch and **is not pure-RAM injection**; read [`sd-installer/README.md`](sd-installer/README.md) before use. Read-only validation on a real camera was performed; real-camera flash writes were not executed, and the write scope was validated on an offline virtual firmware image.
+
+---
+
 ## Repository layout
 
 ```text
@@ -353,6 +370,7 @@ a7r3-ram-extension-menu/
 │   ├── README.md                      # Mobile principles, installation, usage & troubleshooting
 │   ├── install.sh                     # Termux one-click install (dependencies + assembler self-test + inject command)
 │   └── termux/                        # inject / mode switch / deploy / LLVM assembler shim
+├── sd-installer/                      # Community Windows desktop one-click installer (source / per-version release notes / screenshots; binaries distributed separately)
 └── docs/
     ├── OPERATION_MANUAL.md            # Full operation manual: every extension feature & troubleshooting
     ├── OPERATION_MANUAL_BEGINNER.md   # Beginner manual: how to use each feature, plain language

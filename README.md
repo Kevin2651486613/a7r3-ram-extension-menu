@@ -309,6 +309,23 @@ python tools/export_sd_pack.py --clean
 
 ---
 
+## Windows 桌面一键固化器（A7R3-SD-Installer，社区封装）
+
+[`sd-installer/`](sd-installer/README.md) 是社区维护的 Windows 桌面封装（GPL-3.0）：把本仓库的 SD 卡资源部署做成「选卡 → 一键写入 → 备份 / 校验 / 回滚」的可视化流程，并整合上游桌面端的相机工具、LUT 工坊与内容工具。**它是独立的社区项目，不属于纯 RAM 注入链路。**
+
+| 项目 | 内容 |
+| --- | --- |
+| 当前版本 | **v0.4.2**（2026-12-31）· [主页](sd-installer/README.md) · [逐版本发布说明](sd-installer/docs/releases/README.md) · [更新日志](sd-installer/CHANGELOG.md) |
+| 下载 | [官网](https://a7r3-sd-installer.app.workbuddy.host/)（ZIP 内仅 `A7R3-SD-Installer.exe` 与 `使用说明.md`） |
+| 适用 | Windows 10/11 x64 · ILCE-7RM3 固件 v3.10 |
+| 主要能力 | SD 卡一键固化（事务写入 / 校验 / 备份 / 回滚）；相机入口固化安装 / 升级 / 一键回滚；内置固化入口加载器 v1.2；上游插件自动更新；LUT 工坊；快门音效 / PC Remote / FTP 等桌面工具 |
+| 使用手册 | [`sd-installer/docs/使用说明.md`](sd-installer/docs/使用说明.md) |
+
+> [!WARNING]
+> 固化器的「相机入口 → 固化安装 / 回滚」会写入相机闪存（替换 `/etc/A7R3PRE.SO` 等），属于高风险操作，只支持 ILCE-7RM3 v3.10，必须由用户在界面完成风险确认与指定确认词后才会执行。它复用 `feat/persistent-entry-flash` 分支的加载器 v1.2，**不属于纯 RAM 注入**，使用前请阅读 [`sd-installer/README.md`](sd-installer/README.md#安全边界必读)。真机只读验证已完成；真机闪存写入未执行，写入范围由离线虚拟固件验证。
+
+---
+
 ## 仓库目录结构
 
 ```text
@@ -356,6 +373,7 @@ a7r3-ram-extension-menu/
 │   ├── README.md                      # 手机端原理、安装、使用与故障排查
 │   ├── install.sh                     # Termux 一键安装（依赖 + 汇编器自检 + inject 命令）
 │   └── termux/                        # inject / 切模式 / 部署 / LLVM 汇编垫片
+├── sd-installer/                      # 社区 Windows 桌面一键固化器（源码 / 逐版本发布说明 / 截图；发布物另行下载）
 └── docs/
     ├── OPERATION_MANUAL.md            # 完整版操作手册：拓展功能逐项说明与排查
     ├── OPERATION_MANUAL_BEGINNER.md   # 小白版操作手册：只讲功能怎么用
