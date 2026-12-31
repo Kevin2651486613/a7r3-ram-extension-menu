@@ -119,8 +119,7 @@ extern volatile uint32_t a7r3_vid_nrmov_applied;
 extern volatile uint32_t a7r3_vid_nrstl_hits;
 extern volatile uint32_t a7r3_vid_nrstl_applied;
 extern void a7r3_staple_feat_entry(void);
-extern void a7r3_bulb14_entry(void);
-extern volatile uint32_t a7r3_bulb14_enabled;
+/* bulb14 uses clean in-place tail patch at A7R3_BULB14_VA (0x6390bafe). */
 extern volatile uint32_t a7r3_staple_human_hits;
 extern volatile uint32_t a7r3_staple_animal_hits;
 
@@ -141,7 +140,6 @@ extern volatile uint8_t  a7r3_wb_obs_strb_amb;
 static uint32_t *syscall_table;
 static uint32_t orig_write;
 static volatile int bulb14_state = -1;
-static unsigned char bulb14_patch[A7R3_BULB14_HOOK_LEN];
 volatile uint32_t a7r3_aspect43_enabled;
 volatile uint32_t a7r3_aspect43_bk_hits;
 static volatile int aspect43_state = -1;
@@ -210,45 +208,36 @@ static void flush_line(unsigned long addr);
 
 static int bulb14_probe_live(void)
 {
-    const unsigned char *live = (const unsigned char *)(uintptr_t)A7R3_BULB14_HOOK_VA;
-    if (a7r3_bulb14_bytes_eq(live, A7R3_BULB14_ORIG12, A7R3_BULB14_HOOK_LEN))
+    const unsigned char *tail = (const unsigned char *)(uintptr_t)A7R3_BULB14_VA;
+    if (a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_ORIG, A7R3_BULB14_LEN))
         return 0;
-    if (a7r3_bulb14_bytes_eq(live, bulb14_patch, A7R3_BULB14_HOOK_LEN))
+    if (a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_CLEAN_PATCH, A7R3_BULB14_LEN))
         return 1;
+    if (a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_PATCH, A7R3_BULB14_LEN))
+        return 1; /* legacy flashed 0x6390bafe patch works & is recognized as ON */
     return -1;
-}
-
-static void bulb14_write12(const unsigned char *src)
-{
-    volatile unsigned char *dst = (volatile unsigned char *)(uintptr_t)A7R3_BULB14_HOOK_VA;
-    unsigned int i;
-    for (i = 0u; i < A7R3_BULB14_HOOK_LEN; i++)
-        dst[i] = src[i];
-    a7r3_bulb14_flush_hook_caches();
 }
 
 static int do_bulb14_toggle(void *arg)
 {
     int want_on = *(const int *)arg;
-    const unsigned char *live = (const unsigned char *)(uintptr_t)A7R3_BULB14_HOOK_VA;
     const unsigned char *tail = (const unsigned char *)(uintptr_t)A7R3_BULB14_VA;
-    const unsigned char *target = want_on ? bulb14_patch : A7R3_BULB14_ORIG12;
+    const unsigned char *target = want_on ? A7R3_BULB14_CLEAN_PATCH : A7R3_BULB14_ORIG;
     int cur;
 
-    /* Auto-clean legacy 0x6390bafe patch if present. */
-    if (a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_PATCH, A7R3_BULB14_LEN)) {
-        a7r3_bulb14_write_halfwords(0);
-        a7r3_bulb14_flush_caches();
-    }
     cur = bulb14_probe_live();
     if (cur < 0)
         return -22;
-    if (cur == want_on)
+    if (want_on && a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_CLEAN_PATCH, A7R3_BULB14_LEN))
+        return 0;
+    if (!want_on && a7r3_bulb14_bytes_eq(tail, A7R3_BULB14_ORIG, A7R3_BULB14_LEN))
         return 0;
 
-    bulb14_write12(target);
-    if (!a7r3_bulb14_bytes_eq(live, target, A7R3_BULB14_HOOK_LEN)) {
-        bulb14_write12(cur ? bulb14_patch : A7R3_BULB14_ORIG12);
+    a7r3_bulb14_write_clean(want_on);
+    a7r3_bulb14_flush_caches();
+    if (!a7r3_bulb14_bytes_eq(tail, target, A7R3_BULB14_LEN)) {
+        a7r3_bulb14_write_clean(cur ? 1 : 0);
+        a7r3_bulb14_flush_caches();
         return -5;
     }
     return 0;
@@ -268,13 +257,12 @@ static long bulb14_control(unsigned long cmd)
     if (!fn_capable(21)) /* CAP_SYS_ADMIN */
         return -1L;
     want_on = (cmd == A7R3_BULB14_CMD_ON) ? 1 : 0;
-    a7r3_bulb14_enabled = (uint32_t)want_on;
     ret = stop_machine(do_bulb14_toggle, &want_on, 0);
     if (ret != 0)
         return (long)ret;
     on_each_cpu(invalidate_instructions, 0, 1);
     bulb14_state = want_on;
-    printk("a7r3_fl4: bulb14=%d (schemeA @%08x)\n", bulb14_state, A7R3_BULB14_HOOK_VA);
+    printk("a7r3_fl4: bulb14=%d (clean in-place @%08x)\n", bulb14_state, A7R3_BULB14_VA);
     return (long)bulb14_state;
 }
 
@@ -1574,7 +1562,6 @@ static void build_all_patches(void)
     build_movwt_jump(vid_nrmov_patch, (uint32_t)(uintptr_t)&video_nrmov_entry, 0);
     build_movwt_jump(vid_nrstl_patch, (uint32_t)(uintptr_t)&video_nrstl_entry, 0);
     a7r3_staple_build_feat_patch(staple_feat_patch, (uint32_t)(uintptr_t)&a7r3_staple_feat_entry);
-    a7r3_bulb14_build_patch(bulb14_patch, (uint32_t)(uintptr_t)&a7r3_bulb14_entry);
     build_movwt_jump(wb_aim_patch, (uint32_t)(uintptr_t)&a7r3_wb_aim_entry, 0);
     wb_aim_patch[12] = 0x00;
     wb_aim_patch[13] = 0xbf;

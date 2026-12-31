@@ -1126,28 +1126,3 @@ __attribute__((naked, noinline)) void a7r3_staple_feat_entry(void)
         ".ltorg\n"
     );
 }
-
-/* ---- Hook 13: 14-bit BULB Scheme A (pre-[+0x76c]/pre-[+0x784]) at 0x6390b932 ---- */
-volatile uint32_t a7r3_bulb14_enabled;
-
-void a7r3_bulb14_hook_c(uint32_t th)
-{
-    a7r3_bulb14_remap_id(th, (int)a7r3_bulb14_enabled);
-}
-
-__attribute__((naked, noinline)) void a7r3_bulb14_entry(void)
-{
-    __asm__ volatile(
-        "push {r0, r1, r2, r3, r12, lr}\n"
-        "mov  r0, r4\n"
-        "bl   a7r3_bulb14_hook_c\n"
-        "pop  {r0, r1, r2, r3, r12, lr}\n"
-        "ldr  r0, [r4, #0x4f4]\n"
-        "ldr  r12, =0x638d38e1\n"   /* 0x638d38e0 | 1 */
-        "blx  r12\n"
-        "ldr  r5, [r4, #0x4f4]\n"
-        "ldr  r12, =0x6390b93f\n"   /* 0x6390b93e | 1 */
-        "bx   r12\n"
-        ".ltorg\n"
-    );
-}
