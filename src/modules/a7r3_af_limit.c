@@ -851,7 +851,7 @@ void a7r3_af_limit_open(void)
     g_need_save = 1;
     g_dirty = 1;
     a7r3_input_set_key_intercept_cb(af_key_cb);
-    a7r3_input_set_touch_intercept_cb(af_touch_cb);
+    a7r3_input_set_af_limit_touch_cb(af_touch_cb);
     a7r3_log_hex("SDK_AFLIM_OPEN=", (unsigned long)g_mask);
 }
 
@@ -864,7 +864,7 @@ void a7r3_af_limit_close(void)
     g_need_save = 0;
     g_need_restore = 1;
     a7r3_input_set_key_intercept_cb(0);
-    a7r3_input_set_touch_intercept_cb(0);
+    a7r3_input_set_af_limit_touch_cb(0);
     a7r3_log_hex("SDK_AFLIM_CLOSE=", (unsigned long)g_mask);
 }
 

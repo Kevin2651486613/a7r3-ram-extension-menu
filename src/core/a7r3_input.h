@@ -131,6 +131,7 @@ void a7r3_input_set_touch_intercept_cb(a7r3_touch_intercept_cb cb);
 void a7r3_input_set_dexp_touch_cb(a7r3_touch_intercept_cb cb);
 void a7r3_input_set_wb_touch_cb(a7r3_touch_intercept_cb cb);
 void a7r3_input_set_radial_touch_cb(a7r3_touch_intercept_cb cb);
+void a7r3_input_set_af_limit_touch_cb(a7r3_touch_intercept_cb cb);
 
 /* Match physical key code against shared shortcut modes:
  * 0=Off, 1=Fn, 2=MENU, 3=C1, 4=C2, 5=C3, 6=C4, 7=Joystick center (0x70f8). */

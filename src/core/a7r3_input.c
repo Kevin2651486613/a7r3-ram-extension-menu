@@ -125,6 +125,7 @@ static volatile a7r3_touch_intercept_cb g_touch_intercept_cb;
 static volatile a7r3_touch_intercept_cb g_dexp_touch_cb;
 static volatile a7r3_touch_intercept_cb g_wb_touch_cb;
 static volatile a7r3_touch_intercept_cb g_radial_touch_cb;
+static volatile a7r3_touch_intercept_cb g_af_limit_touch_cb;
 static unsigned g_ti_last_w1;
 static volatile unsigned g_ext_code;
 static volatile unsigned g_ext_status;
@@ -498,6 +499,26 @@ static int nm_osal_rcv_hook(unsigned qid, void **msg_out, int timeout)
                     }
                 }
             }
+            if (g_af_limit_touch_cb && tp_ok) {
+                a7r3_touch_intercept_cb acb = g_af_limit_touch_cb;
+                int phase, tx = 0, ty = 0;
+                unsigned raw;
+                if ((w[2] == 1u || w[2] == 2u) && w[1] != 0xffffffffu) {
+                    g_ti_last_w1 = w[1];
+                    raw = w[1];
+                    phase = (w[2] == 1u) ? 1 : 2;
+                } else {
+                    raw = (w[2] == 0u && w[1] != 0xffffffffu && w[1] != 0u) ? w[1] : g_ti_last_w1;
+                    phase = 0;
+                }
+                calibrate_touch(raw, &tx, &ty);
+                if (acb && acb(tx, ty, phase, tp_now)) {
+                    if (g_osal_free_msg) {
+                        g_osal_free_msg(qid, msg);
+                        continue;
+                    }
+                }
+            }
             if (g_swallow_touch) {
                 unsigned h = g_tp_head;
                 if ((h - g_tp_tail) < EVQ_SZ) {
@@ -855,6 +876,7 @@ void a7r3_input_remove(void)
     g_dexp_touch_cb = NULL;
     g_wb_touch_cb = NULL;
     g_radial_touch_cb = NULL;
+    g_af_limit_touch_cb = NULL;
     a7r3_dsb();
     if (g_get_phy_got) {
         *g_get_phy_got = g_orig_get_phy_got;
@@ -1093,6 +1115,12 @@ void a7r3_input_set_wb_touch_cb(a7r3_touch_intercept_cb cb)
 void a7r3_input_set_radial_touch_cb(a7r3_touch_intercept_cb cb)
 {
     g_radial_touch_cb = cb;
+    a7r3_dsb();
+}
+
+void a7r3_input_set_af_limit_touch_cb(a7r3_touch_intercept_cb cb)
+{
+    g_af_limit_touch_cb = cb;
     a7r3_dsb();
 }
 
