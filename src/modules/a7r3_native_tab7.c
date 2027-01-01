@@ -531,9 +531,7 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define STR_SYN_AED_MODEL_T       0x7f010731u
 #define STR_SYN_AED_MODEL_G       0x7f010732u
 #define STR_SYN_AED_M_FAC         0x7f010733u
-#define STR_SYN_AED_M_C3B         0x7f010734u
-#define STR_SYN_AED_M_C2C         0x7f010735u
-#define STR_SYN_AED_M_SOUP        0x7f010736u
+#define STR_SYN_AED_M_DYN_BASE    0x7f010810u /* 12 dynamic slots: 0x7f010810..0x7f01081b */
 #define STR_SYN_RAWOV_SUB_T       0x7f010780u
 #define STR_SYN_RAWOV_SUB_G       0x7f010781u
 #define STR_SYN_RAWOV_ALL_T       0x7f010782u
@@ -1036,10 +1034,19 @@ DECL_OPT_REC(g_opt_off_ftp,     SONY_STR_OFF, STR_SYN_FTP_SYNC_G,   SONY_ICON_OF
 DECL_OPT_REC(g_opt_ftp_m_raw,   STR_SYN_FTP_MODE_RAW, STR_SYN_FTP_MODE_G, 0u, 0u, 0u)
 DECL_OPT_REC(g_opt_ftp_m_rj,    STR_SYN_FTP_MODE_RJ,  STR_SYN_FTP_MODE_G, 0u, 0u, 1u)
 DECL_OPT_REC(g_opt_ftp_m_jpg,   STR_SYN_FTP_MODE_JPG, STR_SYN_FTP_MODE_G, 0u, 0u, 2u)
-DECL_OPT_REC(g_opt_aed_m_fac,   STR_SYN_AED_M_FAC,    STR_SYN_AED_MODEL_G, 0u, 0u, 0u)
-DECL_OPT_REC(g_opt_aed_m_c3b,   STR_SYN_AED_M_C3B,    STR_SYN_AED_MODEL_G, 0u, 0u, 1u)
-DECL_OPT_REC(g_opt_aed_m_c2c,   STR_SYN_AED_M_C2C,    STR_SYN_AED_MODEL_G, 0u, 0u, 2u)
-DECL_OPT_REC(g_opt_aed_m_soup,  STR_SYN_AED_M_SOUP,   STR_SYN_AED_MODEL_G, 0u, 0u, 3u)
+DECL_OPT_REC(g_opt_aed_m_fac,   STR_SYN_AED_M_FAC,           STR_SYN_AED_MODEL_G, 0u, 0u, 0u)
+DECL_OPT_REC(g_opt_aed_m_d0,    STR_SYN_AED_M_DYN_BASE + 0u, STR_SYN_AED_MODEL_G, 0u, 0u, 1u)
+DECL_OPT_REC(g_opt_aed_m_d1,    STR_SYN_AED_M_DYN_BASE + 1u, STR_SYN_AED_MODEL_G, 0u, 0u, 2u)
+DECL_OPT_REC(g_opt_aed_m_d2,    STR_SYN_AED_M_DYN_BASE + 2u, STR_SYN_AED_MODEL_G, 0u, 0u, 3u)
+DECL_OPT_REC(g_opt_aed_m_d3,    STR_SYN_AED_M_DYN_BASE + 3u, STR_SYN_AED_MODEL_G, 0u, 0u, 4u)
+DECL_OPT_REC(g_opt_aed_m_d4,    STR_SYN_AED_M_DYN_BASE + 4u, STR_SYN_AED_MODEL_G, 0u, 0u, 5u)
+DECL_OPT_REC(g_opt_aed_m_d5,    STR_SYN_AED_M_DYN_BASE + 5u, STR_SYN_AED_MODEL_G, 0u, 0u, 6u)
+DECL_OPT_REC(g_opt_aed_m_d6,    STR_SYN_AED_M_DYN_BASE + 6u, STR_SYN_AED_MODEL_G, 0u, 0u, 7u)
+DECL_OPT_REC(g_opt_aed_m_d7,    STR_SYN_AED_M_DYN_BASE + 7u, STR_SYN_AED_MODEL_G, 0u, 0u, 8u)
+DECL_OPT_REC(g_opt_aed_m_d8,    STR_SYN_AED_M_DYN_BASE + 8u, STR_SYN_AED_MODEL_G, 0u, 0u, 9u)
+DECL_OPT_REC(g_opt_aed_m_d9,    STR_SYN_AED_M_DYN_BASE + 9u, STR_SYN_AED_MODEL_G, 0u, 0u, 10u)
+DECL_OPT_REC(g_opt_aed_m_d10,   STR_SYN_AED_M_DYN_BASE + 10u, STR_SYN_AED_MODEL_G, 0u, 0u, 11u)
+DECL_OPT_REC(g_opt_aed_m_d11,   STR_SYN_AED_M_DYN_BASE + 11u, STR_SYN_AED_MODEL_G, 0u, 0u, 12u)
 DECL_OPT_REC(g_opt_on_rawov_all,  SONY_STR_ON,  STR_SYN_RAWOV_ALL_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_rawov_all, SONY_STR_OFF, STR_SYN_RAWOV_ALL_G, SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_rawov_pga,  SONY_STR_ON,  STR_SYN_RAWOV_PGA_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
@@ -1363,10 +1370,13 @@ static void *g_p4_ptrs[6] = {
     &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
 };
 
-static struct cmn_setting_node g_opt_nodes_aed_model[4];
-static void *g_aed_model_ptrs[4] = {
-    &g_opt_nodes_aed_model[0], &g_opt_nodes_aed_model[1],
-    &g_opt_nodes_aed_model[2], &g_opt_nodes_aed_model[3]
+static struct cmn_setting_node g_opt_nodes_aed_model[A7R3_AED_SLOT_COUNT];
+static void *g_aed_model_ptrs[A7R3_AED_SLOT_COUNT] = {
+    &g_opt_nodes_aed_model[0],  &g_opt_nodes_aed_model[1],  &g_opt_nodes_aed_model[2],
+    &g_opt_nodes_aed_model[3],  &g_opt_nodes_aed_model[4],  &g_opt_nodes_aed_model[5],
+    &g_opt_nodes_aed_model[6],  &g_opt_nodes_aed_model[7],  &g_opt_nodes_aed_model[8],
+    &g_opt_nodes_aed_model[9],  &g_opt_nodes_aed_model[10], &g_opt_nodes_aed_model[11],
+    &g_opt_nodes_aed_model[12]
 };
 
 static struct cmn_setting_node g_opt_nodes_ftp_mode[3];
@@ -2067,16 +2077,27 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_ftp_pages[0], node_vptr, g_sub_ftp_p1_ptrs, 6, &g_subpage_props);
     zero_node(&g_sub_ftp_pages[1], node_vptr, g_sub_ftp_p2_ptrs, 1, &g_subpage_props);
 
-    zero_node(&g_opt_nodes_aed_model[0], node_vptr, NULL, 0, &g_opt_aed_m_fac_props);
-    zero_node(&g_opt_nodes_aed_model[1], node_vptr, NULL, 0, &g_opt_aed_m_c3b_props);
-    zero_node(&g_opt_nodes_aed_model[2], node_vptr, NULL, 0, &g_opt_aed_m_c2c_props);
-    zero_node(&g_opt_nodes_aed_model[3], node_vptr, NULL, 0, &g_opt_aed_m_soup_props);
-    zero_node(&g_p4_nodes[0], node_vptr, g_sub_ftp_page_ptrs,   2, &g_p4_ftp_menu_props);
-    zero_node(&g_p4_nodes[1], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
-    zero_node(&g_p4_nodes[2], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
-    zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs,      4, &g_p4_aed_model_props);
-    zero_node(&g_p4_nodes[4], node_vptr, NULL,                  0, &g_p4_af_limit_props);
-    zero_node(&g_p4_nodes[5], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
+    {
+        static const struct cmn_setting_props *const aed_dyn_props[A7R3_AED_MAX_MODELS] = {
+            &g_opt_aed_m_d0_props, &g_opt_aed_m_d1_props, &g_opt_aed_m_d2_props,
+            &g_opt_aed_m_d3_props, &g_opt_aed_m_d4_props, &g_opt_aed_m_d5_props,
+            &g_opt_aed_m_d6_props, &g_opt_aed_m_d7_props, &g_opt_aed_m_d8_props,
+            &g_opt_aed_m_d9_props, &g_opt_aed_m_d10_props, &g_opt_aed_m_d11_props
+        };
+        int aed_n = a7r3_aed_switcher_get_count();
+        int ai;
+        if (aed_n < 0) aed_n = 0;
+        if (aed_n > A7R3_AED_MAX_MODELS) aed_n = A7R3_AED_MAX_MODELS;
+        zero_node(&g_opt_nodes_aed_model[0], node_vptr, NULL, 0, &g_opt_aed_m_fac_props);
+        for (ai = 0; ai < A7R3_AED_MAX_MODELS; ai++)
+            zero_node(&g_opt_nodes_aed_model[1 + ai], node_vptr, NULL, 0, aed_dyn_props[ai]);
+        zero_node(&g_p4_nodes[0], node_vptr, g_sub_ftp_page_ptrs,   2, &g_p4_ftp_menu_props);
+        zero_node(&g_p4_nodes[1], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
+        zero_node(&g_p4_nodes[2], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
+        zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs, (unsigned)(1 + aed_n), &g_p4_aed_model_props);
+        zero_node(&g_p4_nodes[4], node_vptr, NULL,                  0, &g_p4_af_limit_props);
+        zero_node(&g_p4_nodes[5], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
+    }
 
     zero_node(&g_sub_dexp_nodes[0], node_vptr, g_dexp_en_ptrs,    2,                     &g_dexp_en_props);
     zero_node(&g_sub_dexp_nodes[1], node_vptr, g_dexp_blend_ptrs, A7R3_DEXP_BLEND_COUNT, &g_dexp_blend_props);
@@ -3034,9 +3055,19 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_AED_MODEL_T:  return A7R3_TR("AED模型(RAM)", "AED Model(RAM)");
     case STR_SYN_AED_MODEL_G:  return A7R3_TR("纯RAM切换sa_aed.bin，重启恢复原厂", "Pure-RAM sa_aed.bin swap; reboot resets");
     case STR_SYN_AED_M_FAC:    return A7R3_TR("原厂(人/猫狗)", "Factory(Human/Pet)");
-    case STR_SYN_AED_M_C3B:    return A7R3_TR("鸟眼 C3b", "Bird C3b");
-    case STR_SYN_AED_M_C2C:    return A7R3_TR("鸟眼 C2c", "Bird C2c");
-    case STR_SYN_AED_M_SOUP:   return A7R3_TR("鸟眼 Soup", "Bird Soup");
+    case STR_SYN_AED_M_DYN_BASE + 0u:
+    case STR_SYN_AED_M_DYN_BASE + 1u:
+    case STR_SYN_AED_M_DYN_BASE + 2u:
+    case STR_SYN_AED_M_DYN_BASE + 3u:
+    case STR_SYN_AED_M_DYN_BASE + 4u:
+    case STR_SYN_AED_M_DYN_BASE + 5u:
+    case STR_SYN_AED_M_DYN_BASE + 6u:
+    case STR_SYN_AED_M_DYN_BASE + 7u:
+    case STR_SYN_AED_M_DYN_BASE + 8u:
+    case STR_SYN_AED_M_DYN_BASE + 9u:
+    case STR_SYN_AED_M_DYN_BASE + 10u:
+    case STR_SYN_AED_M_DYN_BASE + 11u:
+        return a7r3_aed_switcher_get_label((int)(res_id - STR_SYN_AED_M_DYN_BASE) + 1);
     case STR_SYN_RAWOV_SUB_T: return A7R3_TR("RAW 处理旁路", "RAW correction bypass");
     case STR_SYN_RAWOV_SUB_G:
         return rawov_guide(A7R3_TR("进入二级菜单逐项跳过机内 RAW 处理（天文摄影用，纯内存，默认关，关机恢复）",
