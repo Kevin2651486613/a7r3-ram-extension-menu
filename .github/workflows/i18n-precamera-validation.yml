@@ -1,0 +1,95 @@
+name: i18n pre-camera validation
+
+on:
+  push:
+    branches:
+      - "feat/i18n-*"
+      - "docs/i18n-*"
+  pull_request:
+    branches:
+      - main
+      - "feat/i18n-*"
+      - "docs/i18n-*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: i18n-pre-camera
+  cancel-in-progress: false
+
+jobs:
+  host-and-arm-object:
+    name: Host tests and ARMv7 i18n/module object checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Clang and LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang llvm
+
+      - name: Check generated translation table
+        run: python tools/gen_i18n.py --check
+
+      - name: Run Python regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate build feature profiles
+        run: python tools/build_addon.py --list-features
+
+      - name: Compile and run host i18n C tests
+        run: |
+          mkdir -p build
+          clang -std=c11 -Wall -Wextra -Werror \
+            -DA7R3_I18N_HOST_TEST=1 -Isrc/core \
+            src/core/a7r3_i18n.c tests/test_i18n.c \
+            -o build/test_i18n
+          ./build/test_i18n
+
+      - name: Compile ARMv7 i18n object (compile-only)
+        run: |
+          clang --target=arm-linux-gnueabi \
+            -march=armv7-a -mfloat-abi=soft \
+            -fPIC -O2 -ffreestanding -fno-builtin \
+            -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables \
+            -fvisibility=hidden -Wall -Wextra -Werror \
+            -c src/core/a7r3_i18n.c -o build/a7r3_i18n.arm.o
+
+      - name: Check ARMv7 object symbols and static BSS
+        run: |
+          llvm-readelf -sW build/a7r3_i18n.arm.o | tee build/a7r3_i18n.symbols.txt
+          llvm-readelf -sW build/a7r3_i18n.arm.o \
+            | awk '$7 == "UND" && $8 != "" { print; bad=1 } END { if (bad) exit 1 }'
+          llvm-size -A build/a7r3_i18n.arm.o | tee build/a7r3_i18n.size.txt
+          bss_bytes="$(llvm-size -A build/a7r3_i18n.arm.o | awk 'index($1, ".bss") == 1 { sum += $2 } END { print sum + 0 }')"
+          test "$bss_bytes" = "4"
+
+      - name: Compile migrated modules under each feature profile (compile-only)
+        run: python tools/ci_compile_modules.py
+
+      - name: Verify tests did not modify tracked source files
+        run: git diff --exit-code
+
+      - name: Upload ARM object diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i18n-armv7-object-diagnostics
+          path: |
+            build/a7r3_i18n.arm.o
+            build/a7r3_i18n.symbols.txt
+            build/a7r3_i18n.size.txt
+            build/ci_obj_diag/
+          if-no-files-found: ignore
+          retention-days: 7

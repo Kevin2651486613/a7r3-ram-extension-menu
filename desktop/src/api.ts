@@ -36,7 +36,7 @@ const DEMO_STEPS = [
 /** Browser-preview fallback: simulates the sidecar so the UI can be
  *  previewed without the Tauri shell. Real hardware methods are disabled. */
 async function browserCall(method: string, _params: any): Promise<any> {
-  if (method === "ping") return { pong: true, version: "0.1.2 (browser preview)" };
+  if (method === "ping") return { pong: true, version: "0.1.8 (browser preview)" };
   if (method === "check_env") {
     return {
       python: "browser preview",
@@ -91,7 +91,7 @@ async function browserCall(method: string, _params: any): Promise<any> {
     for (const k of ["SDK_TAB7_ALIVE", "SDK_TAB7_TEXT_HOOK", "SDK_TAB7_MGR_HOOK", "SDK_TAB7_MLT_HOOK",
       "SDK_TAB7_INSTALLED", "SDK_EV_HOOKS", "SDK_DUAL_HOOKS", "SDK_PB_HOOKS", "SDK_SFX_INSTALL_OK",
       "SDK_MTOUCH_HOOKS", "SDK_MASK_INSTALLED", "SDK_LUT_READY", "SDK_BULB14_READY",
-      "SDK_ASPECT43_READY", "SDK_WIFI5G_READY"]) hooks[k] = true;
+      "SDK_ASPECT43_READY", "SDK_WIFI5G_READY", "SDK_GYRO_LOG_READY"]) hooks[k] = true;
     return { exit_code: 0, parsed: { connected: true, plugin: "running", pid: 151, model: "ILCE-7RM3", build: "37113_08.2019110603", config_applied: 56, hooks } };
   }
   if (method === "lut_stat") {
@@ -104,6 +104,29 @@ async function browserCall(method: string, _params: any): Promise<any> {
   if (method === "update_apply") {
     emit({ event: "log", data: { line: "[预览] 浏览器模式不下载更新，桌面应用中会从 GitHub 拉取最新注入文件。" } });
     return { exit_code: 0, up_to_date: true, updated: [], latest_sha: "预览" };
+  }
+  if (method === "camera_probe") {
+    return { exit_code: 0, plugin_version: "v3.6.0", connected: true, devices: [
+      { pid: 0x0BFF, mode: "msc", service: "USBSTOR", driver_is_temp: false, driver_label: "原厂驱动 (USBSTOR)", status: "OK", friendly_name: "Sony DSC（预览）" },
+    ], primary: { pid: 0x0BFF, mode: "msc", service: "USBSTOR", driver_is_temp: false, driver_label: "原厂驱动 (USBSTOR)", status: "OK", friendly_name: "Sony DSC（预览）" } };
+  }
+  if (method === "ptp") {
+    if (_params?.action === "bench") {
+      emit({ event: "log", data: { line: "[预览] BENCH 64 MiB => 812.40 MB/s" } });
+      return { exit_code: 0, speeds: [812.4], output_tail: "[预览] BENCH 64 MiB chunk=1048572: 80.9 ms => 812.40 MB/s" };
+    }
+    if (_params?.action === "start") return { exit_code: 0, running: true, pid: 0, out_dir: "build/ptp_out（预览）", stats: { count: 0, bytes: 0, last_speed: null, avg_speed: null } };
+    if (_params?.action === "info") return { exit_code: 0, output_tail: "[预览] PC Remote device info（浏览器预览模式无真实设备）" };
+    return { exit_code: 0, running: false, stats: { count: 0, bytes: 0, last_speed: null, avg_speed: null } };
+  }
+  if (method === "ftp") {
+    if (_params?.action === "start") return { exit_code: 0, running: true, port: _params?.port ?? 2121, dir: "build/ftp_uploads（预览）", lan_ip: "192.168.1.100", pid: 0, stats: { count: 0, bytes: 0, last_speed: null, avg_speed: null } };
+    if (_params?.action === "gen_config") return { exit_code: 0, written: "sd_card/A7R3EXT/FTP.CFG（预览）", host: "192.168.1.100", port: _params?.port ?? 2121, config: "（预览）" };
+    return { exit_code: 0, running: false, lan_ip: "192.168.1.100", stats: { count: 0, bytes: 0, last_speed: null, avg_speed: null } };
+  }
+  if (method === "open_folder") {
+    emit({ event: "log", data: { line: "[预览] 桌面应用中会打开文件夹。" } });
+    return { exit_code: 0, opened: true, path: _params?.path ?? "" };
   }
   if (method === "sd_card") {
     if (_params?.action === "open") {

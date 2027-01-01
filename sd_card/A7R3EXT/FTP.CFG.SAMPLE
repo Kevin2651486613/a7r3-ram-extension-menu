@@ -1,0 +1,13 @@
+# Rename this file to FTP.CFG inside A7R3EXT\ on your SD card.
+# Plain FTP (PASV) uploader for newly captured .ARW files (original files on SD are kept).
+# Connect the camera to your router/hotspot via Wi-Fi first, then enable "后台FTP上传" in Tab 7.
+# Optional: set ssid/psk to let the camera auto-start Wi-Fi STA (_Z9startWlanbh) + WPA2 + DHCP.
+# Leave ssid blank if you connect Wi-Fi manually.
+ssid=
+psk=
+host=192.168.1.100
+port=21
+user=camera
+pass=secret
+dir=/a7r3_uploads
+poll_ms=2000

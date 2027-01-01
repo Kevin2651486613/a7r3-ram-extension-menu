@@ -135,6 +135,24 @@ void a7r3_fb_ar_mask_set(int x0, int y0, int w0, int h0,
 void a7r3_fb_ar_mask_hide(int clear_fb);
 void a7r3_fb_ar_mask_pump(void);
 
+/* Dedicated 1:1 floating WB sampling box slot (movable transparent reticle + header pill). */
+#define A7R3_FB_WB_MAX_W         128u
+#define A7R3_FB_WB_MAX_H         148u
+#define A7R3_FB_WB_MAX_PIXELS    (A7R3_FB_WB_MAX_W * A7R3_FB_WB_MAX_H)
+int  a7r3_fb_wb_box_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_wb_box_hide(void);
+
+/* Dedicated 1:1 opaque compact always-on WB HUD badge slot (76x92, replaces native 5500K). */
+#define A7R3_FB_WBHUD_MAX_W      76u
+#define A7R3_FB_WBHUD_MAX_H      92u
+#define A7R3_FB_WBHUD_MAX_PIXELS (A7R3_FB_WBHUD_MAX_W * A7R3_FB_WBHUD_MAX_H)
+int  a7r3_fb_wb_hud_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_wb_hud_hide(void);
+
+/* Mirror-symmetric left-side compact FTP status HUD pill (same 74x88 max size as WB HUD). */
+int  a7r3_fb_ftp_hud_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_ftp_hud_hide(void);
+
 /* Dedicated 1:1 semi-transparent ghost preview slot (up to 640x480, zero extra copy).
  * Caller must keep `pix` buffer alive until a7r3_fb_ghost_hide() finishes.
  * Writes only into transparent (0) pixels using 32-bit pairs and 8-band partial repaints. */
@@ -142,5 +160,11 @@ int  a7r3_fb_ghost_set(int x, int y, int w, int h, const uint16_t *pix);
 void a7r3_fb_ghost_hide(void);
 void a7r3_fb_ghost_pump(void);
 int  a7r3_fb_ghost_is_on(void);
+
+/* Shared scratch buffers for mutually exclusive worker-thread modules.
+ * Cuts ~1.16 MB of permanent .bss with zero runtime overhead. */
+extern uint16_t a7r3_fb_shared_modal[A7R3_FB_W * A7R3_FB_H];
+extern uint16_t a7r3_fb_shared_wave_img[A7R3_FB_OVL_MAX_PIXELS];
+extern uint16_t a7r3_fb_shared_wave_cnt[A7R3_FB_OVL_MAX_W][A7R3_FB_OVL_MAX_H];
 
 #endif /* A7R3_FB_HEADER_H */

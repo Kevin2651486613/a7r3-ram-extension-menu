@@ -80,8 +80,8 @@ static unsigned g_tp_down_ms;
 static volatile int g_tap_pending, g_dbl_tap_req;
 static volatile unsigned g_tap_ms;
 static unsigned g_cur_w = WV_SM_W, g_cur_h = WV_SM_H;
-static uint16_t g_cnt[WV_MAX_W][WV_MAX_H];
-static uint16_t g_img[A7R3_FB_OVL_MAX_PIXELS];
+#define g_cnt a7r3_fb_shared_wave_cnt
+#define g_img a7r3_fb_shared_wave_img
 static uint16_t g_shp_img[SHP_W * SHP_H];
 static int g_shp_shown;
 
@@ -117,6 +117,7 @@ static int pb_wave_key_cb(unsigned code, unsigned status)
         return 0;
     }
     if (status == 1u && g_mode != 0 && a7r3_pb_focus_in_playback() &&
+        !a7r3_pb_del_is_open() && !a7r3_pb_idx_is_open() &&
         !a7r3_pb_focus_in_group_cover() && !a7r3_pb_focus_is_movie() &&
         disp_now() == DISP_NO_INFO) {
         if (!g_scope_page) {
@@ -1437,8 +1438,9 @@ void a7r3_pb_wave_tick(void)
         g_scope_page = 0;
 
     buf = pb_active_buf();
-    /* 只在：开启 + 独立示波器页(DISP_NO_INFO 后一档) + 单张回放 + 非连拍封面 + 非视频 时显示；否则撤掉 */
+    /* 只在：开启 + 独立示波器页(DISP_NO_INFO 后一档) + 单张回放 + 非连拍封面 + 非视频 + 非删除弹窗/索引页 时显示；否则撤掉 */
     if (g_mode == 0 || !g_scope_page || g_cover || buf == NULL || dn != DISP_NO_INFO ||
+        a7r3_pb_del_is_open() || a7r3_pb_idx_is_open() ||
         !a7r3_pb_focus_in_playback() || a7r3_pb_focus_in_group_cover() ||
         a7r3_pb_focus_is_movie()) {
         wave_hide();

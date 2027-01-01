@@ -8,6 +8,8 @@
 #include "a7r3_display_cal.h"
 #include "a7r3_fb.h"
 #include "a7r3_draw.h"
+#include "a7r3_draw_latin4.h"
+#include "a7r3_i18n.h"
 #include "a7r3_sys.h"
 
 /*
@@ -131,7 +133,8 @@ static void draw_glyph_wh(int w, int h, int x, int y, const struct fbv_glyph *g,
 static void render_sidebar(void)
 {
     const int W = FBV_PANEL_W, H = FBV_PANEL_H;
-    int i, ry, running, n;
+    int use_en = (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN);
+    int i, ry, row_base_y, running, n;
     char buf[8];
     char *p;
 
@@ -139,30 +142,46 @@ static void render_sidebar(void)
 
     a7r3_draw_fill_rect_s(g_stage, W, W, H, 0, 0, W, H, COL_BG);
     a7r3_draw_fill_rect_s(g_stage, W, W, H, 0, 0, W, FBV_HEADER_H, COL_HDR_BG);
-    draw_glyph_wh(W, H, (W - (int)FBV_GLYPH_TITLE.w) / 2,
-                  (FBV_HEADER_H - (int)FBV_GLYPH_TITLE.h) / 2,
-                  &FBV_GLYPH_TITLE, COL_ACCENT);
+    if (use_en)
+        a7r3_l4_draw_centered_s(g_stage, W, W, H, W / 2, FBV_HEADER_H / 2,
+                                &g_a7r3_l4_title_15b,
+                                a7r3_tr(MSG_FBV_TITLE), COL_ACCENT);
+    else
+        draw_glyph_wh(W, H, (W - (int)FBV_GLYPH_TITLE.w) / 2,
+                      (FBV_HEADER_H - (int)FBV_GLYPH_TITLE.h) / 2,
+                      &FBV_GLYPH_TITLE, COL_ACCENT);
     a7r3_draw_fill_rect_s(g_stage, W, W, H, 0, FBV_HEADER_H, W, 1, COL_BORDER);
 
     for (i = 0; i < FBV_ROW_COUNT; i++) {
         int sel = (i == g_focus);
         ry = FBV_ROW_Y0 + i * FBV_ROW_PITCH;
+        row_base_y = ry + (FBV_ROW_H + (int)g_a7r3_l4_body_13r.cap_height) / 2;
         a7r3_draw_fill_rect_s(g_stage, W, W, H, FBV_ROW_X, ry, FBV_ROW_W, FBV_ROW_H,
                               sel ? COL_ROW_SEL : COL_ROW_BG);
         if (sel)
             a7r3_draw_fill_rect_s(g_stage, W, W, H, FBV_ROW_X, ry, 3, FBV_ROW_H, COL_ACCENT);
         switch (i) {
-        case FBV_ROW_START: {
-            const struct fbv_glyph *g = running ? &FBV_GLYPH_STOP : &FBV_GLYPH_START;
-            draw_glyph_wh(W, H, (W - (int)g->w) / 2,
-                          ry + (FBV_ROW_H - (int)g->h) / 2,
-                          g, sel ? COL_TEXT : COL_DIM);
+        case FBV_ROW_START:
+            if (use_en) {
+                a7r3_l4_draw_centered_s(g_stage, W, W, H, W / 2, ry + FBV_ROW_H / 2,
+                                        &g_a7r3_l4_body_13r,
+                                        a7r3_tr(running ? MSG_FBV_STOP : MSG_FBV_START),
+                                        sel ? COL_TEXT : COL_DIM);
+            } else {
+                const struct fbv_glyph *g = running ? &FBV_GLYPH_STOP : &FBV_GLYPH_START;
+                draw_glyph_wh(W, H, (W - (int)g->w) / 2,
+                              ry + (FBV_ROW_H - (int)g->h) / 2,
+                              g, sel ? COL_TEXT : COL_DIM);
+            }
             break;
-        }
         case FBV_ROW_SHOTS:
-            draw_glyph_wh(W, H, FBV_LABEL_X,
-                          ry + (FBV_ROW_H - (int)FBV_GLYPH_SHOTS.h) / 2,
-                          &FBV_GLYPH_SHOTS, COL_DIM);
+            if (use_en)
+                a7r3_l4_draw_s(g_stage, W, W, H, FBV_LABEL_X, row_base_y,
+                               &g_a7r3_l4_body_13r, a7r3_tr(MSG_FBV_SHOTS), COL_DIM);
+            else
+                draw_glyph_wh(W, H, FBV_LABEL_X,
+                              ry + (FBV_ROW_H - (int)FBV_GLYPH_SHOTS.h) / 2,
+                              &FBV_GLYPH_SHOTS, COL_DIM);
             p = buf;
             p = append_uint_small(p, a7r3_focus_bracket_get_shots_count());
             *p = '\0';
@@ -171,9 +190,13 @@ static void render_sidebar(void)
                                    ry + (FBV_ROW_H - 14) / 2, buf, COL_TEXT, 2);
             break;
         case FBV_ROW_STEP:
-            draw_glyph_wh(W, H, FBV_LABEL_X,
-                          ry + (FBV_ROW_H - (int)FBV_GLYPH_STEP.h) / 2,
-                          &FBV_GLYPH_STEP, COL_DIM);
+            if (use_en)
+                a7r3_l4_draw_s(g_stage, W, W, H, FBV_LABEL_X, row_base_y,
+                               &g_a7r3_l4_body_13r, a7r3_tr(MSG_FBV_STEP), COL_DIM);
+            else
+                draw_glyph_wh(W, H, FBV_LABEL_X,
+                              ry + (FBV_ROW_H - (int)FBV_GLYPH_STEP.h) / 2,
+                              &FBV_GLYPH_STEP, COL_DIM);
             p = buf;
             p = append_uint_small(p, a7r3_focus_bracket_get_step_idx() + 1);
             *p = '\0';
@@ -183,16 +206,28 @@ static void render_sidebar(void)
             break;
         case FBV_ROW_DIR: {
             int dcur = a7r3_focus_bracket_get_dir();
-            const struct fbv_glyph *g = (dcur == A7R3_FB_DIR_FAR_NEAR)
-                                            ? &FBV_GLYPH_FAR2NEAR
-                                            : ((dcur == A7R3_FB_DIR_AROUND)
-                                                   ? &FBV_GLYPH_AROUND
-                                                   : &FBV_GLYPH_NEAR2FAR);
-            draw_glyph_wh(W, H, FBV_LABEL_X,
-                          ry + (FBV_ROW_H - (int)FBV_GLYPH_DIR.h) / 2,
-                          &FBV_GLYPH_DIR, COL_DIM);
-            draw_glyph_wh(W, H, FBV_VALUE_RIGHT - (int)g->w,
-                          ry + (FBV_ROW_H - (int)g->h) / 2, g, COL_TEXT);
+            if (use_en) {
+                enum a7r3_msg_id dir_id = (dcur == A7R3_FB_DIR_FAR_NEAR)
+                                              ? MSG_FBV_FAR_NEAR
+                                              : ((dcur == A7R3_FB_DIR_AROUND)
+                                                     ? MSG_FBV_AROUND
+                                                     : MSG_FBV_NEAR_FAR);
+                a7r3_l4_draw_s(g_stage, W, W, H, FBV_LABEL_X, row_base_y,
+                               &g_a7r3_l4_body_13r, a7r3_tr(MSG_FBV_DIR), COL_DIM);
+                a7r3_l4_draw_right_s(g_stage, W, W, H, FBV_VALUE_RIGHT, row_base_y,
+                                     &g_a7r3_l4_body_13r, a7r3_tr(dir_id), COL_TEXT);
+            } else {
+                const struct fbv_glyph *g = (dcur == A7R3_FB_DIR_FAR_NEAR)
+                                                ? &FBV_GLYPH_FAR2NEAR
+                                                : ((dcur == A7R3_FB_DIR_AROUND)
+                                                       ? &FBV_GLYPH_AROUND
+                                                       : &FBV_GLYPH_NEAR2FAR);
+                draw_glyph_wh(W, H, FBV_LABEL_X,
+                              ry + (FBV_ROW_H - (int)FBV_GLYPH_DIR.h) / 2,
+                              &FBV_GLYPH_DIR, COL_DIM);
+                draw_glyph_wh(W, H, FBV_VALUE_RIGHT - (int)g->w,
+                              ry + (FBV_ROW_H - (int)g->h) / 2, g, COL_TEXT);
+            }
             break;
         }
         default:
@@ -201,8 +236,13 @@ static void render_sidebar(void)
     }
 
     a7r3_draw_fill_rect_s(g_stage, W, W, H, 0, FBV_FOOTER_LINE_Y, W, 1, COL_BORDER);
-    draw_glyph_wh(W, H, (W - (int)FBV_GLYPH_HINT.w) / 2, FBV_FOOTER_LINE_Y + 5,
-                  &FBV_GLYPH_HINT, COL_DIM);
+    if (use_en)
+        a7r3_l4_draw_centered_s(g_stage, W, W, H, W / 2, 248,
+                                &g_a7r3_l4_ui_11s,
+                                a7r3_tr(MSG_FBV_HINT), COL_DIM);
+    else
+        draw_glyph_wh(W, H, (W - (int)FBV_GLYPH_HINT.w) / 2, FBV_FOOTER_LINE_Y + 5,
+                      &FBV_GLYPH_HINT, COL_DIM);
     a7r3_draw_stroke_rect_s(g_stage, W, W, H, 0, 0, W, H, 1, COL_BORDER);
     a7r3_draw_fill_rect_s(g_stage, W, W, H, 0, 0, 2, H, COL_ACCENT_DIM);
 

@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,15 +79,19 @@ HOOK_CHECKS = (
     ("SDK_MTOUCH_HOOKS=0x1", "原生菜单触摸控制钩子"),
     ("SDK_MASK_INSTALLED=0x1", "实时取景画幅遮罩钩子"),
     ("SDK_LUT_READY=0x1", "自定义 LUT 4 管线与风格包就绪"),
+    ("SDK_GYRO_LOG_READY=0x1", "Gyroflow 60Hz 陀螺仪日志模块"),
     ("SDK_BULB14_READY=0x1", "B门 14-bit RAW 纯内存控制就绪"),
+    ("SDK_RAW_OV_READY=0x1", "RAW 处理旁路纯内存控制就绪"),
     ("SDK_ASPECT43_READY=0x1", "原生 4:3 画幅纯内存控制就绪"),
     ("SDK_WIFI5G_READY=0x1", "纯内存 5GHz 热点控制就绪"),
 )
 
 RESTORE_MARKERS = (
     "SDK_TAB7_RESTORED=",
+    "SDK_GYRO_LOG_RESTORED=",
     "SDK_WIFI5G_RESTORED=",
     "SDK_ASPECT43_RESTORED=",
+    "SDK_RAW_OV_RESTORED=",
     "SDK_BULB14_RESTORED=",
     "SDK_MTOUCH_RESTORED=",
     "SDK_CERT_RESTORED=",
@@ -212,6 +217,9 @@ def print_hook_summary(log_text: str) -> None:
     seg = current_boot_segment(log_text)
     print("\n--- 功能状态检查 ---")
     print(f"  运行状态: {'[运行中]' if running else '[已停止 / 未加载]'}")
+    m_ver = re.search(r"SDK_EXT_VER=(v[\d.]+)", seg)
+    if m_ver:
+        print(f"插件版本: {m_ver.group(1)}")
     for token, desc in HOOK_CHECKS:
         ok = token in seg
         mark = "[OK]" if ok else "[--]"
@@ -278,7 +286,25 @@ def format_error(exc: Exception) -> str:
             f"     原始信息: {msg}\n"
             "     请拔下数据线重新插入（直连，不要经扩展坞），等设备重新识别后再重试；若反复失败，先点「恢复驱动」再重新注入。"
         )
-    if "timed out waiting for service mode" in low or "timeout" in low or "libusb" in low:
+    if "access denied" in low:
+        return (
+            "[!] 相机驱动不匹配，访问被拒绝：当前设备驱动的打开方式不适用于本工具。\n"
+            f"     原始信息: {msg}\n"
+            "     请先点「恢复驱动」还原一次，再执行「真机一键注入」重新开始（程序会自动使用正确的临时驱动）。"
+        )
+    if "no backend available" in low or "无法扫描 libusb" in msg:
+        return (
+            "[!] 暂时无法与相机通信：临时驱动尚未绑好或刚被恢复为原厂驱动。\n"
+            f"     原始信息: {msg}\n"
+            "     请保持相机开机、数据线别动，稍等几秒后重试；再次查询时会自动重新绑定。"
+        )
+    if "timed out waiting for service mode" in low:
+        return (
+            "[!] 等待相机进入服务模式超时：相机未在规定时间内切换到服务模式。\n"
+            f"     原始信息: {msg}\n"
+            "     请确认 USB 连接为「大容量存储」，保持连接不要操作相机开关与菜单，然后重试。"
+        )
+    if "timed out" in low or "timeout" in low:
         return f"[!] USB 通信超时或断开，请检查数据线或重新插拔后再试。\n     原始信息: {msg}"
     return f"[!] 操作失败: {msg}"
 
@@ -539,6 +565,95 @@ def action_lut_stat(force: bool = False) -> int:
         driver_ctx.__exit__(None, None, None)
 
 
+def _parse_df_avail_kb(output: str) -> str | None:
+    """Parse Available (KB) column from `busybox df -k <path>`.
+    Handles tmpfs lines whose first column is `tmpfs` (not `/...`) and
+    multi-line wrapped rows."""
+    tokens: list[str] = []
+    for raw in output.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if "Filesystem" in line and "Available" in line:
+            continue
+        tokens.extend(line.split())
+    # Standard POSIX/busybox df -k row: FS 1K-blocks Used Available Use% Mounted
+    if len(tokens) >= 6:
+        avail = tokens[-3]
+        if avail.isdigit():
+            return avail
+    if len(tokens) >= 4 and tokens[3].isdigit():
+        return tokens[3]
+    return None
+
+
+def print_device_extras(sh) -> None:
+    # 1) 插件文件 MD5
+    try:
+        out = sh("/bin/busybox md5sum /tmp_bt/addon_ram.so /tmp_bt/a7r3_plugin.so 2>/dev/null || true")
+        md5_found = None
+        for line in out.splitlines():
+            m = re.match(r"^\s*([0-9a-fA-F]{32})\b", line)
+            if m:
+                md5_found = m.group(1).lower()
+                break
+        if md5_found:
+            print(f"插件文件MD5: {md5_found}")
+            print(f"PLUGIN_FILE_MD5={md5_found}")
+        else:
+            print("插件文件MD5: 未找到")
+    except Exception:
+        print("插件文件MD5: 未找到")
+
+    # 2) 可用空间 (KB)
+    try:
+        out_etc = sh("/bin/busybox df -k /etc 2>/dev/null || true")
+        etc_kb = _parse_df_avail_kb(out_etc)
+        if etc_kb is not None:
+            print(f"ETC_FREE_KB={etc_kb}")
+    except Exception:
+        pass
+
+    try:
+        out_tmp = sh("/bin/busybox df -k /tmp_bt 2>/dev/null || true")
+        tmp_kb = _parse_df_avail_kb(out_tmp)
+        if tmp_kb is not None:
+            print(f"TMPBT_FREE_KB={tmp_kb}")
+    except Exception:
+        pass
+
+    # 3) 固化状态 + /dev/nflasha5 前 64 字节 MD5
+    try:
+        out_p = sh("/bin/busybox md5sum /etc/A7R3PRE.SO /etc/ld.so.preload 2>&1 || true")
+        loader_md5 = None
+        preload_ok = False
+        for line in out_p.splitlines():
+            if "No such file" in line:
+                continue
+            m = re.match(r"^\s*([0-9a-fA-F]{32})\s+(\S+)", line)
+            if not m:
+                continue
+            digest, path = m.group(1).lower(), m.group(2)
+            if path.endswith("/etc/A7R3PRE.SO") or path == "/etc/A7R3PRE.SO":
+                loader_md5 = digest
+            elif path.endswith("/etc/ld.so.preload") or path == "/etc/ld.so.preload":
+                preload_ok = True
+        present = 1 if (loader_md5 is not None and preload_ok) else 0
+        print(f"PERSISTENT_LOADER_PRESENT={present}")
+        if loader_md5 is not None:
+            print(f"PERSISTENT_LIB_MD5={loader_md5}")
+    except Exception:
+        pass
+
+    try:
+        out_nf5 = sh("/bin/busybox dd if=/dev/nflasha5 bs=64 count=1 2>/dev/null | /bin/busybox md5sum 2>/dev/null || true")
+        m_nf5 = re.search(r"\b([0-9a-fA-F]{32})\b", out_nf5)
+        if m_nf5:
+            print(f"NF5_HEAD_MD5={m_nf5.group(1).lower()}")
+    except Exception:
+        pass
+
+
 def action_status(force: bool = False) -> int:
     driver_ctx, _, sh = open_service_session(force=force)
     try:
@@ -547,8 +662,10 @@ def action_status(force: bool = False) -> int:
         full_log = read_log(sh)
         if not full_log.strip():
             print("[*] 当前 /tmp_bt/addon.log 为空（本轮开机尚未部署过插件）。")
+            print_device_extras(sh)
             return 0
         print_hook_summary(full_log)
+        print_device_extras(sh)
         tail = "\n".join(full_log.splitlines()[-20:])
         print("\n--- 最近日志 (tail 20) ---")
         print(tail)

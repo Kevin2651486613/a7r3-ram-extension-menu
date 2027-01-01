@@ -259,6 +259,18 @@ def install_libusb0_for_pid(
     if not WDI_SIMPLE_EXE.is_file():
         raise FileNotFoundError(f"缺少 Windows 驱动工具: {WDI_SIMPLE_EXE}")
 
+    # Fast path: already bound to libusb0 in a working state — skip install.
+    for d in list_sony_pnp_devices():
+        if (
+            d["present"]
+            and d.get("status_upper", str(d["status"]).upper()) == "OK"
+            and d["vid"] == vid
+            and d["pid"] == pid
+            and d["service_lower"] == "libusb0"
+        ):
+            print(f"[+] 0x{vid:04x}:0x{pid:04x} 已绑定临时 libusb-win32 驱动，跳过安装。")
+            return
+
     inf_name = f"a7r3_temp_{vid:04x}_{pid:04x}.inf"
     print(f"[*] 正在为 USB 设备 0x{vid:04x}:0x{pid:04x} 安装临时 libusb-win32 驱动...")
     with tempfile.TemporaryDirectory(prefix="a7r3_wdi_") as tmp_dir:
@@ -276,7 +288,7 @@ def install_libusb0_for_pid(
             "--name", device_name,
             "--inf", inf_name,
             "--dest", str(drv_dir),
-            "--timeout", "60000",
+            "--timeout", "25000",
             "--log", "0",
         ]
         res = subprocess.run(

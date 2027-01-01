@@ -1051,6 +1051,28 @@ static int wait_user_first_shot(unsigned *out_first_shots)
     return 0;
 }
 
+/* Integer micro-diopter estimate (1,000,000 / dist_mm) without __aeabi_uidiv.
+ * Returns 0 for invalid / infinity readings so open-loop fallback stays clean. */
+static unsigned fb_diopter_u(int dist_mm)
+{
+    unsigned d, lo, hi;
+    if (dist_mm <= 0 || dist_mm >= 0x1000000)
+        return 0u;
+    d = (unsigned)dist_mm;
+    if (d >= 1000000u)
+        return 1u;
+    lo = 0u;
+    hi = 1000001u;
+    while (lo + 1u < hi) {
+        unsigned mid = (lo + hi) >> 1;
+        if (mid * d <= 1000000u)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
 static int step_focus_pulse_settled(int spd, int dir, int *out_dist)
 {
     unsigned min_ms = (spd >= 6) ? 220u : ((spd == 5) ? 160u : 130u);
@@ -1119,6 +1141,7 @@ static void run_focus_bracket_sequence(void)
     int switched_mf = 0;
     int start_dist = 0;
     int last_dist = 0;
+    unsigned target_diopter_du = 0u;
     int dist_ever_changed = 0;
     int same_dist_streak = 0;
     int grouping_armed = 0;
@@ -1303,6 +1326,7 @@ static void run_focus_bracket_sequence(void)
             break;
 
         if (!is_around || shot > 0u) {
+            int pre_dist = last_dist;
             int cur_dist = last_dist;
             for (p = 0u; p < drive_pulses; p++) {
                 if (g_fb_cancel || g_fb_stop)
@@ -1318,6 +1342,39 @@ static void run_focus_bracket_sequence(void)
             if (sleep_cancellable_ms(100u))
                 break;
             cur_dist = g_get_focus_dist();
+            /* Closed-loop diopter-space trim (1/d): when a lens reports valid
+             * distance, lock the first step's diopter delta and top up at most
+             * 2 micro-pulses if a subsequent step falls short of 75%. Manual /
+             * third-party lenses reporting 0 automatically stay open-loop. */
+            if (pre_dist > 0 && pre_dist < 0x1000000 &&
+                cur_dist > 0 && cur_dist < 0x1000000 && cur_dist != pre_dist) {
+                unsigned d0 = fb_diopter_u(pre_dist);
+                unsigned d1 = fb_diopter_u(cur_dist);
+                unsigned du = (d0 > d1) ? (d0 - d1) : (d1 - d0);
+                if (target_diopter_du == 0u && du > 0u) {
+                    target_diopter_du = du;
+                    a7r3_log_hex("SDK_FB_DIOPTER_TGT=", (unsigned long)target_diopter_du);
+                } else if (target_diopter_du > 0u) {
+                    unsigned extra;
+                    for (extra = 0u; extra < 2u && !g_fb_cancel && !g_fb_stop; extra++) {
+                        unsigned threshold = (target_diopter_du * 3u) >> 2;
+                        if (du >= threshold)
+                            break;
+                        if (step_focus_pulse_settled(drive_spd, fwd_dir, &cur_dist) != 0)
+                            break;
+                        steps_moved++;
+                        if (is_around)
+                            center_net_pulses++;
+                        if (cur_dist > 0 && cur_dist < 0x1000000) {
+                            d1 = fb_diopter_u(cur_dist);
+                            du = (d0 > d1) ? (d0 - d1) : (d1 - d0);
+                        } else {
+                            break;
+                        }
+                    }
+                    a7r3_log_hex("SDK_FB_DIOPTER=", (unsigned long)du);
+                }
+            }
             a7r3_log_hex("SDK_FB_STEP_DIST=", (unsigned long)cur_dist);
             if (dist_ever_changed && cur_dist >= 0x1000000 && last_dist >= 0x1000000) {
                 hit_limit = 1;

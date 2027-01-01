@@ -17,8 +17,9 @@
 | 物理内存 `/dev/mem` | 相册回放 UYVY 3 槽环 | `0x3A800000` / `0x3AC00000` / `0x3B000000` | `1920×1080 UYVY`（行距 `3840 B`，每槽 `4 MB`）；当前槽由 VPH `0xF3441000` `+0x200/+0x500` 的 `+0x00` bit1 与 `+0x20` 基址（`& ~0xFFF`）指示 |
 | 物理内存 `/dev/mem` | 实时取景 UYVY 缓冲池 (`DMM type 0x00030700`, `ext 003f..0044`) | `0x240C5200 + k*0x000CB800` (`k=0..5`) | 实机实锤：6 槽地址池中 DMM 动态激活 4 槽（例如 `003f/40/43/44` 或 `0041..0044`），每槽 `0x000CB700`（`833,280 B`），含 3 级标准 UYVY 金字塔：`+0x000000` `640×426`（3:2 有效画面，行距 `1280 B`，容器 `640×480×2 = 0x096000 B`，尾部 `426..479` 行为粉色 `U/V≈175` 填充）；`+0x096000` `320×213`（3:2 半分辨率，行距 `640 B`，容器 `320×240×2 = 0x025800 B`；16:9 为 `320×180`，4:3 为 `320×240`）；`+0x0BB800` `160×106`（1/4 分辨率，`160×120×2` 容器） |
 | 物理内存 `/dev/mem` | 视频模式实时取景 UYVY 双缓冲 (`DMM type 0x80203264`, `ext 0017` SRAM) | `0xFE060000` / `0xFE07FE00` (`0x00044000`) | 实机实锤：视频模式下 `0x00030700` 停止写入，片上 SRAM 双槽活跃（每槽 `0x0001FE00` = `17 × 240 × 16 × 2 B`，17 个 16 行纵列条带转置布局的 UYVY `240×272`，由 `a7r3_lv_wave` 解包重采样至 `320×180`） |
-| 物理内存 `/dev/mem` | `VPH_CCM_PAGE_PA + 0x300` | `0xF3445300..0xF3445314` | CXD90045 VPH 输出 3×3 CCM MMIO（LCD 与 EVF 共用，11-bit Q2.9，`M_out = (M_rel × M_stock + 256) >> 9` 保留原厂标定，离线已核验，待实机测） |
-| 物理内存 `/dev/mem` | `VPH_DEV_PAGE_PA + 0xA8C` | `0x04399A8C` | RTOS 当前活动显示设备 ID（`av-cam.bin 0x7a0982`：`0/1/2 = Rear LCD / 待机`，`3/4 = OLED EVF`；仅 `dev <= 2` 时读写 VPH CCM） |
+| 物理内存 `/dev/mem` | `VPH_CCM_PAGE_PA + 0x300` / `+ 0x400` | `0xF3445300..0xF3445314` / `0xF3445400..0xF34454EC` | CXD90045 VPH 输出 3×3 Matrix A（11-bit 有符号 Q2.9、**列主序 Column-Major**、`[R,G,B]` 通道序，实机实锤）与 3×33 11-bit 1D Gamma LUT（`[R,G,B]` 通道序，每通道 17 字步长 20 字，偶节点 `[10:0]`、奇节点 `[26:16]`）；LCD 与 EVF 共用，由 RTOS `0x63A6F978 → 0x63A54AF0 → 0x63D6687C → 0x63A6F390/64C` 原生下发锁存 |
+| 物理内存 `/dev/mem` | `PANEL_TYPE` / `APPLIED_SRC_SEL` / `ACTIVE_SLOT` | `0x04397B94` / `0x04399A74` / `0x04399A8C` | 实机实锤：`0x04397B94` 为物理面板选择器（`0 = Rear LCD`，`1 = OLED EVF`）；`0x04399A8C` 为当前面板内显示槽位（`0 = 实时取景`，`4 = MENU/回放/USB`）；`0x04399A70` 为 `DIRTY_FLAG`，`0x04399A7C` 为 `SRC_SEL (0..15)`；在 `PANEL=0 && DIRTY=0` 时向 `0x04399A74` 写入 `(SRC_SEL==0)?1:0` 即可触发 RTOS 原生提交 |
+| 物理内存 `/dev/mem` | Rear LCD (`PANEL=0`) `.data` 源模板区 | `0x04628000..0x04630FFF` (36 KB) | 36 组 Rear LCD 独立源模板（Slot 0 常规 16 对 + 备用 16 对 + 固定 Slot 1..4 4 对；MTX `+0x2A..+0x3A` 9×`u16` Matrix A，LUT `+0x00/+0x50/+0xA0` 3×33×`u16`）；与 OLED EVF (`PANEL=1`) 模板区物理隔离，天然零 EVF 串扰 |
 
 > `/dev/mem` 必须以 `O_RDWR | O_SYNC`（ARM Linux `0x101002`）打开；系统调用号 `SYS_FUTEX = 240`，`FUTEX_WAIT_PRIV = 128`，`FUTEX_WAKE_PRIV = 129`。
 
@@ -56,6 +57,7 @@
 | `WidgetCmnAnimate::startAnimate` / `initAnimate` | GOT / Real (Thumb) | `init` GOT `0x0121aff8` / Real `0x003d6081`、`0x003d63b3` | `a7r3_perf_fix.c`（动画帧数位于 `self + 0x170`） |
 | `GEN_FlexItemMove::requestAnimation` | Real (Thumb) | `0x004085f9` | `a7r3_perf_fix.c`（动画帧数位于 `self + 0x170`） |
 | `GEN_GridList::reqScrollTo(dir)` / `reqScrollTo(iib)` / `setScrollAreaPos` | GOT / Real (Thumb) | `setArea` GOT `0x0121af24` / Real `0x003d6ae7`、`0x003d8dcb`、`0x003d756d` | `a7r3_perf_fix.c`（滚动插值系数 `fitInterpRate` 位于 `self + 0x364`） |
+| `UpmWrapper::GenerateId` / `SetDisableAutoPowerOff` / `ClearDisableAutoPowerOff` / `ReleaseId` | Real (Thumb) | `0x00c234af` / `0x00c2346d` / `0x00c23441` / `0x00c23499` | `a7r3_display_cal.c`（1/4 屏浮窗调色期间持有原生防休眠锁，退出或空闲 >3 分钟自动释放） |
 
 ---
 
@@ -460,6 +462,81 @@ A7R3 的自动白平衡与色彩控制（Color Control, `CC`）全部位于 `av-
   - `viewStlrec.uxc` SHA-256 指纹：`0x26` `372bb19f...945bb`（`2367` B）、`0x29` `62e66099...9d1d7`（`2318` B）、`0x2a` `6dce97a5...0ef5b`（`2452` B）。
   - `DISP` 布局资源 ID：Photo `0x02008026..0x0200802a`；Movie `0x0203a01d / 0x0203a01f / 0x0203a027 / 0x0203a029`。
 
+---
 
+## 17. USB 3.0 PC Remote PTP cRAW 直出（Phase 1C，`a7r3_ptp_raw.c` / `a7r3_dma.ko`）
 
+- **`libInfraUsbCmn.so`**（RW 段有 `0x8000` VA/file 偏移差，运行时以 RX 段基址计算）：
+  - `remotepc_desc_tbl`：`+0x1ad38`；指针链 `rpc_tbl+0x28 → cfg_ss+0x04 → intf_ss+0x04 → alt_ss+0x04 → eps_ss`。
+  - `eps_ss` 每项 `20 B`：端点地址位于 **`+0x00`**（`0x81` / `0x02` / `0x83`，非 `+0x02`），`sscomp` 指针位于 `+0x10`（原值指向只读 `+0x10bf0` / `+0x10bf4`，值为 `[00 00 00 00]`；运行时改写可写指针至 `{0x0f, 0, 0, 0}` 即 `bMaxBurst=15`）。
+- **`libptp.so` 4 个 `R_ARM_JUMP_SLOT`**：
+  - `PTPT_get_buffer`：`+0x27b8c`
+  - `PTPT_close`：`+0x27ed8`
+  - `PTPT_recv_data`：`+0x27fdc`
+  - `PTPT_send_data`：`+0x27fec`
+- **`libInfraPtpControl.so` 3 参数 ABI（Thumb 入口偏移，供延迟绑定兜底）**：
+  - `PTPT_close()`：`+0x2e21`
+  - `PTPT_get_buffer(cb)`：`+0x2e59`
+  - `PTPT_send_data(buf, len, cb)`：`+0x2ed1`（注意为 **3 参数**，非 ZV-E10 的 4 参数；回调 `cb(buf, status, 0)`）
+  - `PTPT_recv_data(buf, len, cb)`：`+0x2f21`（回调 `cb(buf, len, status)`）
+- **DMA330 辅助模块（`a7r3_dma.ko`）与菜单项**：
+  - 注册为 `misc` 字符设备（主设备号 `10`，动态次设备号从 `/proc/misc` 读取，节点 `/tmp_bt/a7r3_dma`）。
+  - 42MP ARW2 cRAW DDR1 队列步进 `0x02a00000`，有效帧长 `8000×5320 = 42,560,000 B`。
+  - 拓展菜单第 3 页第 5 行：`PROC_ID_EXT_PTP_RAW = 0x7f7e`（避免与 `PROC_ID_EXT_RADIAL_CFG = 0x7f75` 冲突），配置键 `ptp_raw`。
+
+## 18. 五轴防抖 Bonobo 60 Hz 三轴陀螺仪、加速度计与镜头元数据（`a7r3_gyro_log.c`）
+
+- **纯只读 `/dev/mem` 物理地址（`PA = av-cam VA - 0x60000000`）**：
+  - **16 槽 60.00 Hz 三轴陀螺仪环形缓冲**：`PA 0x0460C780`（`VA 0x6460C780`，由 `av-cam.bin` `0x63867f48` 周期写入）：
+    - `+0x00`（`u16 LE`）：当前写入槽位索引 `widx`（`0..15`，实机 1 kHz 测速精准 `60.00 Hz`）；
+    - `+0x08 + slot*20`：`+0x00` `gx`（`s16 LE`，来源 `BNB3 +0x2A`，Pitch 俯仰）、`+0x02` `gy`（`s16 LE`，来源 `BNB3 +0x2C`，Yaw 偏航）、`+0x04` `gz`（`s16 LE`，来源 `BNB3 +0x5C`，Roll 横滚）、`+0x06` `flen_mm`（`u16 LE`，由 `0x638bfbe4` 写入实时整毫米焦距，USB 休眠态为 `0`）。
+  - **Bonobo DSP1 活体数据包 `BNB1`**：`PA 0x040C35F0`（`VA 0x640C35F0`），`+0x5A / +0x5C / +0x5E`（`BE s16`）为 3 轴加速度计（`1g ≈ 16384`）。
+  - **实时镜头与视频元数据（用于自动填写 Gyroflow 读出时间与解析内参矩阵）**：
+    - `PA 0x046117AE`（`VA 0x646117AE`，`u16 LE`）：电子镜头实时焦距（单位 `0.1 mm`，如 `350 = 35.0 mm`）；
+    - `PA 0x04655C81`（`VA 0x64655C81`，由 `0x6384d3a8` 写入，以 `\0` 结尾的静态 ASCII `LensModel` 字符串，实机读出如 `"E 28-75mm F2.8-2.8"`，无指针解引用）；
+    - `PA 0x045F7FF0`（`cam_ctx`）：`+0x20` `mov_size_req`（`4 = 4K`，其他 = `1080p`）、`+0x24` `frate_req`、`+0x1E4` `eff_apsc`（`u8`，`0 = 全画幅`，非 `0 = Super35/APS-C`）、`+0x820` `steadyshot_info_movie`（`0 = 机身防抖关闭`，非 `0 = 开启`）、`+0x828` / `+0x810` `us_steadyshot_focal_length`（无触点手动镜头兜底焦距，单位 `mm`）。
+- **Gyroflow v1.3 标定参数与零手填预设（ILCE-7RM3 v3.10 实机 + Gyroflow v1.7.1 光流 3×3 交叉验证）**：
+  - 精确轴向：`orientation = yxz`；
+  - 物理刻度：Pitch/Yaw = `0.001200 rad/s/cnt`（`0.06875 °/s/cnt`，`±130 °/s`），Roll = `0.000394 rad/s/cnt`（`0.02257 °/s/cnt`，`±50 °/s`，`3.05×` 高增益）；统一折算写入 `.GCSV` 时 `gscale = 0.000100 rad/s/cnt`、`tscale = 0.000001`、`ascale = 0.00006104`，头部自带 `frame_readout_time`（4K 全幅 `24.5 ms` / 4K S35 `16.0 ms` / 1080p 全幅 `13.6 ms` / 1080p S35 `6.1 ms`）、`lens_model`、`focal_length`。
+  - 伴生预设：停录时同步在 `GYRO\Cxxxx.gyroflow` 写入解析针孔内参矩阵（`fx = fy = focal_mm / sensor_w_mm * video_w`，纯 32 位整型无 `libgcc` 除法）与自动同步参数；配置键 `"gyro_log"`（`PROC_ID_EXT_GYRO_LOG = 0x7f7f`），严格 `/dev/mmc` 守卫，不触碰 `PRIVATE\M4ROOT\CLIP` 数据库目录。
+
+---
+
+## 19. RAW 处理旁路（`a7r3_raw_overrides` / `a7r3_fl4.ko`）
+
+RTOS 端 `av-cam.bin`，基址 `0x635c6000`；物理地址 = 虚拟地址 − `0x60000000`。每项一个数据字节：
+
+| 位 | 名称 | 虚拟地址 | 物理地址 | 原厂值 | 旁路值 | 固件中的含义 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0x01` | PGA | `0x646435f5` | `0x046435f5` | `0x00` | `0x10` | 增益半字 `0x646435f4` 的高字节：`0` = 使用原厂 133/128，`0x1000` = 单位增益 |
+| `0x02` | Lim28 | `0x6466167b` | `0x0466167b` | `0x00` | `0x01` | 选项块 `+1`：跳过空间钳位（「吃星」）滤镜 |
+| `0x04` | SHD | `0x6466167d` | `0x0466167d` | `0x00` | `0x01` | 选项块 `+3`：跳过镜头阴影校正 |
+| `0x08` | LGA | `0x6466167a` | `0x0466167a` | `0x00` | `0x01` | 选项块 `+0`：跳过左右半幅增益 |
+| `0x10` | MXCM | `0x6435778c` | `0x0435778c` | `0x14` | `0x00` | PDAF 串扰校正描述符的模式数量；`0` = 无匹配模式 |
+
+- 选项块：`0x6466167a`，8 字节；每个任务开始时由 `0x639ba54c` 复制到 `0x6466166b`。GOT 槽位 `0x6472ea00`（源）、`0x6472c804`（副本）、`0x6472db80`（增益半字）。
+- 读取位置：Lim28 `0x639bb290`、SHD `0x639ba5d0`、LGA `0x639ba568`、PGA `0x63bce5c4`、MXCM `0x6398bf32`；MXCM 描述符构造函数 `0x6395c904`，由 `0x6398c594` 调用。
+- **不要改写 MXCM 的 Backup 记录 `0x3014d`（内存 `0x64338800`）**：它属于机身校准数据。本功能只读取它附近的强制开关 `0x64338890` 作为守卫。
+- 全部锚点字节与运行期守卫见 `src/kmod/a7r3_raw_ov_data.h`，此处不重复。
+- 内核控制字：`A7R3_LUT_FD_RAW_OV = 0x7E66`（`QUERY 0x100`、`CHECK 0x101`、`APPLY 0x200`、`RESTORE 0x300`）。返回实际掩码，或负的错误码：`-1` 权限、`-5` 回读失败且已回滚、`-14` 内存不可读、`-19` 固件不匹配、`-22` 命令无效、`-71` 守卫未通过、`-84` 出现未知值、`-117` 回滚也失败。
+- 菜单：`PROC_ID_EXT_RAWOV_SUBMENU..MXCM = 0x7f59..0x7f5f`，字符串 `0x7f010780..0x7f01078d`。
+- `viewUnified2.so`：打开页面时逐行读值并选中 `0x215162`；修改后只重读被编辑的行 `0x215e04 → 0x212c18`；`CmnViewSettingNode::setItemSelectedBySRNum(int)` 位于虚表 `+0xc0`，序号从 1 开始。
+
+---
+
+## 20. SA-AED 动物眼/鸟眼连拍跟踪增强（`a7r3_aed_boost.ko` v3）
+
+RTOS 端 `av-cam.bin`（基址 `0x635c6000`，`PA = VA - 0x60000000`），全部 6 个内联补丁位均位于 `.text`，**严禁改写 `AED_CFG` (`PA 0x04631E98` / `Backup.bin 0x00060000`)**；支持 `stop_machine` + `DCCMVAC/ICIALLUIS` + `on_each_cpu` 原子热插拔，`rmmod` 全字节对称还原原厂。
+
+| 补丁位 | `av-cam.bin` VA | 长度 | 所属函数 | 作用 |
+| --- | --- | --- | --- | --- |
+| Site 1 | `0x63D86BE0` | 24 B | `ResultCalculator::updateState (0x63D86B88)` | 修复原厂 `cur >= Tlow && cur > prev.score` 死代码：未锁态（`st1 != 2`）仍严格要求 `>= Thigh (0.80)` 零误锁，已锁态（`st1 == 2`）允许 `>= Tlow (0.4928)` 续锁 |
+| Site 2 | `0x63D86C78` | 6 B | `ResultCalculator::updateState` | `movs r6, #1` → `adds r6, r7, #1`（`7e 1c`），将已锁态 `Tlow..Thigh` 命中提升为 `st0 = 2`，驱动 `0x63AF4238` 正常刷新跟踪 ROI 与状态机 |
+| Site 3 | `0x63AF5428` | 18 B | `AedJobScheduler::execute (0x63AF5340)` | 已锁态由单 `1.5×` ROI + 1 背景废帧改为走多尺度跟踪提交路径（`mode=1, count=3` → `b.w #0x63af55e8`） |
+| Site 4 | `0x63D86892` | 4 B | `RegionProvider::make3ROI_FFC0 (0x63D86826)` | `movw r8, #0xffc0` → `#0xffd0`（`4f f6 d0 78`），使输出 `seq = 0xFFD0 / 0xFFD1` 通过 `0x63D86B56` 处 `(seq & 0xFFD0) == 0xFFD0` 的连拍 Staple 保持门控 |
+| Site 5 | `0x63D868D2` | 6 B | `RegionProvider::make3ROI_FFC0` | `cmp r7, #3` → `#2`（`02 2f`），每帧固定提交 **2 枚跟踪 ROI（`1.5×` + `2.0×`）**，匹配原厂双 tile DSP 算力预算（≤16.7 ms），完整维持 S1 实时取景 60 Hz 无拖滞 |
+| Site 6 | `0x63AF48A4` | 6 B | `ResultCalculator::calculate` | `cmp r3, #2` → `#0`（`00 2b`），将隐藏锁眼亮框确认帧数由 4 帧（360–750 ms）缩短为 2 帧（28–36 ms） |
+
+- 菜单：`Group 2: 拍摄功能增强` 第 2 页第 2 项（`PROC_ID_EXT_AED_BOOST = 0x7f99`，字符串 `0x7f010737..0x7f010738`，配置键 `aed_boost`，默认关闭）。
+- 模块搜索路径：优先读取 SD 卡 `A7R3EXT\AED_BST.KO`，不存在时回退读取纯内存 `/tmp_bt/a7r3_aed_boost.ko`。
 

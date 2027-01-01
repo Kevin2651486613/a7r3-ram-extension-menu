@@ -254,8 +254,9 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 ## 13. 机背屏幕校色 (`a7r3_display_cal.c`)
 
 - 写入 CXD90045 **VPH 输出端 3×3 CCM** MMIO（机背 LCD 与 OLED EVF 共用），**仅作用于机背屏**：通过读取 RTOS RAM 中当前活动显示设备编号，`dev >= 3`（EVF）一律跳过。
-- **7 轴手动调节**：`色温 / 色调 / 饱和度 / 色相 / R / G / B` 各 `-10..+10`，在用户态合成为 Q2.9 定点 CCM；另有 6 档预设（原厂 / 去绿 / 暖 / 冷 / 鲜艳 / 手动自定义）。
-- **实时浮窗与对比**：复用 `a7r3_fb_panel_*` 的 1/4 屏侧边栏，`Fn` 一键对比原厂（恢复单位矩阵），字模来自 `tools/gen_dcal_font.py`。
+- **15 轴手动调节（两页）**：基础 7 轴（`色温/色调/饱和度/色相/R/G/B 增益`，各 `-30..+30`，合成 Q2.9 CCM，饱和度/色相亮度保持、灰轴行和 512）；TONE 页 8 轴（主伽马、对比度、亮度、黑位、白位、R/G/B 分通道伽马），通过 `a7r3_display_cal_math.h` 的纯整数 Q16 log2/exp2 查表实现 `u^e`、S 曲线与黑/白电平，逐点重映射 VPH 3×33 Gamma LUT（`0xF3445400`，同页 `reg+0x40`，每 bank 17 word，偶节点 bits[10:0]、奇节点 bits[26:16]）。VPH 输出端没有逐像素 3D-LUT/HSL 分色单元，故不提供 8 色相带独立分色；另有 6 档预设。
+- **快照与恢复**：`/tmp_bt/vph_lcd_stock3.bin`（`VPH3`：magic + 6 CCM word + 57 LUT word），兼容读取旧 `VPH2`（仅 CCM，首次机背 LCD 活跃时补抓 LUT）；仅 `dev<=2` 写入，EVF 跳过；`tick` 同时校验 CCM 与 51 个 LUT bank word 并被原厂改写时重写；原厂预设/对比/移除时同时还原 CCM 与 LUT。
+- **实时浮窗与对比**：复用 `a7r3_fb_panel_*` 的 1/4 屏侧边栏，2 页（`BASIC/TONE`，每页最多 8 行，`UP` 到顶进入页签行后 `LEFT/RIGHT` 切页），`Fn` 一键对比原厂（恢复 CCM+LUT 原厂值），字模来自 `tools/gen_dcal_font.py`。
 - **SD 持久化**：`a7r3_shutter_sfx_write_sd_file` 在 `/dev/mmc` 守卫下写入统一配置 `A7R3EXT\CONFIG.CFG`（FAT32 `pf2_*` / exFAT `mcmn_drv_tntfs_*`，由 `a7r3_config.c` 管理），启动时自动读取；找不到时回退读取旧版 `A7R3EXT\DCAL.CFG` 迁移。仅写 SD 卡，不写机内 Flash。
 
 ## 14. 包围对焦 (`a7r3_focus_bracket.c` / `a7r3_focus_bracket_view.c`)
@@ -285,8 +286,78 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
 
 ## 18. 固化入口与 SD 卡部署 (`tools/export_sd_pack.py`)
 
-`export_sd_pack.py --clean` 生成可直接拷贝到卡根目录的 `sd_card/`（已 gitignore）：`A7R3EXT/PLUGIN.SO`、`A7R3EXT/FL4.KO`、`A7R3EXT/LUT_PRB.KO`、`A7R3EXT/DUALHUD.BIN`、`A7R3EXT/DUALHUD2.BIN`、`A7R3EXT/README.txt`、`LUT/default-18.bin`。固化入口由用户**开机后手动触发注入**，不会开机自动执行，因此无开机死循环风险。同一 `demo_native_tab7_ram.so` 同时支持 USB 注入与 SD 自加载（成功时弹出 `"EXT LOADED"` 提示）。
+`export_sd_pack.py --clean` 生成可直接拷贝到卡根目录的 `sd_card/`（已 gitignore，发货包通过白名单跟踪）：`A7R3EXT/PLUGIN.SO`、`A7R3EXT/FL4.KO`、`A7R3EXT/LUT_PRB.KO`、`A7R3EXT/A7R3_DMA.KO`、`A7R3EXT/DUALHUD.BIN`、`A7R3EXT/DUALHUD2.BIN`、`A7R3EXT/README.txt`、`LUT/default-18.bin`。固化入口由用户**开机后手动触发注入**，不会开机自动执行，因此无开机死循环风险。同一 `demo_native_tab7_ram.so` 同时支持 USB 注入与 SD 自加载（成功时弹出 `"EXT LOADED"` 提示）。
 
 ## 19. 主循环与初始化顺序 (`src/entries/demo_native_tab7.c`)
 
-`demo_native_tab7_ram.so` 构造函数拉起 `native_tab7_worker`，安装顺序：`fb ioctl + VDF 钩子 → input → pb_focus → pb_wave → lv_wave → audio_pos → disp_state → ai_bridge（实验性）→ shutter_sfx → dual_hud（独占 getResID 并转发 disp_state_on_res）→ menu_touch → gesture → frame_mask → kmod_ensure_fl4（必须在 shutter_sfx 之后、lut 之前）→ lut → bulb14 → aspect43 → staple_track → wifi5g → focus_bracket → video_mod → display_cal → perf_fix → rear_lcd60 → lut_view → focus_bracket_view → long_exp → ev_dial → radial_menu → native_tab7`（成功后 `config_load_and_apply`）。主循环按周期调用各模块 `tick`（`display_cal` + `config` 每 150 ms、`pb_wave` 每 100 ms，其余每轮：`gesture` / `menu_touch` / `pb_focus` / `lv_wave` / `radial_menu` / `frame_mask` / `lut_view` / `display_cal_view` / `focus_bracket_view` / `long_exp` / `ev_dial`），并同步 `audio_pos_set_moved(lv_wave != OFF)`。卸载按相反顺序还原全部 GOT / `vptr` / COW 页与显存。
+`demo_native_tab7_ram.so` 构造函数拉起 `native_tab7_worker`，安装顺序：`fb ioctl + VDF 钩子 → input → pb_focus → pb_wave → lv_wave → audio_pos → disp_state → ai_bridge（实验性）→ shutter_sfx → dual_hud（独占 getResID 并转发 disp_state_on_res）→ menu_touch → gesture → frame_mask → kmod_ensure_fl4（必须在 shutter_sfx 之后、lut 之前）→ lut → bulb14 → raw_overrides → aspect43 → staple_track → liro → gyro_log → wifi5g → focus_bracket → video_mod → display_cal → perf_fix → rear_lcd60 → lut_view → focus_bracket_view → long_exp → ev_dial → dexp → wb_ext → ptp_raw → radial_menu → native_tab7`（成功后 `config_load_and_apply`）。主循环按周期调用各模块 `tick`（`display_cal` + `config` 每 150 ms、`pb_wave` 每 100 ms，其余每轮：`gesture` / `menu_touch` / `pb_focus` / `lv_wave` / `radial_menu` / `frame_mask` / `lut_view` / `display_cal_view` / `focus_bracket_view` / `long_exp` / `liro` / `ev_dial` / `dexp` / `wb_ext` / `ptp_raw`），并同步 `audio_pos_set_moved(lv_wave != OFF)`。卸载按相反顺序还原全部 GOT / `vptr` / COW 页与显存。
+
+## 20. USB 3.0 PC Remote cRAW 直出 (`a7r3_ptp_raw.c` / `a7r3_kmod_ensure_dma`)
+
+- **开关与持久化**：位于拓展菜单第 3 页第 5 行 **「USB RAW直出」**（`PROC_ID_EXT_PTP_RAW = 0x7f7e`，配置键 `ptp_raw`，**默认关闭**，避免干扰原厂 PC 遥控 / Imaging Edge / 服务模式）。
+- **按需加载 `a7r3_dma.ko`**：开启时由 `a7r3_kmod_ensure_dma()` 从 SD 卡 `A7R3EXT\A7R3_DMA.KO`（`prebuilt/a7r3_dma.ko`）纯 RAM `init_module` 加载；因 `a7r3_dma` 为 `misc` 设备（主设备号 `10`），函数解析 `/proc/misc` 获取动态次设备号并自动 `mknod /tmp_bt/a7r3_dma`。
+- **零额外动态依赖**：`a7r3_ptp_raw.c` 直接复用 `a7r3_mod_base()` 和 `libInfraPtpControl.so` 的已验证偏移，不引入 `libdl.so.2` 的 `VERNEED`，保持最终 `PLUGIN.SO` 仅依赖 `memcpy` 与 `pthread_create`。
+- **协议与性能**（详见 `experiments/phase1c_ptp_raw/ACCEPTANCE.md`）：修改 `libInfraUsbCmn.so` `remotepc_desc_tbl` Bulk EP `0x81`/`0x02` `bMaxBurst=15` 并钩 `libptp.so` 4 个 GOT 槽位，支持 `0x9F01 INFO`、`0x9F02 BENCH`（`395.15 MB/s`）、`0x9F03 PULL_PA`（`1 MiB×2` 双缓冲，峰值 `323.31 MB/s`）、`0x9F04 SLOTS`、`0x9F05 FAST_DRAIN`（零传输清 `0xffffc001` 队列，89 张连拍 0 漏帧）；关闭或卸载时对称还原 GOT 与 `sscomp` 指针。
+- **PC 端工具**：`tools/pc_ptp_raw.py` 与 `tools/arw_dng.py`；临时桌面 GUI 保留在 `experiments/phase1c_ptp_raw/dist/A7R3_PTP_Raw_GUI.exe`（Release 打包来源，不入库）。
+
+## 21. Gyroflow 60 Hz 陀螺仪伴随日志 (`a7r3_gyro_log.c`)
+
+- **零 Hook 独立只读采集线程**：不修改任何索尼代码段、GOT 或虚表，仅以 `O_RDONLY` + `PROT_READ` 映射 `PA 0x0460C780`（Bonobo 16 槽 60.00 Hz 三轴陀螺仪环）与 `PA 0x040C35F0`（`BNB1` 三轴加速度计）；开关关闭时线程经 `futex_wait` 挂起（零 CPU、零录音缓冲内存）。
+- **录像监听与防首尾裁切**：复用 `viewUnified2.so` `WrapperSettingUtil::isMovieRecording` + `m00b` 录影状态机，开启后按需映射匿名内存缓冲（最高 30 分钟），提供 **0.50 s 预录 + 0.50 s 后录** 与静止态动态零偏跟踪（Q8 定点，零浮点/零 `libgcc` 除法）。
+- **SD 卡同名落盘与零手填预设**：停录后扫描 `PRIVATE\M4ROOT\CLIP\Cxxxx.MP4` 获取最新编号，并结合只读读取的实时镜头名（`PA 0x04655C81`）、0.1 mm 焦距（`PA 0x046117AE`）及 `cam_ctx`（`PA 0x045F7FF0` 分辨率 / FF-Super35 / IBIS 状态），经严格 `/dev/mmc` 守卫的 `libInfraFsys.so` / `libInfraMediaCommon.so` 接口流式写入 `GYRO\Cxxxx.GCSV`（标准 Gyroflow IMU LOG v1.3，`orientation=yxz`）与伴生预设 `GYRO\Cxxxx.gyroflow`（含精准果冻读出时间与解析针孔内参矩阵）；接入 `A7R3EXT\CONFIG.CFG`（键 `gyro_log`）。
+
+## 22. v3.6.0 新增模块与统一 ID 分配
+
+- **`a7r3_ftp_sync.c`**：后台自动 FTP (PASV) 上传器，采用常驻读卡线程 + `2×128KB` 乒乓双缓冲，每块读完即释放 `/dev/mmc` 设备锁以避免阻塞原生 UI/快门；复用控制连接；按盘符维护 DCF 高水位线 `g_base_hwm[26]` 实现开机 `Q:0` 基线归零。
+- **`a7r3_vis_trig.c`**（PR #33）：拍照模式视觉自动抓拍（雷电/烟花 + 运动检测 beta）。
+- **`a7r3_display_cal.c` v2.1**（PR #30）：VPH `3×33` Gamma LUT + 15 轴校色，保留 `A7R3_DCAL_PRESET_RED` 天文红屏预设。
+- **`src/core/a7r3_i18n.{c,h}` + `a7r3_draw_latin4.{c,h}`**（PR #34）：单二进制运行时 EN/ZH 切换与 Source Sans Pro OFL-1.1 4-bit Latin 图集；`A7R3_TR(zh, en)` 宏已适配运行时语言查询。
+- **`v3.6.0` 统一 ID 段（`141 unique PROC_ID`、`355 unique STR_SYN`、0 冲突）**：
+  - `PROC_ID_EXT_UI_LANG = 0x7f58`、`GYRO_LOG = 0x7f7f`、`LAEA5 = 0x7f80`、`PIXEL_BIN = 0x7f81`、`VERSION.. = 0x7f82..0x7f86`、`FTP_* = 0x7f87..0x7f8f`、`VIS_TRIG_* = 0x7f90..0x7f93`、`DCAL_OPEN_TONE/BASIC = 0x7f94..0x7f95`
+  - `STR_SYN_LANG_* = 0x7f010702..`、`GYRO_LOG = 0x7f010710..`、`FTP_* = 0x7f010720..0x7f010730`、`LAEA5/PBIN/VER = 0x7f010740..0x7f010749`、`VTRIG_* = 0x7f010750..0x7f010762`、`DCAL_OPEN_* = 0x7f010770..0x7f010773`
+- **`a7r3_fb.c` 示波器层级**：`g_ov_slot` 仅在 `g_panel_on` 时退化为透明洞写路径，其余情况始终高速覆写（压在取景参考线之上），并通过 `ov_rects_overlap()` 在重叠时触发 `g_wb_slot`/`g_wb_hud_slot`/`g_ftp_hud_slot` 重绘于顶层。
+
+## 23. v3.6.1 回放等比双指缩放与弹窗触控标定
+
+- **`libObj+0x14bfb8` 18 字节 `zoom_scale` 钩子**（`src/modules/a7r3_pb_focus.c`，详见 `re_notes/PB-ZOOM-SCALE-V310.md`）：
+  - 以 `mmap(PROT_READ|PROT_WRITE|PROT_EXEC)` 分配 4 KB trampoline 页，复制原函数前 16 字节无 PC 相对指令，在 `libObj+0x14bfb8` 写入 8 字节 ARM Thumb-2 绝对跳转指向 ARM `naked` stub（完整拷贝栈上 64 字节参数块 + 保留 `r0..r3`）。
+  - **关键机制**：始终原样放行索尼 `0x102` 模式（实机证实强改 `0x102=0` 会使 `reference` 保持为 `0` 并禁用原生 60fps 拖动），仅在原函数返回后按需改写 `index` / `current` / `first` / `saved = 0`（按 `1.1^index` 档位对齐，零 `__aeabi_uldivmod` 依赖）。
+  - **无锁标量通信**：`g_zs_reading` 发布 `(maximum << 16) | current`，`a7r3_gesture.c` 使用二分查找实现无除法等比缩放 `goal = base * span / gap`（`32ms` 冷却、`14px` 灵敏进入门限、`<= 0.95×` 干净退出）。
+  - 架构思路致谢 [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)（`experimental/gallery_touch_fw200/scale.h` 与 `pinch.h`，清洁室重写实现）。
+- **`ViewDeleteThis4Single` 懒加载挂钩**（`viewUnified5.so`，详见 `re_notes/PB-DEL-PAN-V310.md`）：挂钩 `vptr[8/9/54/57/59]` 精准跟踪删除确认弹窗开闭状态，`a7r3_menu_touch.c` 仅在弹窗打开时响应 `删除`（`x=[134..505], y=[162..218]`）、`取消`（`x=[134..505], y=[229..284]`）与框外取消。
+- **640×480 实机抓帧标定**：主菜单/二级菜单 `MENU ↩` 返回热区 `x=[530..640], y=[430..480]`；二级弹窗内容框外任意区域（`x<66 || x>575 || y<25 || y>411`）点击返回。
+
+## 24. RAW 处理旁路 (`a7r3_raw_overrides.c` / `src/kmod/a7r3_raw_ov_data.h`)
+
+天文摄影用：让固件跳过 5 项写入 RAW 的处理。每项对应 `av-cam.bin` 的**一个数据字节**，不改任何代码。地址与取值见 [FIRMWARE_OFFSETS_V310.md](FIRMWARE_OFFSETS_V310.md) 第 19 节，使用方法见 [OPERATION_MANUAL.md](OPERATION_MANUAL.md) §7.7。
+
+- **内核接口**：`a7r3_fl4.ko` 控制字 `A7R3_LUT_FD_RAW_OV = 0x7E66`。命令是放在 `count` 中的标量，`buf` 从不读取：`QUERY 0x100`、`CHECK 0x101`、`APPLY 0x200 | 目标掩码`、`RESTORE 0x300 | 要恢复的位`。掩码位为 1 表示该项已旁路。`APPLY` / `RESTORE` 需要 `CAP_SYS_ADMIN`。
+- **写入流程**：在 `stop_machine()` 内完成检查与写入；每个字节写入前后都清理并失效缓存行，再从内存回读。开启顺序为 PGA → Lim28 → SHD → LGA → MXCM，恢复顺序相反。回读不符时回滚到切换前的状态。
+- **Fail-Closed**：
+  - 17 处固件锚点（GOT 指针、读取这些字节的代码、MXCM 描述符的构造代码）必须全部匹配，否则什么都不写。
+  - 每个字节必须正好是「原厂值」或「旁路值」；出现其他值时拒绝开启，且不改动该字节。
+  - 开启前还要检查 11 组运行期守卫（服务模式选择、相邻字节、增益记录等）。守卫不会阻止恢复原厂。
+  - MXCM 描述符在运行期才构造，因此同时比对其余 31 字节，避免把尚未构造（全 0）误认为「已旁路」。
+- **用户态**：不保存期望值，菜单显示的始终是内核读到的实际状态（同一屏内缓存 250 ms）。关机会让这 5 个字节回到原厂值，而菜单可能仍在内存中，所以不能相信旧值。设置**有意不写入** `CONFIG.CFG`，避免用户在不知情时拍下改变了处理方式的 RAW。
+- **菜单行同步**：「全部旁路」与单项会互相影响，但原厂菜单在修改后只重读被编辑的那一行。因此每次切换后，`rawov_sync_rows()` 用原厂打开页面时使用的 `CmnViewSettingNode::setItemSelectedBySRNum`（虚表 `+0xc0`）为六行选中正确的选项。
+- **还原**：「恢复全部默认设置」与 `quit` 都执行 `RESTORE | 0x1f`；卸载成功时日志为 `SDK_RAW_OV_RESTORED=0x1`。
+- **只读探针**：`a7r3_lut_probe.ko` 现在核对 28 处（原有 10 处、17 处锚点、1 项 5 字节可读性检查），并打印 `RAWOV_LIVE pga=.. lim28=.. shd=.. lga=.. mxcm=..`。
+
+## 25. v3.7.0 ~ v3.7.2 对焦区域限制、纯 RAM AED 切换器、稳定性与 B 门 14-bit 修复
+
+- **对焦区域限制（`src/modules/a7r3_af_limit.{h,c}`）**：
+  - 挂钩 `CautionConfig.so` 三个 `CmnViewSettingNode*::getSubNodes` 虚表槽位（`vtable + 0xF8`：`0x00928218` / `0x00910C50` / `0x009176D8`），通过 `child->properties`（偏移 `+0x0C`）识别克隆节点并按 14-bit `g_mask`（`0x3FFF`）实时过滤。
+  - 使用原生 RGBA4444（alpha 在 bits 3..0）+ `a7r3_fb_overlay_set_fast()` 渲染 `608×304` 弹窗，标题/按钮默认使用内置 4-bit 抗锯齿中文位图（EN 模式回退 ASCII），`af_limit.mask` 接入 `CONFIG.CFG`。
+  - `a7r3_input.c` 为其提供独立触摸回调槽位 `g_af_limit_touch_cb`（避免覆盖 `a7r3_pb_wave.c` 占用的 `g_touch_intercept_cb`），并在 `a7r3_af_limit_tick()` 中对 `/CautionConfig.so` 执行 1000 ms 懒加载重试。
+- **纯 RAM AED 模型切换器（`src/modules/a7r3_aed_switcher.{h,c}`）**：
+  - 复用 `a7r3_lut.c` 已验证的 PrFILE2（`0x0002033d` / `0x00020531`）与 TNTFS（`0x0001a2b1` / `0x0001a471` / `0x0001a3b5`）目录枚举，自动扫描 `E:`/`F:` 卡 `A7R3EXT\MODELS\*.bin`（最多 12 个，去重并跳过 `/dev/nflash*` 与目录）。
+  - 菜单项 `0` 为手动 **「扫描 SD 卡模型」**（实时更新 `g_p4_nodes[3].count = 2 + n`），项 `1` 为原厂，项 `2..13` 为动态模型。
+  - 切换时采用原子两阶段：写入 `/tmp_bt/sa_aed_next.bin` → 校验 `1,080,708 B` 与 `sum32LE` → `umount2(MNT_DETACH)` → `rename(38)` 覆盖 `/tmp_bt/sa_aed_active.bin` → `mount(MS_BIND)` 至 `/usr/sabin/sa_aed.bin`（零 Flash 写入，稳态最多 1 份 `~1.03 MB`）。
+- **共享互斥 `.bss` 与懒钩子限频（`v3.7.1`）**：
+  - 在 `a7r3_fb.{h,c}` 提供仅由主工作线程串行访问的共享缓冲 `a7r3_fb_shared_modal[640*480]`（`af_limit` / `radial_menu` 共用）、`a7r3_fb_shared_wave_img` 与 `a7r3_fb_shared_wave_cnt`（`lv_wave` / `pb_wave` 共用），削减 `.bss` 约 **`1.13 MB`**。
+  - `a7r3_pb_focus.c` 对 `pbz_try_hook_vu3()` / `pbz_try_hook_vu5()` 增加 **1000 ms 限频**；`a7r3_lv_wave.c` 的 `lv_vw_install_all()` 同次重试内缓存 `vu7`/`vu4` 基址，消除无意义的 `/proc/self/maps` 高频读取。
+- **B 门 14-bit 原位干净放行（`v3.7.2`）**：
+  - 经实机 `b14diag`/`b14tx` 与未压缩 ARW 位深验证，`v3.6.0`~`v3.7.1` 的方案 A 钩子（`0x6390b932`）因提前改写 `0x0b → 0x37` 导致 `0x6390b998` 尾部不命中、漏写 `[r4+0x9ac]=1` 且改变 `[784]`，使 B 门与普通 M 档均降级为 12-bit。
+  - `a7r3_fl4.ko` 与独立 `a7r3_bulb14.ko` 已统一替换为 `0x6390bafe` 处的 2 处原位放行（`0x6390bb14: nop`、`0x6390bb56: movs r3,#0; nop`），完整保留原厂 `[G2+0x34]/[G+0x78]` 守卫、`[r4+0x9ac]=1` 与 `[r4+0x76c]` 同步，绝不读取 `[r4+0x1b8]`；`bulb14_probe_live()` 同时兼容识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁。
+- **内核模块写入回读校验与对称回滚加固（`d5c0b56`）**：
+  - 补齐 `a7r3_fl4.c` `do_aspect43_toggle()`（`A7R3_SA_ASPECT_HW_VA` 与 `bc[]`）与 `a7r3_laea5_af.c` `do_apply()`（`g_patches[]`、`CMD3D_VA`/`CMD5A_VA` 与 `CAPS_4D49E[8..9]`）的刷 cache、回读校验与失败对称回滚，使全部生产 `.ko` 模块达到一致的 `stop_machine` 安全基线。

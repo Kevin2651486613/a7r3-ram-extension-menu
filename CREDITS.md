@@ -13,6 +13,7 @@
 | `tools/vendor/pmca/` | [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) (`ma1co`) | **MIT** | 按最小闭包精简内置的 USB Service Mode 握手、Senser 终端与 `/tmp_bt` 文件读写子集（去除 APK/商店/固件/TLS 等无关模块）；详见 [tools/vendor/pmca/README.md](tools/vendor/pmca/README.md) 与 [LICENSE-MIT.txt](tools/vendor/pmca/LICENSE-MIT.txt) |
 | `tools/win_driver/wdi-simple.exe` | [pbatard/libwdi](https://github.com/pbatard/libwdi) (`v1.5.1`) & [mcuee/libusb-win32](https://github.com/mcuee/libusb-win32) (`v1.4.0.0`) | **LGPL-3.0** / **GPL-3.0** | Windows 端独立子进程命令行工具，用于为相连 Sony 相机临时安装 `libusb0` 并在注入完成后通过 `pnputil` 卸载还原；详见 [tools/win_driver/README.md](tools/win_driver/README.md) 与 [LICENSE-LGPL-3.0.txt](tools/win_driver/LICENSE-LGPL-3.0.txt) |
 | `prebuilt/default-18.bin` | `dino2048/ZV-E10-Custom-LUT` (`dino2048`) | **MIT** | 内置 18 组默认 `ZVLOOK01` 胶片/风格色彩包（仅含公开数学 LUT 参数），保留上游 MIT 许可声明于 [prebuilt/LICENSE-default-18-MIT.txt](prebuilt/LICENSE-default-18-MIT.txt) |
+| `src/core/a7r3_latin4_font.h` | [adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans) (**Adobe Source Sans Pro**, Paul D. Hunt / Adobe) | **SIL Open Font License 1.1 (OFL-1.1)** | 仅随仓库分发经 `tools/gen_latin4_atlas.py`（FreeType 2.13.3）光栅化并打包的 4-bit 英文/ASCII 点阵图集（`Regular` / `Semibold` / `Bold`，`U+0020`–`U+007E` + `U+00B1`）；原始 `.otf` 字体文件**不**随仓库分发；遵循 SIL OFL 1.1 保留作者归属与许可说明（不含 Reserved Font Name 冲突，独立于主工程源码协议，不将其作为源码重授权） |
 
 ---
 
@@ -46,6 +47,7 @@
 | [nolan2628/ZVE10-Plugin](https://github.com/nolan2628/ZVE10-Plugin) | nolan2628 | `ZPLOOK01`（`.zplook`）多风格滤镜包格式（最多 64 组 LUT）、高光/阴影微调、10%～200% 强度、矩阵连乘保护与单色保护思路参考（本仓库为 A7R3 v3.10 双 Bank ABI v2 纯内存清洁室适配重写实现，未拷贝其代码，亦未随仓库分发其风格包） |
 | [Bigrabbit057/sony-a7r3-creative-studio](https://github.com/Bigrabbit057/sony-a7r3-creative-studio) | Bigrabbit057 | A7R3 双显 HUD 布局思路、显存结构、Service Mode 交互与固件研究（上游为 GPLv3；本仓库相关钩子与 `gen_dual_hud_payload.py` 均为清洁室原创实现，未复用其代码） |
 | [PCIEARIA/A6400-Extra-Menu](https://github.com/PCIEARIA/A6400-Extra-Menu) | PCIEARIA | CXD90045 同代机身功能架构与体验参考，包含 VPH 3×3 CCM 机背屏校色方向、UI 60fps 帧步长与列表滚动加速思路、实时 LUT 浮窗交互对比（本仓库 A7R3 v3.10 实现均基于实机逆向偏移与纯 GOT / 纯内存清洁室重写，不复用 `.text` 补丁方案） |
+| [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) (`PolyForm NC 1.0.0`) | waisiwei17 | `experimental/gallery_touch_fw200/scale.h` 与 `pinch.h` 回放双指缩放架构思路参考：保留原厂 `0x102` 模式以维持 `reference` 像素基准与 60fps 原生单指拖动、在渲染/效果层 18 字节 `zoom_scale` 记录处仅改写 `index`/`current`/`first`/`saved` 并按 `1.1^index` 对齐波轮档位、以及按指间距离等比缩放（`base * span / gap`）公式（本仓库 A7R3 v3.10 `libObj+0x14bfb8` 钩子与 `a7r3_gesture.c` 均为清洁室原创重写实现，未拷贝任何上游代码） |
 | [ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research) | ivica00 | BIONZ X / CXD90045 视频编码管线、`Imola` HEVC/AVC 参数表结构与前端 8-bit YC 硬件限制研究参考 |
 | [Derek2011cc/A7M3-Firmware-QEMU-Boot-Experiment](https://github.com/Derek2011cc/A7M3-Firmware-QEMU-Boot-Experiment) / [a7m3-QEMU-shell](https://github.com/Derek2011cc/a7m3-QEMU-shell) / [a7m3-connect-shell](https://github.com/Derek2011cc/a7m3-connect-shell) | Derek2011cc | Sony ARM 固件 QEMU 仿真环境、2D 光栅与真机 Shell 连接/内存注入方法论 |
 | [chocotan/a7c2-qemu](https://github.com/chocotan/a7c2-qemu) / [a7m3-qemu](https://github.com/chocotan/a7m3-qemu) / [zve10-qemu](https://github.com/chocotan/zve10-qemu) | chocotan | Sony 相机 QEMU 调试、原生菜单设置树与 OSD 渲染探索经验 |
@@ -57,7 +59,12 @@
 ### 社区 PR 贡献致谢
 
 - **`YN-error`**：提交上游 PR #5（修复屏蔽 EV 拨盘时伪造 `0,0` 事件导致的菜单连跳两行与意外退回取景问题）；
-- **`JamesJiang97`（Jiang Zhongqing）**：提交上游 PR #6 / #7（修复 Clang 12+ `--ld-path=` 链接参数与缺少 `libkeystone` 原生库时的离线检测提示）。
+- **`JamesJiang97`（Jiang Zhongqing）**：提交上游 PR #6 / #7（修复 Clang 12+ `--ld-path=` 链接参数与缺少 `libkeystone` 原生库时的离线检测提示）；
+- **`cautious233`**：提交 PR #19（macOS USB 抓包桥接工具 `tools/macos/`）；
+- **`Hxxx8873`**：提交 PR #28（macOS 原生 Apple Silicon 图形化一键注入 App v2.5.0 `macos/`）；
+- **`W3141592`**：提交 PR #30（`display_cal v2.1` Gamma LUT + 15 轴机背屏校色）；
+- **`xiaojian94xiaojian`（J lin）**：提交 PR #33（拍照模式视觉自动抓拍：雷电/烟花 + 运动检测 beta）；
+- **`HumamKhelili`**：提交 PR #34（单二进制运行时中英文切换 + 共享 4-bit Latin 矢量字库，取代 PR #17）。
 
 向以上所有作者、PR 贡献者与 Sony 开源逆向社区致以诚挚感谢。
 

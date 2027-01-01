@@ -1,37 +1,26 @@
 # α7R III 纯 RAM 拓展菜单操作手册（拓展功能部分）
 
 > 适用工程：`Kevin2651486613/a7r3-ram-extension-menu`
-> 适用分支与源码版本：`main`，提交 `4bbe66beaac543e783c87aacf88e059051230183`
-> （`chore(prebuilt): sync demo_native_tab7_ram.so, sd_card and README for real-time Live-View scopes`，2026-12-15；功能源码来自上一提交 `422e2a4 feat(lv-wave,fb)`，本提交把预编译 `.so` 同步到含实时取景示波器的版本）
+> 适用分支与源码版本：`main`，Release **`v3.7.2`**（2027-01-01，修复 B 门真 14-bit 原位 2 处放行、加固 `aspect43`/`laea5_af` 写入回读回滚，并升级 AED 模型切换器为动态 SD 扫描与原子暂存）
 > 适用相机：Sony α7R III（ILCE-7RM3），**仅固件 v3.10**
-> 本手册依据 2026-12-15 同步后的 `main` 源码与预编译文件编写，重点说明机内「拓展菜单」中添加的拓展功能：入口、选项、操作步骤、生效条件、常见置灰原因与恢复方法。注入工具链的细节见 [`../README.md`](../README.md) 与 [`TOOLS_AND_BUILD.md`](TOOLS_AND_BUILD.md)；架构原理见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。另有面向普通用户的《小白版手册》[`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md)，只讲功能怎么用。
+> 本手册重点说明机内「拓展菜单」中添加的拓展功能：入口、选项、操作步骤、生效条件、常见置灰原因与恢复方法。注入工具链的细节见 [`../README.md`](../README.md) 与 [`TOOLS_AND_BUILD.md`](TOOLS_AND_BUILD.md)；架构原理见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。另有面向普通用户的《小白版手册》[`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md)，只讲功能怎么用。
 
 ---
 
-## 0. 版本说明（2026-12-15 同步后核对）
+## 0. 版本说明（v3.7.2 · 2027-01-01）
 
-### 0.1 预编译 `.so` 已同步实时取景示波器
+### 0.1 预编译 `.so` 与 `.ko`（`main` 当前产物）
 
-以 `main` 源码为准，第 4 页第一项是新增的 **实时取景示波器**（`PROC_ID_EXT_LV_WAVE = 0x7f4b`，源码 `src/modules/a7r3_native_tab7.c` 的 `g_p4_nodes[0]`）。
+`v3.7.2` Release 已包含全部 33 项功能与 14-bit B 门原位修复；当前 `main` 主分支另含 `aspect43`/`laea5_af` 回读回滚加固与动态 AED 模型扫描器（含手动扫描与边界加固）。主菜单为 **4 主页（每页 ≤ 6 项）**，最新变动详见文末说明。
 
-本次同步（提交 `4bbe66b`）已把 `prebuilt/demo_native_tab7_ram.so` 更新到含该功能的版本，并已本地复核：新 `.so` 中可检出「实时取景示波器 / 实时亮度波形 / 实时 RGB 分量图 / 实时波形 + 矢量图 / 实时伪色曝光图」文案各 1 处，文件为 `466,772 bytes`、SHA-256 以 §0.2 表为准。因此现在用随仓库预编译产物一键注入时，第 4 页应有「实时取景示波器」；若实际没有，先确认本地仓库已拉到本次提交、且没有误用旧的 `build/` 或旧 `.so`（本地 `build/` 产物存在时一键脚本优先用本地版），必要时重新克隆或按 §3.2 用 `--rebuild` 重编。
-
-两个小的阅读提示：
-
-- 仓库顶层 `README.md` 与英文版 `README_EN.md` 的功能表均已把它放在**第 4 页**分组（与相机菜单一致）。
-- README 中该行的模式简写为「亮度波形 / RGB 分量图 / 矢量示波器 / 伪色曝光图」，相机菜单原文为「实时亮度波形 / 实时 RGB 分量图 / 实时波形 + 矢量图 / 实时伪色曝光图」，是同一组档位的不同写法。
-
-本手册的功能章节按**源码 `main`** 编写，各功能标注了对预编译模块的依赖（例如 `a7r3_fl4.ko` 未加载时置灰）。
-
-### 0.2 预编译文件尺寸与校验值（同步后）
-
-顶层 `README.md` 与 `prebuilt/README.md` 在本次提交已同步 `.so` / `a7r3_fl4.ko` 的正确尺寸与校验值；下表为同步后本地实测值，校验文件时请以此为准：
+### 0.2 预编译文件尺寸与校验值（`main`）
 
 | 文件 | 大小（bytes） | SHA-256 |
 | --- | ---: | --- |
-| `prebuilt/demo_native_tab7_ram.so` | 466,772 | `c5ec0278edc3a73cd442a5e92f3e99ed19fec914869769ce77c84c2443a66567` |
-| `prebuilt/a7r3_fl4.ko` | 40,800 | `bbeb36891131f3c6e727cbeaaf07aed9db117c036f47ce2aa290df5c92d08cf2` |
-| `prebuilt/a7r3_lut_probe.ko` | 6,380 | `3346b620f554524ea9ef9adfb043af97f35864dbac1bc8c9dea3b79461c4f147` |
+| `prebuilt/demo_native_tab7_ram.so` / `sd_card/A7R3EXT/PLUGIN.SO` | 1,145,780 | `65b4e35ddb0ca042257691611b4a5e1ee4b25951c99295f455b1df12407efba9` |
+| `prebuilt/a7r3_fl4.ko` / `sd_card/A7R3EXT/FL4.KO` | 50,920 | `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565` |
+| `prebuilt/a7r3_lut_probe.ko` | 7,824 | `e294272203c48df4db0fd8b8636350725b2db7f27209726fccb37a8169ddcd79` |
+| `prebuilt/a7r3_dma.ko` / `sd_card/A7R3EXT/A7R3_DMA.KO` | 10,512 | `509616becf13c3ae17f609e8c7899ee8a5f1294f5874c44f1288e6bce4e61840` |
 | `prebuilt/default-18.bin` | 38,832 | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |
 | `prebuilt/a7r3-log-rec709.zplook` | 18,256 | `3a8123155be4db52a06dea03e0f625c84a107ab94feac59ca5c4038ecc3b9eaa` |
 
@@ -304,9 +293,9 @@ SD 卡文件准备：在卡根目录建 `/SHUTTER_SFX/`，放入未压缩 PCM `.
 | 录制红框提示 | 开 / 关 | 录像期间在屏幕外圈叠加 8px 半透明红框，停录即刻清除，可与画幅遮罩同时显示。若录像状态接口未匹配则置灰 |
 | 色度与位深 | 原厂 4:2:0 8-bit / 4:2:2 8-bit / 4:2:2 10-bit(伪) | 4K 与 1080p（含超采 1080p）均生效；需先开启视频增强，切换后**切一次模式或分辨率**以重建编码通道。客观标注：前端为 8-bit 基带管线，「10-bit(伪)」是编码容器档位，不是真 10-bit 传感器/ISP 源 |
 
-### 7.5 机背屏幕校色（原生 3 页二级菜单）
+### 7.5 机背屏幕校色（原生 4 页二级菜单 + 2 页侧边浮窗）
 
-基于 VPH 输出端 3×3 CCM，仅作用于机背 LCD，**EVF 自动跳过**、不串扰原厂 EVF 校色；若无法映射 VPH 寄存器则整组置灰。全部参数接入统一配置 `A7R3EXT\CONFIG.CFG`（启动自动迁移旧版 `DCAL.CFG`）。
+基于 VPH 输出端 3×3 CCM（`0xF3445300`）与 3×33 Gamma LUT（`0xF3445400`），仅作用于机背 LCD，**EVF 自动跳过**、不串扰原厂 EVF 校色与拍摄文件；若无法映射 VPH 寄存器则整组置灰。全部参数接入统一配置 `A7R3EXT\CONFIG.CFG`（启动自动迁移旧版 `DCAL.CFG`），仅写 SD 卡，不写机内 Flash。
 
 #### 第 1 页
 
@@ -316,29 +305,71 @@ SD 卡文件准备：在卡根目录建 `/SHUTTER_SFX/`，放入未压缩 PCM `.
 4. **半按快门退出浮窗**：开 = S1 对焦并确认退出；关 = 常驻边调边拍。
 5. **校色预设方案**（6 档）：原厂默认 / 轻度去绿 / 暖白偏移 / 冷白偏移 / 轻度增艳 / 手动自定义。**手动调整任一参数轴会自动切到「手动自定义」**。
 
-#### 第 2 页：色温 / 色调 / 饱和度 / 色相（每轴 -10～+10）
+#### 第 2 页：色温 / 色调 / 饱和度 / 色相 / 三通道增益（每轴 -30～+30）
 
 | 轴 | 方向说明 |
 | --- | --- |
-| 色温（冷-暖） | -10 偏冷蓝 ～ +10 偏暖黄 |
-| 色调（绿-品红） | -10 偏绿 ～ +10 偏品红 |
-| 屏幕饱和度 | -10 降低 ～ +10 增强（不影响灰阶） |
-| 屏幕色相 | 整体旋转色彩角度微调（-10～+10） |
+| 色温（冷-暖） | -30 偏冷蓝 ～ +30 偏暖黄（CCM 对角增益约 ±17%） |
+| 色调（绿-品红） | -30 偏绿 ～ +30 偏品红 |
+| 屏幕饱和度 | -30 降低 ～ +30 增强（亮度保持矩阵，不影响灰阶） |
+| 屏幕色相 | 整体旋转色彩角度（-30° ～ +30°，亮度保持） |
+| 红/绿/蓝通道增益 | 各 -30～+30，独立微调白点与单通道增益 |
 
-#### 第 3 页：三通道增益与保存
+#### 第 3 页：三通道增益 / 保存 / 重置
 
-- **红通道增益 (R) / 绿通道增益 (G) / 蓝通道增益 (B)**：各 -10～+10。
+- **红通道增益 (R) / 绿通道增益 (G) / 蓝通道增益 (B)**：各 -30～+30。
 - **保存到 SD 卡**（执行）：立即把拓展菜单与校色参数写入 `A7R3EXT\CONFIG.CFG`；下次注入启动后自动加载。
-- **重置屏幕校色**（执行）：预设与全部手动微调清零，恢复原厂屏幕色彩。
+- **重置屏幕校色**（执行）：预设与全部 15 项手动参数清零，恢复原厂屏幕色彩（CCM 与 Gamma LUT 全部还原）。
 
-#### 7.5.1 校色浮窗内操作
+#### 第 4 页：新功能浮窗直达
 
-浮窗中选择参数轴并调整；`Fn` 一键在校色矩阵与原厂（单位矩阵）之间对比，`OK` 确认，`MENU` 取消还原。推荐在纯白/灰测试画面上先调色温、色调，再用 R/G/B 增益做细调；校色只影响机背屏观感，不改变所拍照片的色彩数据。
+- **打开浮窗: 伽马/层次**：直达浮窗第 2 页（8 项）：伽马（主，显示实际指数 0.70~1.30）、对比度、亮度、黑位、白位、红/绿/蓝分通道伽马。全部为纯整数 Q16 定点运算，逐点作用于原厂 3×33 Gamma LUT（保留原厂基准曲线，零值严格还原原厂字节）。
+- **打开浮窗: 基础校色页**：直达浮窗第 1 页（7 项基础轴）。
+
+> **关于分色**：A7R3 的 VPH 输出端硬件只有 3×3 矩阵 + 3×33 一维 LUT + 未公开语义的第二矩阵，没有逐像素 3D-LUT / HSL 分色单元；3×3 线性矩阵无法只旋转单一色相带（改变橙色必然连带红/黄等其他颜色），因此本功能不提供「8 色相带独立分色」，仅保留全局色相/饱和度与分通道增益/伽马。
+
+#### 7.5.1 校色浮窗内操作（2 页 × 最多 8 行）
+
+- `UP/DOWN`：选行；在第 1 行再按 `UP` 焦点跳到顶部 **页签行**（徽标显示 `PAGE`）。
+- 在页签行：`LEFT/RIGHT` 切换 `BASIC / TONE` 两页；`DOWN` 或 `OK` 回到第 1 行。
+- 在参数行：`LEFT/RIGHT` 步进 1（-30～+30，长按连发）；`Fn` 一键对比原厂（ORIG）；`OK` 确认保存；`MENU` 取消回滚。
+- 数值显示：伽马类显示 0.70~1.30 实际指数，其余显示带符号整数（±30）。
+- 推荐在纯白/灰测试画面上先调基础页色温、色调，再到 TONE 页调伽马/黑位/白位；校色只影响机背屏观感，不改变所拍照片/视频文件。
 
 ### 7.6 STAPLE 追踪增强（开关，第 3 页最后一项）
 
 - 操作：打开后，把拍照与视频模式的锁定 AF 追焦引擎由原厂 BT 替换为 STAPLE（相关滤波 + 颜色直方图，复杂背景/遮挡下更防跟丢）；纯内存生效，可随时关掉还原。
 - 条件：需加载支持 STAPLE 的新版 `a7r3_fl4.ko`，否则置灰并提示不可用；包含 `.text` 抗休眠恢复补丁与视频 `StapleWork` 槽位修复，休眠唤醒后仍保持。
+
+---
+
+### 7.7 RAW 处理旁路（原生二级菜单，1 页 6 项；当前源码中位于第 4 页「版本信息」之前）
+
+天文摄影用。机身会在写入 RAW 之前做几项处理，它们会抹掉小星点，或让平场无法完全校准。本页可以逐项跳过。**「开」表示跳过该项处理，「关」表示原厂处理。** 依赖 `a7r3_fl4.ko`，不可用时置灰，说明行会显示原因。
+
+| 功能 | 开启后的效果 |
+| --- | --- |
+| 全部 RAW 旁路 (天文) | 一次开启或恢复下列五项 |
+| 133/128 增益旁路 (PGA) | 跳过 133/128 数字增益；原厂 RAW 因该增益会缺少部分数值 |
+| 吃星滤镜旁路 (Lim28) | 跳过空间钳位滤镜，保留小星点，**热像素同样会保留**。该滤镜在约 4 秒及以上的曝光中作用明显，较短曝光只削去 1～2 个数值 |
+| 镜头阴影旁路 (SHD) | 跳过写入 RAW 的镜头阴影校正。部分镜头（实测 Samyang AF 14mm F2.8）会因该校正出现彩色的多边形环纹，平场也去不掉 |
+| 左右半幅增益旁路 (LGA) | 跳过左右半幅的逐行增益校正 |
+| PDAF 串扰旁路 (MXCM) | 跳过相位对焦点旁绿色像素的校正 |
+
+使用方法：
+
+1. 选择需要的项目，确认六行显示的状态，退出菜单。
+2. **先让实时取景运行约 5 秒，再拍摄。**
+3. **亮场、平场、暗场和偏置场使用完全相同的设置。** 用旁路后的亮场配原厂平场（或相反）会留下误差。
+4. 热像素不再被机身抹除，建议拍摄暗场并在各张之间抖动（dithering）。
+5. **关机后全部恢复为「关」**，即使拓展菜单仍在。每次开机后请重新打开本页检查。
+
+说明：
+
+- 设置不会保存到 `CONFIG.CFG`，每次都从原厂状态开始。「恢复全部默认设置」会把本页全部关闭。
+- 请关闭长曝光降噪和像素转换多重拍摄，这两项没有测试过。
+- 只检查过 RAW。对 JPEG 与视频的影响没有测试。
+- 提示「上次切换未通过安全检查」时，以当前显示的开关状态为准；该次切换没有生效。
 
 ---
 
@@ -363,7 +394,7 @@ SD 卡文件准备：在卡根目录建 `/SHUTTER_SFX/`，放入未压缩 PCM `.
 
 ### 8.4 恢复全部默认设置（执行）
 
-一键复位：EV 屏蔽与长按调 EV、双显、回放焦点/回放示波器、实时取景示波器、菜单触摸、画幅遮罩与样式、录制红框、5GHz WiFi、原生 4:3、B门 14-bit、LUT 与 LUT 浮窗、快门音效、包围对焦、视频增强与降噪/DCV/色度、屏幕校色（含浮窗快捷键/位置）、UI 60fps、机背屏 60fps、STAPLE 追踪、扩展长曝，均恢复默认（多数为关闭/原厂）。
+一键复位：EV 屏蔽与长按调 EV、双显、回放焦点/回放示波器、实时取景示波器、菜单触摸、画幅遮罩与样式、录制红框、5GHz WiFi、原生 4:3、B门 14-bit、LUT 与 LUT 浮窗、快门音效、包围对焦、视频增强与降噪/DCV/色度、屏幕校色（含浮窗快捷键/位置）、UI 60fps、机背屏 60fps、STAPLE 追踪、扩展长曝、RAW 处理旁路，均恢复默认（多数为关闭/原厂）。
 注意：本执行项通过「标记待保存」落盘，**若已关闭 §8.2 自动保存且不手动保存，重新注入时仍会读回卡上旧配置**；需要彻底重置时，执行后保持自动保存开启等待约 2 秒，或直接删除卡上 `A7R3EXT\CONFIG.CFG`（并按需删除旧版 `A7R3EXT\DCAL.CFG`）。
 
 ---
@@ -399,6 +430,7 @@ SD 卡文件准备：在卡根目录建 `/SHUTTER_SFX/`，放入未压缩 PCM `.
 | 色度与位深 | 切一次模式或分辨率后 |
 | 5GHz WiFi 信道修改 | 重开无线传输后 |
 | 扩展长曝档位 | M 档拨到 `30"` 与 `BULB` 之间的虚拟档位后短按快门 |
+| RAW 处理旁路 | 退出菜单并让实时取景运行约 5 秒后，从下一张开始；关机后恢复原厂 |
 | LUT / 屏幕校色 / STAPLE 等运行期开关 | 菜单内选择后即时生效（部分项需重进相应模式，见各节说明） |
 
 ### 10.3 快捷键互斥规则
@@ -415,7 +447,7 @@ SD 卡文件准备：在卡根目录建 `/SHUTTER_SFX/`，放入未压缩 PCM `.
 - 旧版校色文件 `A7R3EXT\DCAL.CFG` 会自动迁移到新键名（`dcal.*`），迁移后以 `CONFIG.CFG` 为准。
 - 自动保存间隔约 1.5 秒防抖；删除 `CONFIG.CFG`（及旧 `DCAL.CFG`）可恢复到全默认状态。
 
-主要键名（`src/modules/a7r3_config.c`）：`cfg.autosave`、`ev_shield`、`ev_hold_key`、`dual_hud`、`pb_focus`、`pb_wave`、`lv_wave`、`menu_touch`、`frame_mask(.style)`、`rec_frame`、`perf_fix`、`sfx.vol/file/mode`、`lut.pack/strength/contrast/sat/highlights/shadows/fade/mode/item/shortcut/side/s1_exit`、`dcal.temp/tint/sat/hue/r_gain/g_gain/b_gain/side/s1_exit/shortcut/preset`、`fb.shots/step/dir/return/group`、`vid.os/gop/tier/codec/chroma/enable/nr/dcv`、`bulb14`、`aspect43`、`wifi5g`、`staple`、`rear_lcd60`、`long_exp.preset`。一般用户无需手改此文件；如需排查，先备份再改，改完保证文件以 `end=1` 结尾。
+主要键名（`src/modules/a7r3_config.c`）：`cfg.autosave`、`ev_shield`、`ev_hold_key`、`dual_hud`、`pb_focus`、`pb_wave`、`lv_wave`、`menu_touch`、`frame_mask(.style)`、`rec_frame`、`perf_fix`、`sfx.vol/file/mode`、`lut.pack/strength/contrast/sat/highlights/shadows/fade/mode/item/shortcut/side/s1_exit`、`dcal.temp/tint/sat/hue/r_gain/g_gain/b_gain/gamma/contrast/bright/black/white/gamma_r/gamma_g/gamma_b/r_hue/r_sat/o_hue/o_sat/y_hue/y_sat/g_hue/g_sat/c_hue/c_sat/b_hue/b_sat/p_hue/p_sat/m_hue/m_sat/side/s1_exit/shortcut/preset`、`fb.shots/step/dir/return/group`、`vid.os/gop/tier/codec/chroma/enable/nr/dcv`、`bulb14`、`aspect43`、`wifi5g`、`staple`、`rear_lcd60`、`long_exp.preset`。RAW 处理旁路（§7.7）有意不保存，没有对应键名。一般用户无需手改此文件；如需排查，先备份再改，改完保证文件以 `end=1` 结尾。
 
 ### 11.2 SD 卡目录一览
 
@@ -465,8 +497,9 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 | 现象 | 最可能原因 | 处理 |
 | --- | --- | --- |
 | 按 MENU 无「拓展菜单」 | 未注入成功 / 固件非 v3.10 / USB 模式不是 Mass Storage | 核对 §2；重跑一键注入看 `[OK]` 输出；需要开发者信息时用 `check` / `status` 离线自检 |
-| 第 4 页没有「实时取景示波器」 | 本地仍是旧版预编译 `.so`，或误用了旧 `build/` 产物（同步后的新 `.so` 已含此功能，见 §0.1） | 拉取最新 `main` 并按 §0.2 核对 `.so` 校验值（`c5ec0278…a66567`）；或删掉旧 `build/` 后用 `一键注入拓展菜单.bat --rebuild` 重新编译注入 |
+| 第 4 页没有「实时取景示波器」 | 本地仍是旧版预编译 `.so`，或误用了旧 `build/` 产物 | 拉取最新 `main` 并按 §0.2 核对 `.so` 校验值（`0651e7b2…b22a7`）；或删掉旧 `build/` 后用 `一键注入拓展菜单.bat --rebuild` 重新编译注入 |
 | LUT 组、视频、B门、4:3、STAPLE 置灰 | `a7r3_fl4.ko` 未加载或探针校验未过 | 确认一键注入默认包含 `.ko`（未加 `--no-lut`）；SD 方式确认 `A7R3EXT/FL4.KO` 与 `LUT_PRB.KO` 在卡上；用 `lut-stat` / `probe-lut` 看状态；完全断电冷重启后再注入一次 |
+| 「RAW 处理旁路」置灰 | `a7r3_fl4.ko` 未加载或版本旧，或固件/内存校验未通过 | 查看该行说明文字；更新 `a7r3_fl4.ko`，拔电池冷重启后重新注入。提示校验未通过时，先执行「恢复全部默认设置」 |
 | 「水平仪与直方图同显」置灰 | 双显载荷缺失或校验失败 | 重跑一键注入，或 `python tools/a7r3_addon_console.py gen-payload --from-camera` |
 | 视频子项提示需新版内核模块 / DCV 未就绪 | `a7r3_fl4.ko` 版本旧 | 更新为仓库最新 `prebuilt/a7r3_fl4.ko`（§0.2 校验）后重新注入；DCV 还需重进摄像模式 |
 | 色度改了没变化 | 编码通道未重建 | 切一次模式或分辨率；并确认视频增强总开关已开 |
@@ -489,6 +522,7 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 3. **`a7r3_fl4.ko` 为 `[permanent]` 模块**：菜单关闭即直通原厂，但要完全清除需关机拔电池冷重启。
 4. **前缀/能力边界**：「4:2:2 10-bit(伪)」为编码容器档位，前端仍是 8-bit 基带；B门 14-bit 在长曝降噪开启时回落 12-bit；原生 4:3 不含 1:1。
 5. **每次开机都要重新注入**（纯 RAM 设计目标）：配置保存在 SD 卡，下次注入自动恢复；USB 注入与手机注入同理。
+6. **RAW 处理旁路**：关机即恢复原厂，需每次开机后重新开启；只在 USB 注入方式下实机测试，最长 120 秒，未与 LUT、长曝光降噪或像素转换多重拍摄一起测试。
 
 ---
 
@@ -505,6 +539,7 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 | EV 波轮屏蔽与长按调 EV | `src/modules/a7r3_ev_dial.c`（屏蔽钩子在 `src/core/a7r3_input.c`） |
 | 画幅遮罩 / 录制红框 | `src/modules/a7r3_frame_mask.c` |
 | 4:3 / B门 14-bit / 5GHz WiFi | `src/modules/a7r3_aspect43.c` / `a7r3_bulb14.c` / `a7r3_wifi5g.c` |
+| RAW 处理旁路 | `src/modules/a7r3_raw_overrides.c`（内核侧：`src/kmod/a7r3_raw_ov_data.h`、`a7r3_fl4.c`） |
 | 扩展长曝 / STAPLE | `src/modules/a7r3_long_exp.c` / `a7r3_staple_track.c` |
 | LUT 与浮窗 / 内核模块加载 | `src/modules/a7r3_lut.c`·`a7r3_lut_view.c`·`a7r3_kmod.c`；`src/kmod/`（`.cube` 转换：`tools/cube_to_zplook.py`） |
 | 快门音效及 SD 文件读写 | `src/modules/a7r3_shutter_sfx.c` |
@@ -518,4 +553,60 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 
 ---
 
-*手册版本：基于 `main` 提交 `4bbe66b`（2026-12-15，预编译 `.so` 同步版；功能源码为 `422e2a4`）编写，§0 的预编译文件校验值为同日实测。若后续 `main` 继续新增功能，请同步更新本手册第 5–8 节的页面结构与 §0 的预编译产物核对结论，并检查 [`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md) 是否需要同步。*
+*手册版本：已更新至 **`v3.6.1`**（2026-12-30，32/32 全功能），§0.2 预编译文件校验值为同日实测。*
+
+---
+
+## v3.7.0 / v3.7.1 新增与变更说明（2026-12-31 ~ 2027-01-01）
+
+- **对焦区域限制（Focus Area Limit，`src/modules/a7r3_af_limit.{h,c}`）**：
+  - 索尼原厂风格 **2 行 × 7 列（14 模式）图标勾选弹窗**（广域 / 区 / 中央 / 自由点 S/M/L / 扩展自由点，以及对应的 7 个锁定 AF），通过 `CautionConfig.so`（`getSubNodes`）实时过滤对焦区域菜单与快捷键列表。
+  - 修复 RGBA4444 透明通道问题，不再透出相册/背景；确认保存，取消或菜单/外部点击丢弃并完整恢复底层画面。
+  - 标题与按钮默认使用中文抗锯齿位图（**「对焦区域限制」** / **「确定」** / **「取消」**），英文界面自动切换为 `Focus Area Limit` / `OK` / `Cancel`。
+  - `v3.7.1` 起已接入 `CONFIG.CFG`（`af_limit.mask`，1..`0x3FFF`）持久化，重启重新注入后自动恢复勾选。
+- **纯 RAM 动物眼部检测（AED）模型切换器（`src/modules/a7r3_aed_switcher.c`）**：
+  - 位于 Tab 7 第 4 页；**动态扫描** `E:`/`F:` 卡 `A7R3EXT\MODELS\*.bin`（最多 12 个 `1,080,708 B` 模型，兼容 PrFILE2 FAT32 与 TNTFS exFAT）。
+  - 列表顺序：第 `0` 项 **「扫描 SD 卡模型」**（手动重扫并弹 Toast 数量提示）、第 `1` 项 **「原厂(人/猫狗)」**、第 `2..13` 项为扫描到的模型文件名。
+  - 切换时先写入 `/tmp_bt/sa_aed_next.bin` 并校验大小与 `sum32LE`，通过后再 `umount2(MNT_DETACH)` + 原子 `rename` 覆盖 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 至 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**，`/tmp_bt` 始终最多保留 1 份 `~1.03 MB`）。仓库内置 `bird_c2c.bin` 与 `bird_c3b.bin`。
+- **实时取景波形图自动隐藏**：
+  - 打开「对焦区域限制」以及 4 个快捷浮层（`ViewFocusArea` / `ViewFocusArea_C` / `ViewRecDriveMode` / `ViewIsoSensitivity`）时自动隐藏波形图，避免遮挡 UI；含 `vu4` / `vu7` 开机懒加载 1 秒重试。
+- **v3.7.1 稳定性与内存优化**：
+  - 新增独立 `g_af_limit_touch_cb` 回调槽位，修复打开/关闭对焦区域限制后**实时/相册波形图触摸切换与双击放大失效**的问题。
+  - 共享互斥弹窗与波形图 `.bss` 缓冲（`a7r3_fb_shared_modal` / `a7r3_fb_shared_wave_img` / `a7r3_fb_shared_wave_cnt`），插件常驻 `.bss` 降低 **`1.13 MB`**。
+  - `vu3` / `vu5` 懒钩子探测从无限制改为 **1000 ms 限频**，`CautionConfig.so` 增加 **1000 ms 延迟重试**，`vu4` 同次重试内去重读取基址。
+
+---
+
+## v3.6.1 新增与变更说明（2026-12-30）
+
+- **手机式等比回放双指缩放**：
+  - 挂钩 `libObj+0x14bfb8`（18 字节 `zoom_scale` 记录），保留索尼原版 `0x102` 模式、`reference` 像素基准和裁剪边界——**第 0 帧直接落在 `1.00×` 最小倍率**，同时保持 **60fps 原生全方向丝滑单指拖动**。
+  - 放大状态下按指间距离 **1:1 等比缩放**（`base * span / gap`，自动对齐 `1.1^index` 波轮档位）；`14px` 灵敏进入门限；捏合回 `<= 0.95×` 自动干净退出放大。
+  - *架构思路致谢 [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)（清洁室重写实现）。*
+- **菜单与回放触控标定完善**：
+  - 主菜单 / 二级菜单右下角 `MENU ↩` 返回热区按 640×480 实机抓帧重新标定为 `x=[530..640], y=[430..480]`。
+  - 二级弹窗内容框外任意区域点击返回（内容框 `x=[66..575], y=[25..411]`）。
+  - 新增**单张删除确认弹窗**触摸适配（挂钩 `viewUnified5.so` `ViewDeleteThis4Single`）：点击「取消」或框外安全取消，点击「删除」确认删除。
+- **预编译产物（`v3.6.1`）**：`PLUGIN.SO`（`1,086,500 B`，32/32 全功能）、`FL4.KO`（`47,272 B`）、`a7r3_bulb14.ko`（`4,356 B`）。
+
+---
+
+## v3.6.0 新增与变更说明（2026-12-30）
+
+- **单二进制运行时中英文切换**（PR #34）：位于 **Tab 7 第 3 页第 6 行「语言切换 / Language」**，切换后即时生效并保存至 `CONFIG.CFG`。英文模式下自定义面板与侧边浮窗使用内置 Source Sans Pro 4-bit Latin 字库。
+- **Tab 7 第 4 页（3 项，均遵循每页 ≤ 6 项规则）**：
+  1. **后台 FTP 与 Wi-Fi**（2 页子菜单，`6 + 1`）：
+     - 配置文件：`A7R3EXT\FTP.CFG`（模板见 `sd_card/A7R3EXT/FTP.CFG.SAMPLE`，切勿提交真实 Wi-Fi 密码）。
+     - **2×128KB 乒乓双缓冲**：读 SD 卡与发 TCP 并行，每块读完即释放 MMC 锁，防止上传时 UI 卡顿；连续多张复用同一条控制连接。
+     - **开机水位线归零**：开启时按盘符记录当前 DCF 最大 `(dir_num, file_num)`，`Q:0` 起步，仅上传开启后新拍照片。
+     - **清空待传队列**：跳过当前队列内文件并推进水位线。
+     - 左侧精简浮窗（`x=4, y=122, 74×66`）在菜单、回放与弹窗下自动消隐。
+  2. **视觉自动抓拍**（PR #33，1 页 3 项）：支持 `雷电/烟花`（MF 零延迟）与 **`运动抓拍(beta)`**，可调低/中/高灵敏度与全屏/中心 50% 检测区域。
+  3. **版本信息（固定末尾）**：显示 `v3.6.0`、编译时间、作者与纯内存说明。
+- **机背屏幕校色 v2.1**（PR #30）：子菜单扩为 **4 页**，第 4 页新增「打开浮窗: 伽马/层次」（VPH `3×33` Gamma/对比度/亮度/黑位/白位/RGB 分通道伽马）与「打开浮窗: 基础校色页」；完整保留原有**天文红屏**预设。
+- **拍摄功能增强（`6 + 1` 分页）**：包含 **LA-EA5 增强**（`A7R3EXT\LAEA5_AF.KO`）与 **像素合并 10MP**（2×2 相位居中 RAW）；**双重曝光**子菜单同步拆为 `6 + 1` 两页。
+- **关键修复**：
+  - **14-bit B 门**：`v3.6.0`~`v3.7.1` 的方案 A（`0x6390b932`）已在实机排查中确认存在回归（会导致 B 门与普通 M 档降级为 12-bit）；**`v3.7.2` 已替换为干净的原位 2 处放行（`0x6390bafe`）**，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit。受影响的 `v3.6.0`~`v3.7.1` Release 已下架。
+  - **视频增强切 S&Q**：加入 `cap_fps <= 60` 门控，防止进入 S&Q 报系统错误。
+  - **示波器层级**：修复开 FTP/AWB 小窗时示波器被取景参考线遮挡的问题。
+- **当前 `main` 预编译产物**：`PLUGIN.SO`（`1,145,780 B`，`sha256:65b4e35d...`）、`FL4.KO`（`50,920 B`，`sha256:2ff6b5a4...`）。（`v3.7.2` Release 包为 `PLUGIN.SO` `1,138,584 B` / `FL4.KO` `50,696 B`。）

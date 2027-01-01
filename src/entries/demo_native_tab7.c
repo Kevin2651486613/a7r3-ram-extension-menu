@@ -16,9 +16,12 @@
 #include "a7r3_lut_view.h"
 #include "a7r3_kmod.h"
 #include "a7r3_bulb14.h"
+#include "a7r3_raw_overrides.h"
 #include "a7r3_aspect43.h"
 #include "a7r3_staple_track.h"
 #include "a7r3_liro.h"
+#include "a7r3_gyro_log.h"
+#include "a7r3_vis_trig.h"
 #include "a7r3_wifi5g.h"
 #include "a7r3_focus_bracket.h"
 #include "a7r3_focus_bracket_view.h"
@@ -30,8 +33,18 @@
 #include "a7r3_rear_lcd60.h"
 #include "a7r3_ev_dial.h"
 #include "a7r3_double_exp.h"
+#include "a7r3_wb_ext.h"
+#include "a7r3_ptp_raw.h"
+#include "a7r3_remote_transfer.h"
+#include "a7r3_af_limit.h"
+#include "a7r3_laea5.h"
+#include "a7r3_pixel_bin.h"
+#include "a7r3_ftp_sync.h"
+#include "a7r3_aed_switcher.h"
+#include "a7r3_aed_boost.h"
 #include "a7r3_config.h"
 #include "a7r3_native_tab7.h"
+#include "a7r3_version.h"
 
 #define GATE_ARM  "/tmp_bt/addon_arm"
 #define GATE_OFF  "/tmp_bt/addon_off"
@@ -52,6 +65,7 @@ static void *native_tab7_worker(void *arg)
 
     a7r3_log_init("/tmp_bt/addon.log");
     a7r3_log_str("SDK_TAB7_ALIVE\n");
+    a7r3_log_str("SDK_EXT_VER=" A7R3_EXT_VERSION "\n");
     a7r3_maps_reload();
 
     if (a7r3_fb_open() != 0) {
@@ -84,9 +98,12 @@ static void *native_tab7_worker(void *arg)
     a7r3_kmod_ensure_fl4();
     a7r3_lut_install();
     a7r3_bulb14_install();
+    a7r3_raw_overrides_install();
     a7r3_aspect43_install();
     a7r3_staple_track_install();
     a7r3_liro_install();             /* Liro frame probe / filter, no-op without a gate */
+    a7r3_gyro_log_install();         /* 60 Hz Bonobo Gyroflow v2.0 .AGYR/.GCSV logger (off until enabled) */
+    a7r3_vis_trig_install();         /* Photo-mode visual auto-trigger (off until enabled) */
     a7r3_wifi5g_install();
     a7r3_focus_bracket_install();
     a7r3_video_mod_install();
@@ -98,6 +115,15 @@ static void *native_tab7_worker(void *arg)
     a7r3_long_exp_install();
     a7r3_ev_dial_install();
     a7r3_dexp_install();
+    a7r3_wb_ext_install();
+    a7r3_ptp_raw_install();
+    a7r3_rt_install();
+    a7r3_af_limit_install();
+    a7r3_laea5_install();
+    a7r3_pixel_bin_install();
+    a7r3_ftp_sync_install();
+    a7r3_aed_switcher_install();
+    a7r3_aed_boost_install();
     a7r3_radial_menu_install();
 
     if (a7r3_native_tab7_install() != 0) {
@@ -136,6 +162,15 @@ static void *native_tab7_worker(void *arg)
 
                 a7r3_native_tab7_remove();
                 a7r3_radial_menu_remove();
+                a7r3_ptp_raw_remove();
+                a7r3_rt_remove();
+                a7r3_af_limit_remove();
+                a7r3_laea5_remove();
+                a7r3_pixel_bin_remove();
+                a7r3_ftp_sync_remove();
+                a7r3_aed_switcher_remove();
+                a7r3_aed_boost_remove();
+                a7r3_wb_ext_remove();
                 a7r3_dexp_remove();
                 a7r3_ev_dial_remove();
                 a7r3_long_exp_remove();
@@ -155,7 +190,12 @@ static void *native_tab7_worker(void *arg)
                 a7r3_aspect43_set_enabled(0);
                 a7r3_aspect43_remove();
                 a7r3_staple_track_remove();
+                a7r3_gyro_log_set_enabled(0);
+                a7r3_gyro_log_remove();
+                a7r3_vis_trig_set_mode(0);
+                a7r3_vis_trig_remove();
                 a7r3_liro_remove();
+                a7r3_raw_overrides_remove();
                 a7r3_bulb14_remove();
                 a7r3_lut_remove();
                 a7r3_frame_mask_remove();
@@ -209,6 +249,10 @@ static void *native_tab7_worker(void *arg)
         a7r3_liro_tick();
         a7r3_ev_dial_tick();
         a7r3_dexp_tick();
+        a7r3_wb_ext_tick();
+        a7r3_ptp_raw_tick();
+        a7r3_rt_tick();
+        a7r3_af_limit_tick();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

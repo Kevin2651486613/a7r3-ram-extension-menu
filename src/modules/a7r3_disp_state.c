@@ -32,7 +32,9 @@
 
 static unsigned long g_mc_base;
 static int g_mc_patched;
+static int g_mc_ever_patched;
 static unsigned g_last_try_ms;
+static volatile int g_mc_recheck;
 
 static volatile unsigned long g_last_res;
 static volatile int g_left_bar = 1; /* default safe: avoid covering icons before first DISP */
@@ -58,18 +60,21 @@ void a7r3_disp_state_on_res(unsigned res)
     case RES_MV_HISTOGRAM_LR:
         g_last_res = res;
         g_left_bar = 0;
+        g_mc_recheck = 1;
         break;
     case RES_ST_LEVEL_LR:
         g_last_res = res;
         /* When v2 dual-HUD is active, mode 4 (0x29) shows full WITH_INFO icons
          * including the left vertical column. */
         g_left_bar = (a7r3_dual_hud_get_enabled() && a7r3_dual_hud_has_v2()) ? 1 : 0;
+        g_mc_recheck = 1;
         break;
     case RES_ST_WITH_INFO_LR:
     case RES_MV_INFO_ON_LR:
     case RES_MV_GRAPH_LR:
         g_last_res = res;
         g_left_bar = 1;
+        g_mc_recheck = 1;
         break;
     default:
         break;
@@ -78,30 +83,52 @@ void a7r3_disp_state_on_res(unsigned res)
 
 static void try_patch_hist_x(void)
 {
-    if (g_mc_patched)
+    unsigned long cur_base = a7r3_mod_base("/master_camera.uxc");
+    uint8_t *px;
+
+    if (!cur_base) {
+        g_mc_base = 0UL;
+        g_mc_patched = 0;
         return;
-    if (!g_mc_base)
-        g_mc_base = a7r3_mod_base("/master_camera.uxc");
-    if (!g_mc_base)
+    }
+    if (cur_base != g_mc_base) {
+        g_mc_base = cur_base;
+        g_mc_patched = 0;
+        a7r3_maps_reload();
+    }
+    if (!a7r3_pm_readable((const void *)(cur_base + HIST_X_OFF), 8u))
         return;
-    {
-        uint8_t *px = (uint8_t *)(g_mc_base + HIST_X_OFF);
-        if (rd_u16(px) == HIST_OLD_X && rd_u16(px + 5u) == 348u) {
-            if (a7r3_sys3(SYS_MPROTECT, (long)(g_mc_base + 0x7000UL), 0x1000L,
-                          PROT_READ | PROT_WRITE) == 0) {
-                wr_u16(px, HIST_NEW_X);
-                a7r3_dsb();
-                (void)a7r3_sys3(SYS_MPROTECT, (long)(g_mc_base + 0x7000UL), 0x1000L,
-                                PROT_READ);
-                g_mc_patched = 1;
+
+    px = (uint8_t *)(cur_base + HIST_X_OFF);
+    if (rd_u16(px) == HIST_NEW_X && rd_u16(px + 5u) == 348u) {
+        g_mc_patched = 1;
+        return;
+    }
+    if (rd_u16(px) == HIST_OLD_X && rd_u16(px + 5u) == 348u) {
+        if (a7r3_sys3(SYS_MPROTECT, (long)(cur_base + 0x7000UL), 0x1000L,
+                      PROT_READ | PROT_WRITE) == 0) {
+            wr_u16(px, HIST_NEW_X);
+            a7r3_dsb();
+            (void)a7r3_sys3(SYS_MPROTECT, (long)(cur_base + 0x7000UL), 0x1000L,
+                            PROT_READ);
+            g_mc_patched = 1;
+            if (g_mc_ever_patched)
+                a7r3_log_hex("SDK_HIST_REPATCH=", cur_base);
+            else
                 a7r3_log_str("SDK_HIST_SHIFT=0x1\n");
-            }
+            g_mc_ever_patched = 1;
         }
+    } else {
+        g_mc_patched = 0;
     }
 }
 
 int a7r3_disp_state_install(void)
 {
+    g_mc_base = 0UL;
+    g_mc_patched = 0;
+    g_mc_ever_patched = 0;
+    g_mc_recheck = 0;
     g_last_try_ms = 0u;
     try_patch_hist_x();
     a7r3_log_str("SDK_DISPSTATE_OK\n");
@@ -110,14 +137,13 @@ int a7r3_disp_state_install(void)
 
 void a7r3_disp_state_tick(void)
 {
-    unsigned now;
-    if (g_mc_patched)
-        return;
-    now = a7r3_now_ms();
-    if ((unsigned)(now - g_last_try_ms) < 500u)
+    unsigned now = a7r3_now_ms();
+    unsigned interval = g_mc_recheck ? 100u : (g_mc_patched ? 1500u : 500u);
+
+    if ((unsigned)(now - g_last_try_ms) < interval)
         return;
     g_last_try_ms = now;
-    a7r3_maps_reload();
+    g_mc_recheck = 0;
     try_patch_hist_x();
 }
 
@@ -133,14 +159,21 @@ unsigned long a7r3_disp_last_res(void)
 
 void a7r3_disp_state_remove(void)
 {
-    if (g_mc_patched && g_mc_base) {
-        if (a7r3_sys3(SYS_MPROTECT, (long)(g_mc_base + 0x7000UL), 0x1000L,
+    unsigned long cur_base = a7r3_mod_base("/master_camera.uxc");
+    if (g_mc_patched && cur_base != 0UL && cur_base == g_mc_base) {
+        uint8_t *px = (uint8_t *)(cur_base + HIST_X_OFF);
+        a7r3_maps_reload();
+        if (a7r3_pm_readable((const void *)px, 8u) &&
+            rd_u16(px) == HIST_NEW_X && rd_u16(px + 5u) == 348u &&
+            a7r3_sys3(SYS_MPROTECT, (long)(cur_base + 0x7000UL), 0x1000L,
                       PROT_READ | PROT_WRITE) == 0) {
-            wr_u16((uint8_t *)(g_mc_base + HIST_X_OFF), HIST_OLD_X);
+            wr_u16(px, HIST_OLD_X);
             a7r3_dsb();
-            (void)a7r3_sys3(SYS_MPROTECT, (long)(g_mc_base + 0x7000UL), 0x1000L,
+            (void)a7r3_sys3(SYS_MPROTECT, (long)(cur_base + 0x7000UL), 0x1000L,
                             PROT_READ);
         }
-        g_mc_patched = 0;
     }
+    g_mc_base = 0UL;
+    g_mc_patched = 0;
+    g_mc_recheck = 0;
 }

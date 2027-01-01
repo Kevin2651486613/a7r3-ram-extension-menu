@@ -1,4 +1,5 @@
 #include "a7r3_config.h"
+#include "a7r3_af_limit.h"
 #include "a7r3_aspect43.h"
 #include "a7r3_bulb14.h"
 #include "a7r3_display_cal.h"
@@ -9,8 +10,11 @@
 #include "a7r3_focus_bracket_view.h"
 #include "a7r3_radial_menu.h"
 #include "a7r3_frame_mask.h"
+#include "a7r3_i18n.h"
 #include "a7r3_input.h"
 #include "a7r3_liro.h"
+#include "a7r3_gyro_log.h"
+#include "a7r3_vis_trig.h"
 #include "a7r3_long_exp.h"
 #include "a7r3_lut.h"
 #include "a7r3_lut_view.h"
@@ -24,7 +28,13 @@
 #include "a7r3_staple_track.h"
 #include "a7r3_sys.h"
 #include "a7r3_video_mod.h"
+#include "a7r3_wb_ext.h"
 #include "a7r3_wifi5g.h"
+#include "a7r3_ptp_raw.h"
+#include "a7r3_laea5.h"
+#include "a7r3_pixel_bin.h"
+#include "a7r3_ftp_sync.h"
+#include "a7r3_aed_boost.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
 #define CFG_SD_REL_PATH     "A7R3EXT\\CONFIG.CFG"
@@ -32,7 +42,7 @@
 #define CFG_BUILTIN_SFX     "__builtin__"
 
 #define CFG_BUF_CAP         4096u
-#define CFG_MAX_ENTRIES     64u
+#define CFG_MAX_ENTRIES     128u
 #define CFG_RAW_VAL_CAP     48u
 #define CFG_DEBOUNCE_MS     1500u
 
@@ -337,16 +347,65 @@ static void cfg_lut_item_set(const char *s)
 
 static void cfg_radial_shortcut_set(int v)
 {
-    if (v != 0 && a7r3_lut_view_get_shortcut() == v)
-        a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
-    if (v != 0 && a7r3_display_cal_get_shortcut() == v)
-        a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
-    if (v != 0 && a7r3_ev_dial_get_hold_key() == v)
-        a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
-    if (v != 0 && a7r3_focus_bracket_view_get_shortcut() == v)
-        a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+    if (v != 0 && v <= 6) {
+        if (a7r3_lut_view_get_shortcut() == v)
+            a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
+        if (a7r3_display_cal_get_shortcut() == v)
+            a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
+        if (a7r3_ev_dial_get_hold_key() == v)
+            a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
+        if (a7r3_focus_bracket_view_get_shortcut() == v)
+            a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+        if (a7r3_wb_ext_get_shortcut() == v)
+            a7r3_wb_ext_set_shortcut(0);
+    }
     a7r3_radial_menu_set_shortcut(v);
 }
+
+static void cfg_wb_shortcut_set(int v)
+{
+    if (v >= 1 && v <= 6) {
+        if (a7r3_lut_view_get_shortcut() == v)
+            a7r3_lut_view_set_shortcut(A7R3_LUTVIEW_SHORTCUT_OFF);
+        if (a7r3_display_cal_get_shortcut() == v)
+            a7r3_display_cal_set_shortcut(A7R3_DCAL_SHORTCUT_OFF);
+        if (a7r3_ev_dial_get_hold_key() == v)
+            a7r3_ev_dial_set_hold_key(A7R3_EV_HOLD_OFF);
+        if (a7r3_focus_bracket_view_get_shortcut() == v)
+            a7r3_focus_bracket_view_set_shortcut(A7R3_FBVIEW_SHORTCUT_OFF);
+        if (a7r3_radial_menu_get_shortcut() == v)
+            a7r3_radial_menu_set_shortcut(A7R3_RADIAL_SHORTCUT_OFF);
+    }
+    a7r3_wb_ext_set_shortcut(v);
+}
+
+#define DECL_RAD_SLOT_WRAPPERS(IDX) \
+    static int cfg_rad_slot##IDX##_get(void) { return a7r3_radial_menu_get_slot(IDX); } \
+    static void cfg_rad_slot##IDX##_set(int v) { a7r3_radial_menu_set_slot(IDX, v); }
+
+DECL_RAD_SLOT_WRAPPERS(0)
+DECL_RAD_SLOT_WRAPPERS(1)
+DECL_RAD_SLOT_WRAPPERS(2)
+DECL_RAD_SLOT_WRAPPERS(3)
+DECL_RAD_SLOT_WRAPPERS(4)
+DECL_RAD_SLOT_WRAPPERS(5)
+DECL_RAD_SLOT_WRAPPERS(6)
+DECL_RAD_SLOT_WRAPPERS(7)
+
+static int cfg_wb_strb_r_get(void) { int r = 0; a7r3_wb_ext_get_flash_bias(&r, NULL, NULL); return r; }
+static int cfg_wb_strb_b_get(void) { int b = 0; a7r3_wb_ext_get_flash_bias(NULL, &b, NULL); return b; }
+static int cfg_wb_strb_amb_get(void) { int a = 0; a7r3_wb_ext_get_flash_bias(NULL, NULL, &a); return a; }
+static void cfg_wb_strb_r_set(int v) { int b = 0, a = 0; a7r3_wb_ext_get_flash_bias(NULL, &b, &a); a7r3_wb_ext_set_flash_bias(v, b, a); }
+static void cfg_wb_strb_b_set(int v) { int r = 0, a = 0; a7r3_wb_ext_get_flash_bias(&r, NULL, &a); a7r3_wb_ext_set_flash_bias(r, v, a); }
+static void cfg_wb_strb_amb_set(int v) { int r = 0, b = 0; a7r3_wb_ext_get_flash_bias(&r, &b, NULL); a7r3_wb_ext_set_flash_bias(r, b, v); }
+
+static void cfg_wb_kelvin_set(int v) { a7r3_wb_ext_set_kelvin(v, a7r3_wb_ext_get_tint()); }
+static void cfg_wb_tint_set(int v) { a7r3_wb_ext_set_kelvin(a7r3_wb_ext_get_kelvin(), v); }
+
+static int cfg_wb_box_x_get(void) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); return (int)b.x; }
+static int cfg_wb_box_y_get(void) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); return (int)b.y; }
+static void cfg_wb_box_x_set(int v) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); a7r3_wb_ext_set_box((uint16_t)v, b.y, b.w ? b.w : 80u, b.h ? b.h : 80u); }
+static void cfg_wb_box_y_set(int v) { struct a7r3_wb_box b = {0}; a7r3_wb_ext_get_box(&b); a7r3_wb_ext_set_box(b.x, (uint16_t)v, b.w ? b.w : 80u, b.h ? b.h : 80u); }
 
 static void cfg_fb_shortcut_set(int v)
 {
@@ -418,6 +477,14 @@ DECL_DCAL_PARAM_WRAPPERS(hue,   A7R3_DCAL_PARAM_HUE)
 DECL_DCAL_PARAM_WRAPPERS(rgain, A7R3_DCAL_PARAM_RGAIN)
 DECL_DCAL_PARAM_WRAPPERS(ggain, A7R3_DCAL_PARAM_GGAIN)
 DECL_DCAL_PARAM_WRAPPERS(bgain, A7R3_DCAL_PARAM_BGAIN)
+DECL_DCAL_PARAM_WRAPPERS(gamma,    A7R3_DCAL_PARAM_GAMMA)
+DECL_DCAL_PARAM_WRAPPERS(contrast, A7R3_DCAL_PARAM_CONTRAST)
+DECL_DCAL_PARAM_WRAPPERS(bright,   A7R3_DCAL_PARAM_BRIGHT)
+DECL_DCAL_PARAM_WRAPPERS(black,    A7R3_DCAL_PARAM_BLACK)
+DECL_DCAL_PARAM_WRAPPERS(white,    A7R3_DCAL_PARAM_WHITE)
+DECL_DCAL_PARAM_WRAPPERS(gamma_r,  A7R3_DCAL_PARAM_GAMMA_R)
+DECL_DCAL_PARAM_WRAPPERS(gamma_g,  A7R3_DCAL_PARAM_GAMMA_G)
+DECL_DCAL_PARAM_WRAPPERS(gamma_b,  A7R3_DCAL_PARAM_GAMMA_B)
 
 /* CONFIG.CFG load applies liro.menu without implying a flash is mounted;
  * only the menu toggle itself latches physical flash presence. */
@@ -426,6 +493,27 @@ static void cfg_liro_menu_set(int on)
     a7r3_liro_menu_set_enabled(on);
     if (g_cfg_loading && a7r3_liro_menu_enabled())
         a7r3_liro_menu_clear_phys_latch();
+}
+
+static int cfg_ui_lang_get(void)
+{
+    return (int)a7r3_i18n_get_lang();
+}
+
+static void cfg_ui_lang_set(int v)
+{
+    int clamped = clamp_int(v, 0, (int)A7R3_LANG_COUNT - 1);
+    a7r3_i18n_set_lang((unsigned)clamped);
+}
+
+static int cfg_af_limit_mask_get(void)
+{
+    return (int)a7r3_af_limit_get_mask();
+}
+
+static void cfg_af_limit_mask_set(int v)
+{
+    a7r3_af_limit_set_mask((unsigned)v);
 }
 
 /* =========================================================================
@@ -440,6 +528,7 @@ static void cfg_liro_menu_set(int on)
 
 static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("cfg.autosave",     0, 1,  NULL,                          a7r3_config_get_auto_save,         a7r3_config_set_auto_save),
+    CFG_INT("ui_lang",          0, (int)A7R3_LANG_COUNT - 1, NULL,    cfg_ui_lang_get,                   cfg_ui_lang_set),
 
     /* Page 1: UI / overlays / input */
     CFG_INT("ev_shield",        0, 1,  NULL,                          a7r3_input_get_ev_dial_shield,     a7r3_input_set_ev_dial_shield),
@@ -473,18 +562,26 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("lut.side",         0, 1,  cfg_lut_view_ready,            a7r3_lut_view_get_side,            a7r3_lut_view_set_side),
     CFG_INT("lut.s1_exit",      0, 1,  cfg_lut_view_ready,            a7r3_lut_view_get_s1_exit,         a7r3_lut_view_set_s1_exit),
 
-    /* DisplayCal: sliders without VPH write first -> sidebar prefs -> preset (applies matrix) */
-    CFG_INT("dcal.temp",      -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_temp_get,                 cfg_dcal_temp_set),
-    CFG_INT("dcal.tint",      -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_tint_get,                 cfg_dcal_tint_set),
-    CFG_INT("dcal.sat",       -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_sat_get,                  cfg_dcal_sat_set),
-    CFG_INT("dcal.hue",       -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_hue_get,                  cfg_dcal_hue_set),
-    CFG_INT("dcal.r_gain",    -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_rgain_get,                cfg_dcal_rgain_set),
-    CFG_INT("dcal.g_gain",    -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_ggain_get,                cfg_dcal_ggain_set),
-    CFG_INT("dcal.b_gain",    -10, 10, a7r3_display_cal_is_ready,     cfg_dcal_bgain_get,                cfg_dcal_bgain_set),
+    /* DisplayCal: sliders without VPH write first -> sidebar prefs -> preset (applies matrix/LUT) */
+    CFG_INT("dcal.temp",      -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_temp_get,                 cfg_dcal_temp_set),
+    CFG_INT("dcal.tint",      -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_tint_get,                 cfg_dcal_tint_set),
+    CFG_INT("dcal.sat",       -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_sat_get,                  cfg_dcal_sat_set),
+    CFG_INT("dcal.hue",       -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_hue_get,                  cfg_dcal_hue_set),
+    CFG_INT("dcal.r_gain",    -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_rgain_get,                cfg_dcal_rgain_set),
+    CFG_INT("dcal.g_gain",    -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_ggain_get,                cfg_dcal_ggain_set),
+    CFG_INT("dcal.b_gain",    -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_bgain_get,                cfg_dcal_bgain_set),
+    CFG_INT("dcal.gamma",     -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_gamma_get,                cfg_dcal_gamma_set),
+    CFG_INT("dcal.contrast",  -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_contrast_get,             cfg_dcal_contrast_set),
+    CFG_INT("dcal.bright",    -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_bright_get,               cfg_dcal_bright_set),
+    CFG_INT("dcal.black",     -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_black_get,                cfg_dcal_black_set),
+    CFG_INT("dcal.white",     -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_white_get,                cfg_dcal_white_set),
+    CFG_INT("dcal.gamma_r",   -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_gamma_r_get,              cfg_dcal_gamma_r_set),
+    CFG_INT("dcal.gamma_g",   -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_gamma_g_get,              cfg_dcal_gamma_g_set),
+    CFG_INT("dcal.gamma_b",   -30, 30, a7r3_display_cal_is_ready,     cfg_dcal_gamma_b_get,              cfg_dcal_gamma_b_set),
     CFG_INT("dcal.side",        0, 1,  a7r3_display_cal_is_ready,     a7r3_display_cal_get_side,         a7r3_display_cal_set_side),
     CFG_INT("dcal.s1_exit",     0, 1,  a7r3_display_cal_is_ready,     a7r3_display_cal_get_s1_exit,      a7r3_display_cal_set_s1_exit),
     CFG_INT("dcal.shortcut",    0, 6,  a7r3_display_cal_is_ready,     a7r3_display_cal_get_shortcut,     cfg_dcal_shortcut_set),
-    CFG_INT("dcal.preset",      0, 5,  a7r3_display_cal_is_ready,     a7r3_display_cal_get_preset,       a7r3_display_cal_set_preset),
+    CFG_INT("dcal.preset",      0, 6,  a7r3_display_cal_is_ready,     a7r3_display_cal_get_preset,       a7r3_display_cal_set_preset),
 
     /* Focus Bracketing */
     CFG_INT("fb.shots",         0, 8,  a7r3_focus_bracket_is_ready,   a7r3_focus_bracket_get_shots_idx,  a7r3_focus_bracket_set_shots_idx),
@@ -494,7 +591,35 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("fb.group",         0, 1,  a7r3_focus_bracket_is_ready,   a7r3_focus_bracket_get_group_photos,a7r3_focus_bracket_set_group_photos),
     CFG_INT("fb.hud",           0, 1,  a7r3_focus_bracket_is_ready,   a7r3_focus_bracket_get_hud_sticky,  a7r3_focus_bracket_set_hud_sticky),
     CFG_INT("fb.shortcut",      0, 6,  cfg_fbview_ready,              a7r3_focus_bracket_view_get_shortcut, cfg_fb_shortcut_set),
-    CFG_INT("radial.shortcut",  0, 6,  cfg_radial_ready,             a7r3_radial_menu_get_shortcut,     cfg_radial_shortcut_set),
+    CFG_INT("radial.shortcut",  0, A7R3_RADIAL_SHORTCUT_COUNT - 1, cfg_radial_ready, a7r3_radial_menu_get_shortcut, cfg_radial_shortcut_set),
+    CFG_INT("radial.trigger",   0, A7R3_RAD_TRIG_COUNT - 1,        cfg_radial_ready, a7r3_radial_menu_get_trigger,  a7r3_radial_menu_set_trigger),
+    CFG_INT("radial.slot0",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot0_get, cfg_rad_slot0_set),
+    CFG_INT("radial.slot1",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot1_get, cfg_rad_slot1_set),
+    CFG_INT("radial.slot2",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot2_get, cfg_rad_slot2_set),
+    CFG_INT("radial.slot3",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot3_get, cfg_rad_slot3_set),
+    CFG_INT("radial.slot4",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot4_get, cfg_rad_slot4_set),
+    CFG_INT("radial.slot5",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot5_get, cfg_rad_slot5_set),
+    CFG_INT("radial.slot6",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot6_get, cfg_rad_slot6_set),
+    CFG_INT("radial.slot7",     0, A7R3_RAD_ACT_COUNT - 1,         cfg_radial_ready, cfg_rad_slot7_get, cfg_rad_slot7_set),
+
+    /* AWB Extension (wb.mode applied last so setters that auto-switch mode don't clobber it) */
+    CFG_INT("wb.shortcut",      0, 6,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_shortcut,          cfg_wb_shortcut_set),
+    CFG_INT("wb.takeover",      0, 1,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_takeover_wb,       a7r3_wb_ext_set_takeover_wb),
+    CFG_INT("wb.lock",          0, A7R3_WBL_COUNT - 1, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_lock_mode,  a7r3_wb_ext_set_lock_mode),
+    CFG_INT("wb.damp",          0, A7R3_WB_DAMP_COUNT - 1, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_damping, a7r3_wb_ext_set_damping),
+    CFG_INT("wb.kelvin",        A7R3_WB_KELVIN_MIN, A7R3_WB_KELVIN_MAX, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_kelvin, cfg_wb_kelvin_set),
+    CFG_INT("wb.tint",        -15, 15, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_tint,              cfg_wb_tint_set),
+    CFG_INT("wb.wp_assist",     0, 2,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_wp_assist,         a7r3_wb_ext_set_wp_assist),
+    CFG_INT("wb.clamp",         0, 2,  a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_awb_clamp,         a7r3_wb_ext_set_awb_clamp),
+    CFG_INT("wb.zone_warm",   -20, 20, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_warm,         a7r3_wb_ext_set_zone_warm),
+    CFG_INT("wb.zone_mid",    -10, 10, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_mid_gm,       a7r3_wb_ext_set_zone_mid_gm),
+    CFG_INT("wb.zone_cool",   -20, 20, a7r3_wb_ext_is_ready,          a7r3_wb_ext_get_zone_cool,         a7r3_wb_ext_set_zone_cool),
+    CFG_INT("wb.strb_r",      -50, 50, a7r3_wb_ext_is_ready,          cfg_wb_strb_r_get,                 cfg_wb_strb_r_set),
+    CFG_INT("wb.strb_b",      -50, 50, a7r3_wb_ext_is_ready,          cfg_wb_strb_b_get,                 cfg_wb_strb_b_set),
+    CFG_INT("wb.strb_amb",    -64, 64, a7r3_wb_ext_is_ready,          cfg_wb_strb_amb_get,               cfg_wb_strb_amb_set),
+    CFG_INT("wb.box_x",         0, 640, a7r3_wb_ext_is_ready,         cfg_wb_box_x_get,                  cfg_wb_box_x_set),
+    CFG_INT("wb.box_y",         0, 426, a7r3_wb_ext_is_ready,         cfg_wb_box_y_get,                  cfg_wb_box_y_set),
+    CFG_INT("wb.mode",          0, A7R3_WB_EXT_BIAS_ONLY, a7r3_wb_ext_is_ready, a7r3_wb_ext_get_mode,    a7r3_wb_ext_set_mode),
 
     /* Video Mod: sub-options before master enable */
     CFG_INT("vid.os",           0, 2,  a7r3_video_mod_is_ready,       a7r3_video_mod_get_os_mode,        a7r3_video_mod_set_os_mode),
@@ -514,6 +639,16 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("rear_lcd60",       0, 1,  a7r3_rear_lcd60_is_ready,      a7r3_rear_lcd60_get_enabled,       cfg_rear_lcd60_set),
     CFG_INT("long_exp.preset",  0, A7R3_LEXP_PRESET_COUNT - 1, a7r3_long_exp_is_ready, a7r3_long_exp_get_preset, a7r3_long_exp_set_preset),
     CFG_INT("liro.menu",        0, 1,  NULL, a7r3_liro_menu_enabled, cfg_liro_menu_set),
+    CFG_INT("ptp_raw",          0, 1,  a7r3_ptp_raw_is_ready,         a7r3_ptp_raw_get_enabled,          a7r3_ptp_raw_set_enabled),
+    CFG_INT("gyro_log",         0, 1,  a7r3_gyro_log_is_ready,        a7r3_gyro_log_get_enabled,         a7r3_gyro_log_set_enabled),
+    CFG_INT("laea5",            0, 1,  a7r3_laea5_is_ready,           a7r3_laea5_get_enabled,            a7r3_laea5_set_enabled),
+    CFG_INT("pixel_bin",        0, 1,  a7r3_pixel_bin_is_ready,       a7r3_pixel_bin_get_enabled,        a7r3_pixel_bin_set_enabled),
+    CFG_INT("aed_boost",        0, 1,  a7r3_aed_boost_is_ready,       a7r3_aed_boost_get_enabled,        a7r3_aed_boost_set_enabled),
+    CFG_INT("ftp_sync",         0, 1,  a7r3_ftp_sync_is_ready,        a7r3_ftp_sync_get_enabled,         a7r3_ftp_sync_set_enabled),
+    /* Persist sensitivity & zone only; visual trigger always boots OFF to avoid unexpected shots on startup. */
+    CFG_INT("vis_trig.sens",    0, A7R3_VTRIG_SENS_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_sens, a7r3_vis_trig_set_sens),
+    CFG_INT("vis_trig.zone",    0, A7R3_VTRIG_ZONE_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_zone, a7r3_vis_trig_set_zone),
+    CFG_INT("af_limit.mask",    1, (1 << A7R3_AF_LIMIT_COUNT) - 1, NULL, cfg_af_limit_mask_get, cfg_af_limit_mask_set),
 };
 
 #define CFG_TABLE_COUNT ((unsigned)(sizeof(g_cfg_table) / sizeof(g_cfg_table[0])))
@@ -751,7 +886,9 @@ void a7r3_config_tick(void)
     /* Avoid SD I/O contention during active focus bracketing or live sidebar interaction. */
     if (a7r3_focus_bracket_is_running() ||
         a7r3_lut_view_is_open() ||
-        a7r3_display_cal_is_view_open()) {
+        a7r3_display_cal_is_view_open() ||
+        a7r3_wb_ext_is_view_open() ||
+        a7r3_radial_menu_is_cfg_open()) {
         return;
     }
 

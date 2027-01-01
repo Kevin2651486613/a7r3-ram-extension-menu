@@ -147,8 +147,14 @@ int  a7r3_radial_menu_install(void) { return 0; }
 void a7r3_radial_menu_remove(void) {}
 int  a7r3_radial_menu_is_ready(void) { return 0; }
 int  a7r3_radial_menu_is_open(void) { return 0; }
+int  a7r3_radial_menu_is_cfg_open(void) { return 0; }
 int  a7r3_radial_menu_get_shortcut(void) { return 0; }
 void a7r3_radial_menu_set_shortcut(int mode) { (void)mode; }
+int  a7r3_radial_menu_get_trigger(void) { return 0; }
+void a7r3_radial_menu_set_trigger(int mode) { (void)mode; }
+int  a7r3_radial_menu_get_slot(int slot) { (void)slot; return 0; }
+void a7r3_radial_menu_set_slot(int slot, int act) { (void)slot; (void)act; }
+void a7r3_radial_menu_request_cfg_open(void) {}
 void a7r3_radial_menu_reset(void) {}
 void a7r3_radial_menu_tick(void) {}
 #endif
@@ -233,6 +239,19 @@ void a7r3_bulb14_reset(void) {}
 int  a7r3_bulb14_is_ready(void) { return 0; }
 int  a7r3_bulb14_get_enabled(void) { return 0; }
 void a7r3_bulb14_set_enabled(int on) { (void)on; }
+#endif
+
+#if !A7R3_FEAT_RAW_OVERRIDES
+#include "a7r3_raw_overrides.h"
+int  a7r3_raw_overrides_install(void) { return 0; }
+void a7r3_raw_overrides_remove(void) {}
+void a7r3_raw_overrides_reset(void) {}
+int  a7r3_raw_overrides_is_ready(void) { return 0; }
+int  a7r3_raw_overrides_has_kmod(void) { return 0; }
+int  a7r3_raw_overrides_was_refused(void) { return 0; }
+unsigned a7r3_raw_overrides_get_mask(void) { return 0u; }
+int  a7r3_raw_overrides_get(unsigned bits) { (void)bits; return 0; }
+void a7r3_raw_overrides_set(unsigned bits, int on) { (void)bits; (void)on; }
 #endif
 
 #if !A7R3_FEAT_ASPECT43
@@ -368,6 +387,7 @@ void a7r3_display_cal_set_side(int side) { (void)side; }
 int  a7r3_display_cal_get_s1_exit(void) { return 0; }
 void a7r3_display_cal_set_s1_exit(int enable) { (void)enable; }
 void a7r3_display_cal_request_open_from_menu(void) {}
+void a7r3_display_cal_request_open_from_menu_page(int page) { (void)page; }
 void a7r3_display_cal_view_force_close(int save_cfg) { (void)save_cfg; }
 void a7r3_display_cal_request_save_sd(void) {}
 int  a7r3_display_cal_is_view_open(void) { return 0; }
@@ -458,4 +478,143 @@ int  a7r3_liro_menu_enabled(void) { return 0; }
 void a7r3_liro_menu_set_enabled(int on) { (void)on; }
 void a7r3_liro_menu_clear_phys_latch(void) {}
 int  a7r3_liro_menu_ready(void) { return 0; }
+#endif
+
+#if !A7R3_FEAT_WB_EXT
+#include "a7r3_wb_ext.h"
+int  a7r3_wb_ext_install(void) { return 0; }
+void a7r3_wb_ext_remove(void) {}
+void a7r3_wb_ext_tick(void) {}
+void a7r3_wb_ext_reset(void) {}
+int  a7r3_wb_ext_is_ready(void) { return 0; }
+void a7r3_wb_ext_set_lock_mode(int lock_mode) { (void)lock_mode; }
+int  a7r3_wb_ext_get_lock_mode(void) { return 0; }
+void a7r3_wb_ext_set_manual_lock(int locked) { (void)locked; }
+void a7r3_wb_ext_set_mode(int mode) { (void)mode; }
+int  a7r3_wb_ext_get_mode(void) { return 0; }
+void a7r3_wb_ext_set_kelvin(int kelvin, int tint) { (void)kelvin; (void)tint; }
+void a7r3_wb_ext_ramp_kelvin(int target_kelvin, int target_tint, unsigned duration_ms) {
+    (void)target_kelvin; (void)target_tint; (void)duration_ms;
+}
+void a7r3_wb_ext_set_raw_gains(uint16_t r_gain, uint16_t b_gain) { (void)r_gain; (void)b_gain; }
+void a7r3_wb_ext_set_bias_q10(uint16_t r_scale_q10, uint16_t b_scale_q10) { (void)r_scale_q10; (void)b_scale_q10; }
+void a7r3_wb_ext_capture_ref_gain(void) {}
+void a7r3_wb_ext_set_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h) { (void)x; (void)y; (void)w; (void)h; }
+void a7r3_wb_ext_get_box(struct a7r3_wb_box *out) { if (out) { out->x = 0; out->y = 0; out->w = 0; out->h = 0; } }
+void a7r3_wb_ext_set_box_overlay(int enable) { (void)enable; }
+int  a7r3_wb_ext_get_box_overlay(void) { return 0; }
+int  a7r3_wb_ext_sample_box_apply(int slot_idx) { (void)slot_idx; return -1; }
+void a7r3_wb_ext_request_open_from_menu(void) {}
+int  a7r3_wb_ext_is_view_open(void) { return 0; }
+void a7r3_wb_ext_close_view(void) {}
+void a7r3_wb_ext_set_shortcut(int mode) { (void)mode; }
+int  a7r3_wb_ext_get_shortcut(void) { return 0; }
+void a7r3_wb_ext_set_takeover_wb(int enable) { (void)enable; }
+int  a7r3_wb_ext_get_takeover_wb(void) { return 0; }
+void a7r3_wb_ext_set_wp_assist(int level) { (void)level; }
+int  a7r3_wb_ext_get_wp_assist(void) { return 0; }
+void a7r3_wb_ext_set_zone_warm(int pct) { (void)pct; }
+int  a7r3_wb_ext_get_zone_warm(void) { return 0; }
+void a7r3_wb_ext_set_zone_mid_gm(int val) { (void)val; }
+int  a7r3_wb_ext_get_zone_mid_gm(void) { return 0; }
+void a7r3_wb_ext_set_zone_cool(int pct) { (void)pct; }
+int  a7r3_wb_ext_get_zone_cool(void) { return 0; }
+void a7r3_wb_ext_set_awb_clamp(int level) { (void)level; }
+int  a7r3_wb_ext_get_awb_clamp(void) { return 0; }
+void a7r3_wb_ext_set_damping(int damp_mode) { (void)damp_mode; }
+int  a7r3_wb_ext_get_damping(void) { return 0; }
+void a7r3_wb_ext_set_flash_bias(int r_pct, int b_pct, int amb_off) { (void)r_pct; (void)b_pct; (void)amb_off; }
+void a7r3_wb_ext_get_flash_bias(int *out_r_pct, int *out_b_pct, int *out_amb_off) {
+    if (out_r_pct) *out_r_pct = 0;
+    if (out_b_pct) *out_b_pct = 0;
+    if (out_amb_off) *out_amb_off = 0;
+}
+int  a7r3_wb_ext_get_kelvin(void) { return 5500; }
+int  a7r3_wb_ext_get_tint(void) { return 0; }
+int  a7r3_wb_ext_save_preset(int slot_idx) { (void)slot_idx; return -1; }
+int  a7r3_wb_ext_load_preset(int slot_idx) { (void)slot_idx; return -1; }
+void a7r3_wb_ext_get_info(struct a7r3_wb_info *out) { (void)out; }
+#endif
+
+#if !A7R3_FEAT_PTP_RAW
+#include "a7r3_ptp_raw.h"
+int      a7r3_ptp_raw_install(void) { return 0; }
+void     a7r3_ptp_raw_remove(void) {}
+void     a7r3_ptp_raw_tick(void) {}
+void     a7r3_ptp_raw_reset(void) {}
+int      a7r3_ptp_raw_is_ready(void) { return 0; }
+int      a7r3_ptp_raw_get_enabled(void) { return 0; }
+void     a7r3_ptp_raw_set_enabled(int on) { (void)on; }
+unsigned a7r3_ptp_raw_get_status(void) { return 0u; }
+#endif
+
+#if !A7R3_FEAT_GYRO_LOG
+#include "a7r3_gyro_log.h"
+int  a7r3_gyro_log_install(void) { return 0; }
+void a7r3_gyro_log_remove(void) {}
+int  a7r3_gyro_log_is_ready(void) { return 0; }
+int  a7r3_gyro_log_get_enabled(void) { return 0; }
+void a7r3_gyro_log_set_enabled(int on) { (void)on; }
+#endif
+
+#if !A7R3_FEAT_LAEA5
+#include "a7r3_laea5.h"
+int  a7r3_laea5_install(void) { return 0; }
+void a7r3_laea5_remove(void) {}
+void a7r3_laea5_reset(void) {}
+int  a7r3_laea5_is_ready(void) { return 0; }
+int  a7r3_laea5_get_enabled(void) { return 0; }
+void a7r3_laea5_set_enabled(int on) { (void)on; }
+#endif
+
+#if !A7R3_FEAT_PIXEL_BIN
+#include "a7r3_pixel_bin.h"
+int  a7r3_pixel_bin_install(void) { return 0; }
+void a7r3_pixel_bin_remove(void) {}
+void a7r3_pixel_bin_reset(void) {}
+int  a7r3_pixel_bin_is_ready(void) { return 0; }
+int  a7r3_pixel_bin_get_enabled(void) { return 0; }
+void a7r3_pixel_bin_set_enabled(int on) { (void)on; }
+#endif
+
+#if !A7R3_FEAT_FTP_SYNC
+#include "a7r3_ftp_sync.h"
+int  a7r3_ftp_sync_install(void) { return 0; }
+void a7r3_ftp_sync_remove(void) {}
+void a7r3_ftp_sync_reset(void) {}
+int  a7r3_ftp_sync_is_ready(void) { return 0; }
+int  a7r3_ftp_sync_get_enabled(void) { return 0; }
+void a7r3_ftp_sync_set_enabled(int on) { (void)on; }
+int  a7r3_ftp_sync_get_mode(void) { return 0; }
+void a7r3_ftp_sync_set_mode(int mode) { (void)mode; }
+void a7r3_ftp_sync_trigger_scan(void) {}
+void a7r3_ftp_sync_clear_queue(void) {}
+const char *a7r3_ftp_sync_wifi_status_str(void) { return ""; }
+const char *a7r3_ftp_sync_ftp_status_str(void) { return ""; }
+const char *a7r3_ftp_sync_local_ip_str(void) { return ""; }
+const char *a7r3_ftp_sync_cfg_summary_str(void) { return ""; }
+#endif
+
+#if !A7R3_FEAT_VIS_TRIG
+#include "a7r3_vis_trig.h"
+int  a7r3_vis_trig_install(void) { return 0; }
+void a7r3_vis_trig_remove(void) {}
+int  a7r3_vis_trig_is_ready(void) { return 0; }
+int  a7r3_vis_trig_get_mode(void) { return 0; }
+void a7r3_vis_trig_set_mode(int mode) { (void)mode; }
+int  a7r3_vis_trig_get_sens(void) { return 1; }
+void a7r3_vis_trig_set_sens(int sens) { (void)sens; }
+int  a7r3_vis_trig_get_zone(void) { return 0; }
+void a7r3_vis_trig_set_zone(int zone) { (void)zone; }
+void a7r3_vis_trig_reset(void) {}
+#endif
+
+#if !A7R3_FEAT_AED_BOOST
+#include "a7r3_aed_boost.h"
+int  a7r3_aed_boost_install(void) { return 0; }
+void a7r3_aed_boost_remove(void) {}
+void a7r3_aed_boost_reset(void) {}
+int  a7r3_aed_boost_is_ready(void) { return 0; }
+int  a7r3_aed_boost_get_enabled(void) { return 0; }
+void a7r3_aed_boost_set_enabled(int on) { (void)on; }
 #endif

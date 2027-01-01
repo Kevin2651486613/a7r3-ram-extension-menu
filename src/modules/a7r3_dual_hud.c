@@ -132,6 +132,7 @@ static volatile int g_dual_installed;
 static volatile int g_dual_enabled;
 static volatile int g_dual_ever_parsed;
 static volatile int g_real_mode = -1;
+static volatile int g_cur_dev = -1; /* 0=LCD, 1=EVF, 2=PB; guard v2 hooks to LCD only */
 
 static volatile unsigned g_parse_hits;
 static volatile unsigned g_gate1_hits;
@@ -293,7 +294,7 @@ static unsigned dual_get_res_id_hook(void *rec_ptr)
 
     if ((lr & ~1UL) == (g_obj_base + LIBOBJ_PARSER_CALL_RET)) {
         a7r3_disp_state_on_res(res_id);
-        if (g_dual_has_payload && g_dual_enabled && rec_ptr != NULL) {
+        if (g_dual_has_payload && g_dual_enabled && rec_ptr != NULL && g_cur_dev == 0) {
             if (g_dual_has_v2) {
                 if (res_id == RES_ID_WITH_INFO && g_real_mode == 4)
                     dual_save_and_swap(rec_ptr, (const void *)&g_dual_rec29);
@@ -334,26 +335,25 @@ __attribute__((noinline))
 static int dual_wi_route_hook(void *self, unsigned widget_id, unsigned *out_master_id)
 {
     if (g_dual_has_v2 && (g_dual_enabled || g_dual_ever_parsed) &&
-        out_master_id != NULL && g_real_mode == 4) {
-        if (widget_id == WID_HISTOGRAM) {
-            *out_master_id = WID_NEW_MASTER;
-            g_route_hits++;
-            return 0;
-        }
-        if (widget_id == WID_NEW_MASTER) {
+        out_master_id != NULL) {
+        /* Cloned widget IDs only ever exist in our LCD payloads. */
+        if (widget_id == WID_NEW_MASTER || widget_id == WID_NEW_LVL_MASTER) {
             *out_master_id = WID_ROOT_MASTER;
             g_route_hits++;
             return 0;
         }
-        if (widget_id == WID_WATER_LEVELING) {
-            *out_master_id = WID_NEW_LVL_MASTER;
-            g_route_hits++;
-            return 0;
-        }
-        if (widget_id == WID_NEW_LVL_MASTER) {
-            *out_master_id = WID_ROOT_MASTER;
-            g_route_hits++;
-            return 0;
+        /* Never hijack stock EVF (dev != 0) Histogram / Level routing. */
+        if (g_cur_dev == 0 && g_real_mode == 4) {
+            if (widget_id == WID_HISTOGRAM) {
+                *out_master_id = WID_NEW_MASTER;
+                g_route_hits++;
+                return 0;
+            }
+            if (widget_id == WID_WATER_LEVELING) {
+                *out_master_id = WID_NEW_LVL_MASTER;
+                g_route_hits++;
+                return 0;
+            }
         }
     }
     return g_real_wi_route(self, widget_id, out_master_id);
@@ -363,13 +363,13 @@ __attribute__((noinline))
 static int dual_hist_route_hook(void *self, unsigned widget_id, unsigned *out_master_id)
 {
     if (g_dual_has_v2 && (g_dual_enabled || g_dual_ever_parsed) && out_master_id != NULL) {
-        if (widget_id == WID_WATER_LEVELING) {
-            *out_master_id = WID_NEW_LVL_MASTER;
+        if (widget_id == WID_NEW_LVL_MASTER) {
+            *out_master_id = WID_ROOT_MASTER;
             g_route_hits++;
             return 0;
         }
-        if (widget_id == WID_NEW_LVL_MASTER) {
-            *out_master_id = WID_ROOT_MASTER;
+        if (g_cur_dev == 0 && widget_id == WID_WATER_LEVELING) {
+            *out_master_id = WID_NEW_LVL_MASTER;
             g_route_hits++;
             return 0;
         }
@@ -382,13 +382,13 @@ static int dual_level_route_hook(void *self, unsigned widget_id, unsigned *out_m
 {
     if (g_dual_has_payload && !g_dual_has_v2 &&
         (g_dual_enabled || g_dual_ever_parsed) && out_master_id != NULL) {
-        if (widget_id == WID_HISTOGRAM) {
-            *out_master_id = WID_NEW_MASTER;
+        if (widget_id == WID_NEW_MASTER) {
+            *out_master_id = WID_ROOT_MASTER;
             g_route_hits++;
             return 0;
         }
-        if (widget_id == WID_NEW_MASTER) {
-            *out_master_id = WID_ROOT_MASTER;
+        if (g_cur_dev == 0 && widget_id == WID_HISTOGRAM) {
+            *out_master_id = WID_NEW_MASTER;
             g_route_hits++;
             return 0;
         }
@@ -408,13 +408,20 @@ static int dual_get_layout_mode_hook(void *self, int dev)
         a7r3_pb_wave_note_layout(self, dev, mode);
     }
 
-    if (pc == (g_vu2_base + VU2_SWITCH_PICK_RET)) {
-        g_real_mode = mode;
-        if (g_dual_has_v2 && g_dual_enabled && mode == 4)
-            return 1; /* Instantiate native WITH_INFO (0x26, mode 1) C++ object! */
+    if (pc == (g_vu2_base + VU2_SWITCH_RAW_RET) ||
+        pc == (g_vu2_base + VU2_SWITCH_PICK_RET)) {
+        g_cur_dev = dev;
+        if (dev == 0)
+            g_real_mode = mode;
     }
 
-    if (g_dual_has_payload && g_dual_enabled) {
+    if (pc == (g_vu2_base + VU2_SWITCH_PICK_RET)) {
+        if (dev == 0 && g_dual_has_v2 && g_dual_enabled && mode == 4)
+            return 1; /* Instantiate native LCD WITH_INFO (0x26, mode 1) C++ object only! */
+        return mode;
+    }
+
+    if (g_dual_has_payload && g_dual_enabled && dev == 0) {
         if (g_dual_has_v2) {
             if (mode == 4 && pc == (g_vu2_base + VU2_GATE1_CALL_RET)) {
                 g_gate1_hits++;
@@ -423,7 +430,7 @@ static int dual_get_layout_mode_hook(void *self, int dev)
             if ((mode == 4 || mode == 5) && pc == (g_vu2_base + VU2_GATE2_CALL_RET)) {
                 return 4;
             }
-            if (mode == 4 && dev == 0 && pc != (g_vu2_base + VU2_SWITCH_RAW_RET)) {
+            if (mode == 4 && pc != (g_vu2_base + VU2_SWITCH_RAW_RET)) {
                 return 1;
             }
         } else if (mode == 4 && pc == (g_vu2_base + VU2_GATE1_CALL_RET)) {
@@ -438,7 +445,8 @@ __attribute__((noinline))
 static int dual_lkm_layout_hook(int dev)
 {
     int mode = g_real_lkm_layout(dev);
-    if (g_dual_has_v2 && g_dual_enabled && mode == 4 && g_real_mode == 4 && dev == 0)
+    if (g_dual_has_v2 && g_dual_enabled && mode == 4 &&
+        g_cur_dev == 0 && g_real_mode == 4 && dev == 0)
         return 1;
     return mode;
 }
@@ -446,7 +454,7 @@ static int dual_lkm_layout_hook(int dev)
 __attribute__((noinline))
 static void dual_set_disp_state_hook(void *self, int state)
 {
-    if (g_dual_has_v2 && g_dual_enabled && g_real_mode == 4 && state == 0) {
+    if (g_dual_has_v2 && g_dual_enabled && g_cur_dev == 0 && g_real_mode == 4 && state == 0) {
         unsigned long lr = (unsigned long)(uintptr_t)__builtin_return_address(0);
         unsigned long off = (lr & ~1UL) - g_vu2_base;
         if (off == VU2_BATT_HIDE_RET1 || off == VU2_BATT_HIDE_RET2 || off == VU2_BATT_HIDE_RET3)

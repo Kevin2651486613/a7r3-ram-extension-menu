@@ -4,6 +4,7 @@
 #include "a7r3_display_cal.h"
 #include "a7r3_fb.h"
 #include "a7r3_sys.h"
+#include "a7r3_i18n.h"
 
 /* Verified A7R3 v3.10 libObj.so offsets (ObjStillRecorder, MWF::ObjMsg & ObjSystemSound) */
 #define LIBOBJ_RECCNT_PARSE_SLOT   0x0120615cUL
@@ -1881,11 +1882,11 @@ int a7r3_shutter_sfx_select(int idx)
 const char *a7r3_shutter_sfx_name(int idx)
 {
     if (idx == 0)
-        return "内置测试音效";
+        return a7r3_tr(MSG_SFX_BUILTIN);
     if (idx >= A7R3_SFX_BUILTIN_CNT && idx < A7R3_SFX_BUILTIN_CNT + g_sd_count)
         return g_sd_files[idx - A7R3_SFX_BUILTIN_CNT].name;
     if (idx == A7R3_SFX_BUILTIN_CNT && g_sd_count == 0)
-        return "SD卡暂无WAV (点击刷新)";
+        return a7r3_tr(MSG_SFX_EMPTY_SD);
     return "";
 }
 

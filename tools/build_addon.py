@@ -29,7 +29,9 @@ CORE_SRCS = [
     CORE_DIR / "a7r3_sys.c",
     CORE_DIR / "a7r3_fb.c",
     CORE_DIR / "a7r3_draw.c",
+    CORE_DIR / "a7r3_draw_latin4.c",
     CORE_DIR / "a7r3_input.c",
+    CORE_DIR / "a7r3_i18n.c",
 ]
 
 # Feature modules layer: each one installs/removes its own hooks symmetrically.
@@ -50,6 +52,7 @@ MODULE_SRCS = [
     MODULES_DIR / "a7r3_lut.c",
     MODULES_DIR / "a7r3_lut_view.c",
     MODULES_DIR / "a7r3_bulb14.c",
+    MODULES_DIR / "a7r3_raw_overrides.c",
     MODULES_DIR / "a7r3_aspect43.c",
     MODULES_DIR / "a7r3_staple_track.c",
     MODULES_DIR / "a7r3_wifi5g.c",
@@ -65,9 +68,14 @@ MODULE_SRCS = [
     MODULES_DIR / "a7r3_sw_jpeg.c",
     MODULES_DIR / "a7r3_double_exp.c",
     MODULES_DIR / "a7r3_liro.c",
+    MODULES_DIR / "a7r3_gyro_log.c",
+    MODULES_DIR / "a7r3_vis_trig.c",
     MODULES_DIR / "a7r3_wb_ext.c",
     MODULES_DIR / "a7r3_ptp_raw.c",
     MODULES_DIR / "a7r3_config.c",
+    MODULES_DIR / "a7r3_aed_switcher.c",
+    MODULES_DIR / "a7r3_remote_transfer.c",
+    MODULES_DIR / "a7r3_af_limit.c",
     MODULES_DIR / "a7r3_native_tab7.c",
 ]
 
@@ -99,6 +107,26 @@ def resolve_llvm_bin(cli_val: Path | None) -> Path | None:
     if clang_in_path := shutil.which("clang"):
         return Path(clang_in_path).resolve().parent
     return None
+
+
+def clang_warning_compat_flags(compiler: str | Path) -> list[str]:
+    flag = "-Wno-error=unused-but-set-global"
+    probe = subprocess.run(
+        [
+            str(compiler),
+            "-Werror=unknown-warning-option",
+            flag,
+            "-x",
+            "c",
+            "-fsyntax-only",
+            "-",
+        ],
+        input="",
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    return [flag] if probe.returncode == 0 else []
 
 
 def resolve_fw_lib_dir(cli_val: Path | None) -> Path | None:
@@ -247,8 +275,14 @@ def main() -> int:
     ap.add_argument(
         "--out",
         type=Path,
-        default=BUILD_DIR / "demo_native_tab7_ram.so",
-        help="Output .so path (default: build/demo_native_tab7_ram.so)",
+        default=None,
+        help="Output .so path (default: build/demo_native_tab7_ram.so, or _en.so for --lang en)",
+    )
+    ap.add_argument(
+        "--lang",
+        choices=("zh", "en"),
+        default="zh",
+        help="UI language: zh (default) or en",
     )
     ap.add_argument(
         "--llvm-bin",
@@ -281,6 +315,8 @@ def main() -> int:
         help="Comma-separated feature IDs to enable (dependencies auto-resolved)",
     )
     args = ap.parse_args()
+    if args.out is None:
+        args.out = BUILD_DIR / "demo_native_tab7_ram.so"
 
     manifest = load_manifest()
     if args.list_features:
@@ -417,6 +453,7 @@ def main() -> int:
         "-Wall",
         "-Wextra",
         "-Werror",
+        *clang_warning_compat_flags(clang),
         "-Wno-unused-parameter",
         "-Wl,-z,now",
         "-Wl,-Bsymbolic",

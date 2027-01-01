@@ -1,6 +1,7 @@
 #include "a7r3_menu_touch.h"
 #include "a7r3_frame_mask.h"
 #include "a7r3_gesture.h"
+#include "a7r3_pb_focus.h"
 #include "a7r3_input.h"
 #include "a7r3_sys.h"
 
@@ -711,9 +712,17 @@ static int wait_int_eq(const volatile int *addr, int target, unsigned timeout_ms
     return (*addr == target);
 }
 
+/* Calibrated from 640x480 live framebuffer captures:
+ *  - Main menu / submenu MENU+back icon: x=[557..620], y=[440..469], sep y=429
+ *  - Modal popup content box (white border): x=[66..575], y=[25..411] (anywhere outside returns!) */
 static int is_bottom_right_back(int x, int y)
 {
-    return (x >= 480 && x < 640 && y >= 430 && y < 480);
+    return (x >= 530 && x < 640 && y >= 430 && y < 480);
+}
+
+static int is_popup_outside(int x, int y)
+{
+    return (x < 66 || x > 575 || y < 25 || y > 411);
 }
 
 static int popup_cur_item(const uint8_t *popup)
@@ -738,8 +747,8 @@ static int handle_popup_tap(const uint8_t *vsm, const uint8_t *popup,
 {
     int vis_row, top, max_vis, target, cur, step;
 
-    /* Outside modal popup box or bottom-right back -> cancel and close popup */
-    if (x < 49 || x >= 592 || y < 21 || y >= 456 || is_bottom_right_back(x, y)) {
+    /* Outside modal popup content box (including entire footer / MENU+back area) -> cancel and close popup */
+    if (is_popup_outside(x, y) || is_bottom_right_back(x, y)) {
         a7r3_input_send_key_click(A7R3_KEY_MENU, 20u);
         return 1;
     }
@@ -1061,6 +1070,104 @@ static void process_one_tap(int x, int y)
     const uint8_t *fn = NULL;
     int acted = 0;
     unsigned dbg = 0u;
+
+    if (a7r3_pb_del_is_open()) {
+        /* Calibrated from 640x480 live capture ui_frame_delete.png:
+         *   dialog outer: x=[122..517], y=[150..299]
+         *   top  (删除):  x=[134..505], y=[162..218]
+         *   bot  (取消):  x=[134..505], y=[229..284] (default highlighted) */
+        if (x >= 134 && x <= 505 && y >= 162 && y <= 218) {
+            a7r3_input_send_key_click(A7R3_KEY_UP, 20u);
+            a7r3_nanosleep_ms(60u);
+            a7r3_input_send_key_click(A7R3_KEY_ENTER, 20u);
+            acted = 1;
+            dbg = 0x50000001u;
+        } else if ((x >= 134 && x <= 505 && y >= 229 && y <= 284) ||
+                   x < 122 || x > 517 || y < 150 || y > 299) {
+            a7r3_input_send_key_click(A7R3_KEY_MENU, 20u);
+            acted = 1;
+            dbg = 0x50000002u;
+        }
+        g_mt_actions += (unsigned)acted;
+        a7r3_log_hex("SDK_MTOUCH_DEL=", dbg);
+        return;
+    }
+
+    if (a7r3_pb_idx_is_open()) {
+        /* Calibrated from viewIndexPb.uxc:
+         *   25-up (5x5): x=[55..612], y=[41..418]
+         *   9-up  (3x3): x=[53..610], y=[39..418] */
+        if (is_bottom_right_back(x, y)) {
+            a7r3_pb_idx_req_action(18u); /* closeView("view/INDEX_PB") */
+            acted = 1;
+            dbg = 0x600000ffu;
+        } else {
+            int is25 = a7r3_pb_idx_is_25up();
+            int gx = is25 ? 55 : 53;
+            int gy = is25 ? 41 : 39;
+            int gw = 558;
+            int gh = is25 ? 378 : 380;
+            int n  = is25 ? 5 : 3;
+            if (x >= gx && x < gx + gw && y >= gy && y < gy + gh) {
+                int step = n, line = n, area = -1;
+                int has_cur = a7r3_pb_idx_get_cursor(&step, &line, &area);
+                int cols = (has_cur && step > 0) ? step : n;
+                int rows = (has_cur && line > 0) ? line : n;
+                int col = 0, row = 0;
+                int rx = (x - gx) * cols;
+                int ry = (y - gy) * rows;
+                while (col + 1 < cols && rx >= (col + 1) * gw)
+                    col++;
+                while (row + 1 < rows && ry >= (row + 1) * gh)
+                    row++;
+                a7r3_log_hex("SDK_MTOUCH_IDX_CELL=",
+                    ((unsigned long)(unsigned)is25 << 24) |
+                    ((unsigned long)(unsigned)col << 16) |
+                    ((unsigned long)(unsigned)row << 8) |
+                    (unsigned long)(has_cur ? (area & 0xff) : 0xff));
+                if (has_cur && area >= 0) {
+                    int cur_row = 0, cur_col = area;
+                    while (cur_col >= cols) {
+                        cur_col -= cols;
+                        cur_row++;
+                    }
+                    int dcol = col - cur_col;
+                    int drow = row - cur_row;
+                    while (dcol > 0) {
+                        a7r3_input_send_key_click(A7R3_KEY_RIGHT, 18u);
+                        a7r3_nanosleep_ms(24u);
+                        dcol--;
+                    }
+                    while (dcol < 0) {
+                        a7r3_input_send_key_click(A7R3_KEY_LEFT, 18u);
+                        a7r3_nanosleep_ms(24u);
+                        dcol++;
+                    }
+                    while (drow > 0) {
+                        a7r3_input_send_key_click(A7R3_KEY_DOWN, 18u);
+                        a7r3_nanosleep_ms(24u);
+                        drow--;
+                    }
+                    while (drow < 0) {
+                        a7r3_input_send_key_click(A7R3_KEY_UP, 18u);
+                        a7r3_nanosleep_ms(24u);
+                        drow++;
+                    }
+                    a7r3_nanosleep_ms(30u);
+                }
+                a7r3_input_send_key_click(A7R3_KEY_ENTER, 20u);
+                acted = 1;
+                dbg = 0x60000000u |
+                      (((unsigned)has_cur & 1u) << 20) |
+                      (((unsigned)is25 & 1u) << 16) |
+                      (((unsigned)col & 0xfu) << 8) |
+                      ((unsigned)row & 0xfu);
+            }
+        }
+        g_mt_actions += (unsigned)acted;
+        a7r3_log_hex("SDK_MTOUCH_IDX=", dbg);
+        return;
+    }
 
     if (setting_view_valid(&vsm)) {
         int state = *(const int *)(vsm + 0x04u);

@@ -1,6 +1,7 @@
 #include "a7r3_video_mod.h"
 #include "a7r3_hevc_mux.h"
 #include "a7r3_sys.h"
+#include "a7r3_i18n.h"
 #include "../kmod/a7r3_fl4_abi.h"
 
 /* Verified A7R3 v3.10 CautionConfig.so offsets */
@@ -61,8 +62,9 @@ struct vid_preset_desc {
     uint32_t icon_resid;
     const char *title;
     const char *title_250m;
-    const char *guide;
-    const char *guide_250m;
+    uint16_t title_id;
+    uint16_t guide_id;
+    uint16_t guide_250m_id;
 };
 
 struct movrec_slot {
@@ -77,28 +79,28 @@ typedef int (*vid_getsub_fn)(struct vid_cmn_node *self, void ***out_children, in
 
 static const struct vid_preset_desc g_vid_presets[VID_PRESET_COUNT] = {
     /* XAVC S 4K NTSC */
-    { 0x80u, 0x17u, 150u, 0u, {0}, ICON_30P_100M,  "30p 150M",      NULL,        "4K 30p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x81u, 0x17u, 200u, 0u, {0}, ICON_30P_100M,  "30p 200M",      "30p 250M",  "4K 30p 极高码率扩展 (200 Mbps)",           "4K 30p 极限码率扩展 (250 Mbps)" },
-    { 0x82u, 0x11u, 150u, 0u, {0}, ICON_24P_100M,  "24p 150M",      NULL,        "4K 24p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x83u, 0x11u, 200u, 0u, {0}, ICON_24P_100M,  "24p 200M",      "24p 250M",  "4K 24p 极高码率扩展 (200 Mbps)",           "4K 24p 极限码率扩展 (250 Mbps)" },
+    { 0x80u, 0x17u, 150u, 0u, {0}, ICON_30P_100M,  "30p 150M", NULL, A7R3_MSG_COUNT, MSG_VID_376, A7R3_MSG_COUNT },
+    { 0x81u, 0x17u, 200u, 0u, {0}, ICON_30P_100M,  "30p 200M", "30p 250M", A7R3_MSG_COUNT, MSG_VID_377, MSG_VID_378 },
+    { 0x82u, 0x11u, 150u, 0u, {0}, ICON_24P_100M,  "24p 150M", NULL, A7R3_MSG_COUNT, MSG_VID_379, A7R3_MSG_COUNT },
+    { 0x83u, 0x11u, 200u, 0u, {0}, ICON_24P_100M,  "24p 200M", "24p 250M", A7R3_MSG_COUNT, MSG_VID_380, MSG_VID_381 },
     /* XAVC S 4K PAL */
-    { 0x84u, 0x14u, 150u, 0u, {0}, ICON_25P_100M,  "25p 150M",      NULL,        "4K 25p 高码率扩展 (150 Mbps)",             NULL },
-    { 0x85u, 0x14u, 200u, 0u, {0}, ICON_25P_100M,  "25p 200M",      "25p 250M",  "4K 25p 极高码率扩展 (200 Mbps)",           "4K 25p 极限码率扩展 (250 Mbps)" },
+    { 0x84u, 0x14u, 150u, 0u, {0}, ICON_25P_100M,  "25p 150M", NULL, A7R3_MSG_COUNT, MSG_VID_382, A7R3_MSG_COUNT },
+    { 0x85u, 0x14u, 200u, 0u, {0}, ICON_25P_100M,  "25p 200M", "25p 250M", A7R3_MSG_COUNT, MSG_VID_383, MSG_VID_384 },
     /* XAVC S HD NTSC */
-    { 0x86u, 0x19u, 100u, 0u, {0}, ICON_60P_50M,   "60p 100M",      NULL,        "1080p 60p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x87u, 0x15u, 100u, 0u, {0}, ICON_30P_50M,   "30p 100M",      NULL,        "1080p 30p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x88u, 0x0fu, 100u, 0u, {0}, ICON_24P_50M,   "24p 100M",      NULL,        "1080p 24p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x89u, 0x1cu, 150u, 0u, {0}, ICON_120P_100M, "120p 150M",     NULL,        "1080p 120p 高码率扩展 (150 Mbps)",         NULL },
-    { 0x8au, 0x15u, 0u,   1u, {0}, ICON_30P_50M,   "30p 50M 超采",  NULL,        "1080p 30p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x8bu, 0x15u, 100u, 1u, {0}, ICON_30P_50M,   "30p 100M 超采", NULL,        "1080p 30p 100M + 4K/5K 传感器超采模式",    NULL },
-    { 0x8cu, 0x0fu, 0u,   1u, {0}, ICON_24P_50M,   "24p 50M 超采",  NULL,        "1080p 24p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x8du, 0x0fu, 100u, 1u, {0}, ICON_24P_50M,   "24p 100M 超采", NULL,        "1080p 24p 100M + 4K/5K 传感器超采模式",    NULL },
+    { 0x86u, 0x19u, 100u, 0u, {0}, ICON_60P_50M,   "60p 100M", NULL, A7R3_MSG_COUNT, MSG_VID_385, A7R3_MSG_COUNT },
+    { 0x87u, 0x15u, 100u, 0u, {0}, ICON_30P_50M,   "30p 100M", NULL, A7R3_MSG_COUNT, MSG_VID_386, A7R3_MSG_COUNT },
+    { 0x88u, 0x0fu, 100u, 0u, {0}, ICON_24P_50M,   "24p 100M", NULL, A7R3_MSG_COUNT, MSG_VID_387, A7R3_MSG_COUNT },
+    { 0x89u, 0x1cu, 150u, 0u, {0}, ICON_120P_100M, "120p 150M", NULL, A7R3_MSG_COUNT, MSG_VID_388, A7R3_MSG_COUNT },
+    { 0x8au, 0x15u, 0u,   1u, {0}, ICON_30P_50M,   NULL, NULL, MSG_VID_389, MSG_VID_390, A7R3_MSG_COUNT },
+    { 0x8bu, 0x15u, 100u, 1u, {0}, ICON_30P_50M,   NULL, NULL, MSG_VID_391, MSG_VID_392, A7R3_MSG_COUNT },
+    { 0x8cu, 0x0fu, 0u,   1u, {0}, ICON_24P_50M,   NULL, NULL, MSG_VID_393, MSG_VID_394, A7R3_MSG_COUNT },
+    { 0x8du, 0x0fu, 100u, 1u, {0}, ICON_24P_50M,   NULL, NULL, MSG_VID_395, MSG_VID_396, A7R3_MSG_COUNT },
     /* XAVC S HD PAL */
-    { 0x8eu, 0x18u, 100u, 0u, {0}, ICON_50P_50M,   "50p 100M",      NULL,        "1080p 50p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x8fu, 0x12u, 100u, 0u, {0}, ICON_25P_50M,   "25p 100M",      NULL,        "1080p 25p 高码率扩展 (100 Mbps)",          NULL },
-    { 0x90u, 0x1eu, 150u, 0u, {0}, ICON_100P_100M, "100p 150M",     NULL,        "1080p 100p 高码率扩展 (150 Mbps)",         NULL },
-    { 0x91u, 0x12u, 0u,   1u, {0}, ICON_25P_50M,   "25p 50M 超采",  NULL,        "1080p 25p 50M + 4K/5K 传感器超采模式",     NULL },
-    { 0x92u, 0x12u, 100u, 1u, {0}, ICON_25P_50M,   "25p 100M 超采", NULL,        "1080p 25p 100M + 4K/5K 传感器超采模式",    NULL },
+    { 0x8eu, 0x18u, 100u, 0u, {0}, ICON_50P_50M,   "50p 100M", NULL, A7R3_MSG_COUNT, MSG_VID_397, A7R3_MSG_COUNT },
+    { 0x8fu, 0x12u, 100u, 0u, {0}, ICON_25P_50M,   "25p 100M", NULL, A7R3_MSG_COUNT, MSG_VID_398, A7R3_MSG_COUNT },
+    { 0x90u, 0x1eu, 150u, 0u, {0}, ICON_100P_100M, "100p 150M", NULL, A7R3_MSG_COUNT, MSG_VID_399, A7R3_MSG_COUNT },
+    { 0x91u, 0x12u, 0u,   1u, {0}, ICON_25P_50M,   NULL, NULL, MSG_VID_400, MSG_VID_401, A7R3_MSG_COUNT },
+    { 0x92u, 0x12u, 100u, 1u, {0}, ICON_25P_50M,   NULL, NULL, MSG_VID_402, MSG_VID_403, A7R3_MSG_COUNT },
 };
 
 static struct vid_prop_rec g_preset_prop_recs[VID_PRESET_COUNT][7];
@@ -907,9 +909,16 @@ const char *a7r3_video_mod_lookup_utf8(unsigned res_id)
     if (idx >= VID_PRESET_COUNT)
         return NULL;
     p = &g_vid_presets[idx];
-    if ((rel & 1u) == 0u)
-        return (g_max_tier == 1 && p->title_250m) ? p->title_250m : p->title;
-    return (g_max_tier == 1 && p->guide_250m) ? p->guide_250m : p->guide;
+    if ((rel & 1u) == 0u) {
+        if (g_max_tier == 1 && p->title_250m)
+            return p->title_250m;
+        return (p->title_id < (uint16_t)A7R3_MSG_COUNT)
+            ? a7r3_tr((enum a7r3_msg_id)p->title_id) : p->title;
+    }
+    if (g_max_tier == 1 && p->guide_250m_id < (uint16_t)A7R3_MSG_COUNT)
+        return a7r3_tr((enum a7r3_msg_id)p->guide_250m_id);
+    return (p->guide_id < (uint16_t)A7R3_MSG_COUNT)
+        ? a7r3_tr((enum a7r3_msg_id)p->guide_id) : NULL;
 }
 
 int a7r3_video_mod_mgr_get_value(void *mgr, a7r3_vid_mgr_get_fn real_get,

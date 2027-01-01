@@ -5,10 +5,15 @@
     "src/core/a7r3_sys.c",
     "src/core/a7r3_fb.c",
     "src/core/a7r3_draw.c",
+    "src/core/a7r3_draw_latin4.c",
     "src/core/a7r3_input.c",
+    "src/core/a7r3_i18n.c",
     "src/modules/a7r3_kmod.c",
     "src/modules/a7r3_shutter_sfx.c",
     "src/modules/a7r3_config.c",
+    "src/modules/a7r3_aed_switcher.c",
+    "src/modules/a7r3_remote_transfer.c",
+    "src/modules/a7r3_af_limit.c",
     "src/modules/a7r3_native_tab7.c",
     "src/modules/a7r3_feature_stubs.c"
   ],
@@ -16,25 +21,25 @@
     "full": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "audio_pos", "disp_state",
       "radial_menu", "ai_bridge", "menu_touch", "gesture", "frame_mask",
-      "lut", "bulb14", "aspect43", "staple_track", "wifi5g",
+      "lut", "bulb14", "raw_overrides", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
-      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "wb_ext",
-      "ptp_raw"
+      "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "gyro_log", "vis_trig", "wb_ext",
+      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "ftp_sync"
     ],
     "photo": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "disp_state",
-      "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14",
+      "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14", "raw_overrides",
       "aspect43", "focus_bracket", "display_cal", "long_exp",
-      "ev_dial", "double_exp", "liro", "wb_ext", "ptp_raw"
+      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost"
     ],
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut",
-      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "wb_ext"
+      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "gyro_log", "wb_ext"
     ],
     "lite": [
       "pb_focus", "lv_wave", "disp_state", "menu_touch",
-      "radial_menu", "double_exp", "liro"
+      "radial_menu", "double_exp", "liro", "gyro_log", "vis_trig"
     ]
   },
   "features": [
@@ -195,6 +200,18 @@
       "description_zh": "纯内存解锁 B 门 14-bit RAW 输出"
     },
     {
+      "id": "raw_overrides",
+      "macro": "A7R3_FEAT_RAW_OVERRIDES",
+      "name_zh": "RAW 处理旁路",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_raw_overrides.c"],
+      "requires": [],
+      "requires_kmod": true,
+      "default": true,
+      "bss_est_kb": 4,
+      "description_zh": "纯内存逐项跳过机内 RAW 处理（吃星滤镜、镜头阴影、增益与 PDAF 串扰），天文摄影用"
+    },
+    {
       "id": "aspect43",
       "macro": "A7R3_FEAT_ASPECT43",
       "name_zh": "原生 4:3 画幅",
@@ -339,6 +356,30 @@
       "description_zh": "通过 ObjCamera 原生命令按需切换 Liro 闪光灯连接状态，取景恢复曝光模拟且保留 TTL / AF 辅助 / HSS"
     },
     {
+      "id": "gyro_log",
+      "macro": "A7R3_FEAT_GYRO_LOG",
+      "name_zh": "Gyroflow v2.0 陀螺仪日志（.AGYR + .GCSV）",
+      "category": "tab4",
+      "sources": ["src/modules/a7r3_gyro_log.c"],
+      "requires": [],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 14,
+      "description_zh": "通过只读缓存一致 pread64 读取 Bonobo 60 Hz 三轴陀螺仪、加速度计、IBIS 霍尔传感器与实时 0.1 mm 变焦焦距，录影停止后自动于 SD 卡写入 GYRO\\Cxxxx.AGYR + .GCSV + .gyroflow 供 Gyroflow 后期增稳"
+    },
+    {
+      "id": "vis_trig",
+      "macro": "A7R3_FEAT_VIS_TRIG",
+      "name_zh": "视觉自动抓拍（雷电 / 运动）",
+      "category": "tab4",
+      "sources": ["src/modules/a7r3_vis_trig.c"],
+      "requires": ["pb_focus", "menu_touch"],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 52,
+      "description_zh": "只读监测拍照实时取景 160x106 亮度帧与三脚架静止状态，支持雷电/烟花瞬态亮变抓拍（MF 零延迟）与运动物体抓拍（支持 AF-C/AF-S 与 MF），提供低/中/高三档灵敏度与中文胶囊 HUD"
+    },
+    {
       "id": "wb_ext",
       "macro": "A7R3_FEAT_WB_EXT",
       "name_zh": "白平衡增强套件",
@@ -361,6 +402,54 @@
       "default": true,
       "bss_est_kb": 4,
       "description_zh": "PC 遥控 USB 3.0 bMaxBurst=15 与 DMA330 DDR1 42MP cRAW 连拍直出（默认关闭）"
+    },
+    {
+      "id": "laea5",
+      "macro": "A7R3_FEAT_LAEA5",
+      "name_zh": "LAEA5增强",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_laea5.c"],
+      "requires": [],
+      "requires_kmod": true,
+      "default": true,
+      "bss_est_kb": 1,
+      "description_zh": "LA-EA5 螺丝刀 A 口镜头 AF 增强（加载 A7R3EXT\\LAEA5_AF.KO，开启后重装转接环生效）"
+    },
+    {
+      "id": "pixel_bin",
+      "macro": "A7R3_FEAT_PIXEL_BIN",
+      "name_zh": "像素合并10MP",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_pixel_bin.c"],
+      "requires": [],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 170,
+      "description_zh": "2x2 相位居中像素合并 RAW（42.4MP->10.5MP，纯内存 MakeRawInfoArea hook，默认关）"
+    },
+    {
+      "id": "ftp_sync",
+      "macro": "A7R3_FEAT_FTP_SYNC",
+      "name_zh": "后台FTP上传",
+      "category": "tab3",
+      "sources": ["src/modules/a7r3_ftp_sync.c"],
+      "requires": [],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 320,
+      "description_zh": "纯内存后台自动 FTP (PASV) 边拍边传，支持 2x128KB 乒乓双缓冲、DCF 水位线归零与清空队列"
+    },
+    {
+      "id": "aed_boost",
+      "macro": "A7R3_FEAT_AED_BOOST",
+      "name_zh": "动物眼连拍增强",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_aed_boost.c"],
+      "requires": [],
+      "requires_kmod": true,
+      "default": true,
+      "bss_est_kb": 1,
+      "description_zh": "纯内存 SA-AED 连拍跟踪增强（a7r3_aed_boost.ko v3：60Hz 双尺度 1.5x/2.0x + 真滞回 Tlow/Thigh + 2 帧快亮框，默认关，关机/卸载完全还原原厂）"
     }
   ]
 }

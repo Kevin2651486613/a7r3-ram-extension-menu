@@ -234,3 +234,234 @@ int a7r3_kmod_ensure_fl4(void)
     a7r3_log_str("SDK_KMOD=FL4_OK\n");
     return 1;
 }
+
+#define KMOD_SD_DMA_PATH    "A7R3EXT\\A7R3_DMA.KO"
+#define KMOD_DMA_NAME       "a7r3_dma"
+#define KMOD_DMA_DEV_PATH   "/tmp_bt/a7r3_dma"
+#define SYS_MKNOD           14L    /* ARM EABI */
+#define KMOD_S_IFCHR        0020000L
+
+static int kmod_find_misc_minor(const char *dev_name)
+{
+    unsigned n = 0u;
+    unsigned nl = kmod_str_len(dev_name);
+    int fd;
+    unsigned i = 0u;
+
+    fd = a7r3_open("/proc/misc", A7R3_O_RDONLY, 0);
+    if (fd < 0)
+        return -1;
+    while (n < KMOD_PROC_CAP) {
+        long r = a7r3_read(fd, g_kmod_proc + n, (size_t)(KMOD_PROC_CAP - n));
+        if (r <= 0)
+            break;
+        n += (unsigned)r;
+    }
+    a7r3_close(fd);
+
+    while (i < n) {
+        unsigned line_end = i;
+        unsigned p;
+        unsigned minor = 0u;
+        int got_digits = 0;
+
+        while (line_end < n && g_kmod_proc[line_end] != '\n')
+            line_end++;
+
+        p = i;
+        while (p < line_end && (g_kmod_proc[p] == ' ' || g_kmod_proc[p] == '\t'))
+            p++;
+        while (p < line_end && g_kmod_proc[p] >= '0' && g_kmod_proc[p] <= '9') {
+            minor = minor * 10u + (unsigned)(g_kmod_proc[p] - '0');
+            p++;
+            got_digits = 1;
+        }
+        while (p < line_end && (g_kmod_proc[p] == ' ' || g_kmod_proc[p] == '\t'))
+            p++;
+        if (got_digits && (line_end - p) == nl) {
+            unsigned j = 0u;
+            while (j < nl && g_kmod_proc[p + j] == dev_name[j])
+                j++;
+            if (j == nl)
+                return (int)minor;
+        }
+        i = line_end + 1u;
+    }
+    return -1;
+}
+
+static int kmod_ensure_chr_node(const char *path, int major, int minor)
+{
+    long dev;
+    long rc;
+
+    if (a7r3_file_exists(path))
+        return 1;
+    if (major <= 0 || minor < 0)
+        return 0;
+    dev = (long)((((unsigned)major & 0xfffu) << 8) | ((unsigned)minor & 0xffu));
+    rc = a7r3_sys4(SYS_MKNOD, (long)(uintptr_t)path, KMOD_S_IFCHR | 0666L, dev, 0, 0, 0);
+    if (rc == 0 || rc == -17) /* EEXIST */
+        return 1;
+    a7r3_log_hex("SDK_KMOD_DMA_MKNOD_RC=", (unsigned long)(-rc));
+    return 0;
+}
+
+int a7r3_kmod_ensure_dma(void)
+{
+    int n;
+    int minor;
+    long rc;
+
+    if (!kmod_proc_has(KMOD_DMA_NAME)) {
+        n = a7r3_shutter_sfx_read_sd_file(KMOD_SD_DMA_PATH, g_kmod_img, KMOD_IMG_CAP);
+        if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+            a7r3_log_str("SDK_KMOD_DMA=NO_KO\n");
+            return 0;
+        }
+        rc = kmod_init(g_kmod_img, (unsigned)n);
+        if (rc != 0) {
+            a7r3_log_hex("SDK_KMOD_DMA_RC=", (unsigned long)(-rc));
+            return 0;
+        }
+        if (!kmod_proc_has(KMOD_DMA_NAME)) {
+            a7r3_log_str("SDK_KMOD_DMA=MISSING\n");
+            return 0;
+        }
+        a7r3_log_str("SDK_KMOD_DMA=LOADED\n");
+    }
+
+    minor = kmod_find_misc_minor(KMOD_DMA_NAME);
+    if (minor < 0) {
+        a7r3_log_str("SDK_KMOD_DMA=NO_MINOR\n");
+        return 0;
+    }
+    if (!kmod_ensure_chr_node(KMOD_DMA_DEV_PATH, 10, minor))
+        return 0;
+    a7r3_log_hex("SDK_KMOD_DMA_MINOR=", (unsigned long)minor);
+    return 1;
+}
+
+#define KMOD_SD_LAEA5_PATH  "A7R3EXT\\LAEA5_AF.KO"
+#define KMOD_LAEA5_NAME     "a7r3_laea5_af"
+
+int a7r3_kmod_laea5_loaded(void)
+{
+    return kmod_proc_has(KMOD_LAEA5_NAME);
+}
+
+int a7r3_kmod_ensure_laea5(void)
+{
+    int n;
+    long rc;
+
+    if (kmod_proc_has(KMOD_LAEA5_NAME)) {
+        a7r3_log_str("SDK_KMOD_LAEA5=ALREADY\n");
+        return 1;
+    }
+    n = a7r3_shutter_sfx_read_sd_file(KMOD_SD_LAEA5_PATH, g_kmod_img, KMOD_IMG_CAP);
+    if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+        a7r3_log_str("SDK_KMOD_LAEA5=NO_KO\n");
+        return 0;
+    }
+    rc = kmod_init(g_kmod_img, (unsigned)n);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_LAEA5_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    if (!kmod_proc_has(KMOD_LAEA5_NAME)) {
+        a7r3_log_str("SDK_KMOD_LAEA5=MISSING\n");
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_LAEA5=LOADED\n");
+    return 1;
+}
+
+int a7r3_kmod_unload_laea5(void)
+{
+    long rc;
+
+    if (!kmod_proc_has(KMOD_LAEA5_NAME))
+        return 1;
+    rc = kmod_delete(KMOD_LAEA5_NAME);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_LAEA5_RM_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_LAEA5=UNLOADED\n");
+    return 1;
+}
+
+#define KMOD_SD_AED_BOOST_PATH   "A7R3EXT\\AED_BST.KO"
+#define KMOD_RAM_AED_BOOST_PATH  "/tmp_bt/a7r3_aed_boost.ko"
+#define KMOD_AED_BOOST_NAME      "a7r3_aed_boost"
+
+static int kmod_read_local_file(const char *path, uint8_t *buf, unsigned cap)
+{
+    unsigned n = 0u;
+    int fd = a7r3_open(path, A7R3_O_RDONLY, 0);
+    if (fd < 0)
+        return -1;
+    while (n < cap) {
+        long r = a7r3_read(fd, buf + n, (size_t)(cap - n));
+        if (r < 0) {
+            a7r3_close(fd);
+            return -1;
+        }
+        if (r == 0)
+            break;
+        n += (unsigned)r;
+    }
+    a7r3_close(fd);
+    return (int)n;
+}
+
+int a7r3_kmod_aed_boost_loaded(void)
+{
+    return kmod_proc_has(KMOD_AED_BOOST_NAME);
+}
+
+int a7r3_kmod_ensure_aed_boost(void)
+{
+    int n;
+    long rc;
+
+    if (kmod_proc_has(KMOD_AED_BOOST_NAME)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=ALREADY\n");
+        return 1;
+    }
+    n = a7r3_shutter_sfx_read_sd_file(KMOD_SD_AED_BOOST_PATH, g_kmod_img, KMOD_IMG_CAP);
+    if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+        n = kmod_read_local_file(KMOD_RAM_AED_BOOST_PATH, g_kmod_img, KMOD_IMG_CAP);
+    }
+    if (n <= 0 || !kmod_elf_ok(g_kmod_img, (unsigned)n)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=NO_KO\n");
+        return 0;
+    }
+    rc = kmod_init(g_kmod_img, (unsigned)n);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_AED_BOOST_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    if (!kmod_proc_has(KMOD_AED_BOOST_NAME)) {
+        a7r3_log_str("SDK_KMOD_AED_BOOST=MISSING\n");
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_AED_BOOST=LOADED\n");
+    return 1;
+}
+
+int a7r3_kmod_unload_aed_boost(void)
+{
+    long rc;
+
+    if (!kmod_proc_has(KMOD_AED_BOOST_NAME))
+        return 1;
+    rc = kmod_delete(KMOD_AED_BOOST_NAME);
+    if (rc != 0) {
+        a7r3_log_hex("SDK_KMOD_AED_BOOST_RM_RC=", (unsigned long)(-rc));
+        return 0;
+    }
+    a7r3_log_str("SDK_KMOD_AED_BOOST=UNLOADED\n");
+    return 1;
+}

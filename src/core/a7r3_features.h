@@ -48,6 +48,9 @@
 #ifndef A7R3_FEAT_BULB14
 #define A7R3_FEAT_BULB14 1
 #endif
+#ifndef A7R3_FEAT_RAW_OVERRIDES
+#define A7R3_FEAT_RAW_OVERRIDES 1
+#endif
 #ifndef A7R3_FEAT_ASPECT43
 #define A7R3_FEAT_ASPECT43 1
 #endif
@@ -83,6 +86,30 @@
 #endif
 #ifndef A7R3_FEAT_LIRO
 #define A7R3_FEAT_LIRO 1
+#endif
+#ifndef A7R3_FEAT_WB_EXT
+#define A7R3_FEAT_WB_EXT 1
+#endif
+#ifndef A7R3_FEAT_PTP_RAW
+#define A7R3_FEAT_PTP_RAW 1
+#endif
+#ifndef A7R3_FEAT_GYRO_LOG
+#define A7R3_FEAT_GYRO_LOG 1
+#endif
+#ifndef A7R3_FEAT_LAEA5
+#define A7R3_FEAT_LAEA5 1
+#endif
+#ifndef A7R3_FEAT_PIXEL_BIN
+#define A7R3_FEAT_PIXEL_BIN 1
+#endif
+#ifndef A7R3_FEAT_FTP_SYNC
+#define A7R3_FEAT_FTP_SYNC 1
+#endif
+#ifndef A7R3_FEAT_VIS_TRIG
+#define A7R3_FEAT_VIS_TRIG 1
+#endif
+#ifndef A7R3_FEAT_AED_BOOST
+#define A7R3_FEAT_AED_BOOST 1
 #endif
 
 #endif /* A7R3_FEATURES_H */

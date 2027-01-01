@@ -28,6 +28,14 @@ GLYPHS = [
     ("DC_GLYPH_RGAIN",  "红增益",                FONT_REG,  13),
     ("DC_GLYPH_GGAIN",  "绿增益",                FONT_REG,  13),
     ("DC_GLYPH_BGAIN",  "蓝增益",                FONT_REG,  13),
+    ("DC_GLYPH_GAMMA",     "伽马",               FONT_REG,  13),
+    ("DC_GLYPH_CONTRAST",  "对比度",             FONT_REG,  13),
+    ("DC_GLYPH_BRIGHT",    "亮度",               FONT_REG,  13),
+    ("DC_GLYPH_BLACK",     "黑位",               FONT_REG,  13),
+    ("DC_GLYPH_WHITE",     "白位",               FONT_REG,  13),
+    ("DC_GLYPH_GAMMA_R",   "红伽马",             FONT_REG,  13),
+    ("DC_GLYPH_GAMMA_G",   "绿伽马",             FONT_REG,  13),
+    ("DC_GLYPH_GAMMA_B",   "蓝伽马",             FONT_REG,  13),
     ("DC_GLYPH_HINT",   "OK确认 Fn对比 MENU取消", FONT_REG,  10),
 ]
 

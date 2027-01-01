@@ -2,6 +2,10 @@
 #include <stdint.h>
 #include "a7r3_bulb14_data.h"
 #include "a7r3_aspect43_data.h"
+#include "a7r3_raw_ov_data.h"
+
+#define PROBE_BASE_SITES 10u
+#define PROBE_SITES      (PROBE_BASE_SITES + A7R3_RAW_OV_ANCHOR_COUNT + 1u)
 
 extern unsigned long kallsyms_lookup_name(const char *name);
 extern int printk(const char *fmt, ...);
@@ -133,6 +137,28 @@ static int check_backup_read_site(long (*pkr)(void *, const void *, unsigned lon
     return 0;
 }
 
+/* Firmware anchors, then the five live bytes: readable is enough, bypassed values are fine. */
+static int check_raw_ov_sites(long (*pkr)(void *, const void *, unsigned long))
+{
+    uint8_t v[A7R3_RAW_OV_COUNT];
+    unsigned int i;
+    int matches = 0;
+
+    for (i = 0; i < A7R3_RAW_OV_ANCHOR_COUNT; i++) {
+        const A7r3RawOvAnchor *a = &A7R3_RAW_OV_ANCHORS[i];
+        matches += check_site(pkr, a->name, a->va, a->bytes, a->len);
+    }
+    for (i = 0; i < A7R3_RAW_OV_COUNT; i++) {
+        if (probe_read_bytes(pkr, A7R3_RAW_OV_BYTES[i].va, &v[i], 1u) != 0) {
+            printk("a7r3_lut_probe: RAWOV_LIVE @%08x unreadable\n", A7R3_RAW_OV_BYTES[i].va);
+            return matches;
+        }
+    }
+    printk("a7r3_lut_probe: RAWOV_LIVE pga=%02x lim28=%02x shd=%02x lga=%02x mxcm=%02x\n",
+           v[0], v[1], v[2], v[3], v[4]);
+    return matches + 1;
+}
+
 int init_module(void)
 {
     long (*pkr)(void *, const void *, unsigned long);
@@ -183,7 +209,8 @@ int init_module(void)
     matches += check_sa_aspect_site(pkr);
     matches += check_basecrop43_site(pkr);
     matches += check_backup_read_site(pkr);
-    printk("a7r3_lut_probe: verified %d/10 sites\n", matches);
+    matches += check_raw_ov_sites(pkr);
+    printk("a7r3_lut_probe: verified %d/%u sites\n", matches, PROBE_SITES);
     return 0;
 }
 

@@ -1,5 +1,6 @@
 #include "a7r3_lut.h"
 #include "a7r3_sys.h"
+#include "a7r3_i18n.h"
 #include "../kmod/a7r3_fl4_abi.h"
 #include "../kmod/a7r3_fl4_data.h"
 
@@ -393,7 +394,7 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
         if (ieee_crc32(buf, len - 4u) != digest)
             return -1;
 
-        str_copy_cap(names[0], "关闭", 32u);
+        str_copy_cap(names[0], a7r3_tr(MSG_COMMON_OFF), 32u);
         for (i = 0u; i < count; i++) {
             const uint8_t *e = buf + ZPL_HEADER + i * ZPL_ENTRY;
             unsigned j;
@@ -437,7 +438,7 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
         if (ieee_crc32(buf, len - 4u) != digest)
             return -1;
 
-        str_copy_cap(names[0], "关闭", 32u);
+        str_copy_cap(names[0], a7r3_tr(MSG_COMMON_OFF), 32u);
         for (i = 0u; i < count; i++) {
             const uint8_t *e = buf + ZVL_HEADER + i * ZVL_ENTRY;
             unsigned j;
@@ -1105,9 +1106,9 @@ static void scan_all_packs(void)
     }
 
     if (g_kmod_abi != 1 && a7r3_file_exists(RAM_LOOK_ZPLOOK_PATH))
-        add_pack_candidate("内置默认 (.zplook)", RAM_LOOK_ZPLOOK_PATH, 0, 1u, 0u, 1u);
+        add_pack_candidate(a7r3_tr(MSG_LUT_BUILTIN_ZPLOOK), RAM_LOOK_ZPLOOK_PATH, 0, 1u, 0u, 1u);
     if (a7r3_file_exists(RAM_LOOK_BIN_PATH))
-        add_pack_candidate("内置默认 (.bin)", RAM_LOOK_BIN_PATH, 0, 1u, 0u, 0u);
+        add_pack_candidate(a7r3_tr(MSG_LUT_BUILTIN_BIN), RAM_LOOK_BIN_PATH, 0, 1u, 0u, 0u);
 }
 
 static int read_pack_to_buf(const struct lut_pack_desc *pk, unsigned *out_len)
@@ -1247,7 +1248,7 @@ int a7r3_lut_install(void)
     if (g_lut_installed)
         return 0;
 
-    str_copy_cap(g_look_names[0], "关闭", 32u);
+    str_copy_cap(g_look_names[0], a7r3_tr(MSG_COMMON_OFF), 32u);
     g_bundle_fmt = FMT_NONE;
     g_num_looks = 0;
     g_selected_idx = 0;
@@ -1414,7 +1415,7 @@ int a7r3_lut_count(void)
 const char *a7r3_lut_get_name(int idx)
 {
     if (idx <= 0 || idx > g_num_looks)
-        return "关闭";
+        return a7r3_tr(MSG_COMMON_OFF);
     return g_look_names[idx][0] ? g_look_names[idx] : "LUT";
 }
 
@@ -1495,8 +1496,8 @@ int a7r3_lut_pack_count(void) { return g_pack_count; }
 const char *a7r3_lut_pack_name(int idx)
 {
     if (idx < 0 || idx >= g_pack_count)
-        return "刷新LUT包";
-    return g_packs[idx].label[0] ? g_packs[idx].label : "LUT包";
+        return a7r3_tr(MSG_LUT_REFRESH_PACK);
+    return g_packs[idx].label[0] ? g_packs[idx].label : a7r3_tr(MSG_LUT_PACK_LABEL);
 }
 
 int a7r3_lut_pack_selected(void)

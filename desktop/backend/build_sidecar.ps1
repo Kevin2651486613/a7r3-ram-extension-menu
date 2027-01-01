@@ -42,6 +42,8 @@ $pyinstallerArgs = @(
     '--hidden-import', 'gen_dual_hud_payload',
     '--hidden-import', 'gen_md3_assets',
     '--hidden-import', 'cube_to_zplook',
+    '--hidden-import', 'pc_ptp_raw',
+    '--hidden-import', 'arw_dng',
     '--hidden-import', 'ram_loader.build_mem_writer',
     '--hidden-import', 'ram_loader.build_show_hex',
     '--hidden-import', 'ram_loader.build_ram_tools',
@@ -74,5 +76,12 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCOD
 
 $exe = Join-Path $backendDir 'dist\a7r3-sidecar\a7r3-sidecar.exe'
 if (-not (Test-Path $exe)) { throw "sidecar exe not produced: $exe" }
+# Slimming: drop test suites and bytecode caches from the frozen payload.
+$internalDir = Join-Path $backendDir 'dist\a7r3-sidecar\_internal'
+foreach ($rel in @('numpy\tests', 'numpy\f2py\tests', 'numpy\random\tests', 'numpy\lib\tests', 'numpy\linalg\tests', 'numpy\fft\tests', 'numpy\polynomial\tests', 'numpy\ma\tests')) {
+    $p = Join-Path $internalDir $rel
+    if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+}
+Get-ChildItem $internalDir -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 $size = (Get-ChildItem (Join-Path $backendDir 'dist\a7r3-sidecar') -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ('[+] Sidecar built: dist/a7r3-sidecar/a7r3-sidecar.exe ({0:N1} MB total)' -f ($size / 1MB))

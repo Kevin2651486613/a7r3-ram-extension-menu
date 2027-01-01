@@ -6,6 +6,8 @@
 #include "a7r3_display_cal.h"
 #include "a7r3_fb.h"
 #include "a7r3_draw.h"
+#include "a7r3_draw_latin4.h"
+#include "a7r3_i18n.h"
 #include "a7r3_input.h"
 #include "a7r3_sys.h"
 
@@ -241,12 +243,19 @@ static void render_header(void)
     char *pp = pill;
     uint16_t pill_col;
 
+    int use_en = (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN);
+
     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
                           0, 0, LV_PANEL_W, 28, COL_HDR_BG);
     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
                           0, 28, LV_PANEL_W, 1, COL_BORDER);
 
-    draw_glyph(10, 4, &LV_GLYPH_TITLE, COL_TEXT);
+    if (use_en)
+        a7r3_l4_draw_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                       10, 19, &g_a7r3_l4_title_15b,
+                       a7r3_tr(MSG_LV_TITLE), COL_TEXT);
+    else
+        draw_glyph(10, 4, &LV_GLYPH_TITLE, COL_TEXT);
 
     pp = append_str(pp, k_prof_names[p_idx]);
     if (g_cur_lut > 0 && !g_cur_active) {
@@ -326,8 +335,15 @@ static void render_enable_row(void)
     uint16_t label_col = sel ? COL_ACCENT : COL_TEXT;
     uint16_t val_col = on ? COL_BADGE_OK : COL_DIM;
 
+    int use_en = (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN);
+
     draw_row_box(rx, ry, rw, rh, bg, sel);
-    draw_glyph(rx + 6, ry + 6, &LV_GLYPH_ENABLE, label_col);
+    if (use_en)
+        a7r3_l4_draw_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                       rx + 6, ry + 18, &g_a7r3_l4_body_13r,
+                       a7r3_tr(MSG_LV_ENABLE), label_col);
+    else
+        draw_glyph(rx + 6, ry + 6, &LV_GLYPH_ENABLE, label_col);
     draw_right_ascii(rx + rw - 8, ry + 6, on ? "ON" : "OFF", val_col, 2);
 }
 
@@ -345,9 +361,16 @@ static void render_lut_row(void)
     char idx_buf[16];
     char *p = idx_buf;
 
+    int use_en = (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN);
+
     draw_row_box(rx, ry, rw, rh, bg, sel);
 
-    draw_glyph(rx + 6, ry + 4, &LV_GLYPH_LUT, label_col);
+    if (use_en)
+        a7r3_l4_draw_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                       rx + 6, ry + 17, &g_a7r3_l4_body_13r,
+                       a7r3_tr(MSG_LV_LUT), label_col);
+    else
+        draw_glyph(rx + 6, ry + 4, &LV_GLYPH_LUT, label_col);
 
     *p++ = '<';
     *p++ = ' ';
@@ -364,7 +387,12 @@ static void render_lut_row(void)
     draw_right_ascii(rx + rw - 6, ry + 9, idx_buf, sel ? COL_ACCENT : COL_DIM, 1);
 
     if (g_cur_lut <= 0) {
-        draw_glyph(rx + 6, ry + 24, &LV_GLYPH_LUT_OFF, sel ? COL_TEXT : COL_DIM);
+        if (use_en)
+            a7r3_l4_draw_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                           rx + 6, ry + 36, &g_a7r3_l4_body_13r,
+                           a7r3_tr(MSG_LV_LUT_OFF), sel ? COL_TEXT : COL_DIM);
+        else
+            draw_glyph(rx + 6, ry + 24, &LV_GLYPH_LUT_OFF, sel ? COL_TEXT : COL_DIM);
     } else {
         const char *name = a7r3_lut_get_name(g_cur_lut);
         char clean[25];
@@ -378,6 +406,7 @@ static void render_lut_row(void)
 }
 
 static void render_param_row(int row_idx, int ry, const struct lv_glyph *label,
+                             enum a7r3_msg_id label_id,
                              const char *val_str, int val, int abi, int mode)
 {
     /* mode: 0 = strength, 1 = bipolar (0..6, center=3), 2 = fade (0..9) */
@@ -388,6 +417,7 @@ static void render_param_row(int row_idx, int ry, const struct lv_glyph *label,
     const int bar_w = 148;
     const int bar_y = ry + 27;
     const int bar_h = 8;
+    int use_en = (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN);
     int enabled = (g_cur_lut > 0);
     int sel = (enabled && g_focus == row_idx);
     uint16_t bg = !enabled ? COL_ROW_DIS : (sel ? COL_ROW_SEL : COL_ROW_BG);
@@ -398,7 +428,12 @@ static void render_param_row(int row_idx, int ry, const struct lv_glyph *label,
 
     draw_row_box(rx, ry, rw, rh, bg, sel);
 
-    draw_glyph(10, ry + 4, label, fg_lbl);
+    if (use_en)
+        a7r3_l4_draw_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                       10, ry + 17, &g_a7r3_l4_body_13r,
+                       a7r3_tr(label_id), fg_lbl);
+    else
+        draw_glyph(10, ry + 4, label, fg_lbl);
     draw_right_ascii(LV_PANEL_W - 10, ry + 5, val_str, fg_val, 2);
 
     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
@@ -487,17 +522,22 @@ static void render_and_present(void)
     render_enable_row();
     render_lut_row();
 
-    render_param_row(LV_ROW_STRENGTH,  108, &LV_GLYPH_STRENGTH,  k_str_labels[str_idx],  str_idx, abi, 0);
-    render_param_row(LV_ROW_CONTRAST,  153, &LV_GLYPH_CONTRAST,  k_lvl_labels[con_idx],  con_idx, abi, 1);
-    render_param_row(LV_ROW_SAT,       198, &LV_GLYPH_SAT,       k_lvl_labels[sat_idx],  sat_idx, abi, 1);
-    render_param_row(LV_ROW_HIGHLIGHT, 243, &LV_GLYPH_HIGHLIGHT, k_lvl_labels[hi_idx],   hi_idx,  abi, 1);
-    render_param_row(LV_ROW_SHADOW,    288, &LV_GLYPH_SHADOW,    k_lvl_labels[sh_idx],   sh_idx,  abi, 1);
-    render_param_row(LV_ROW_FADE,      333, &LV_GLYPH_FADE,      k_fade_labels[fad_idx], fad_idx, abi, 2);
+    render_param_row(LV_ROW_STRENGTH,  108, &LV_GLYPH_STRENGTH,  MSG_LV_STRENGTH,  k_str_labels[str_idx],  str_idx, abi, 0);
+    render_param_row(LV_ROW_CONTRAST,  153, &LV_GLYPH_CONTRAST,  MSG_LV_CONTRAST,  k_lvl_labels[con_idx],  con_idx, abi, 1);
+    render_param_row(LV_ROW_SAT,       198, &LV_GLYPH_SAT,       MSG_LV_SAT,       k_lvl_labels[sat_idx],  sat_idx, abi, 1);
+    render_param_row(LV_ROW_HIGHLIGHT, 243, &LV_GLYPH_HIGHLIGHT, MSG_LV_HIGHLIGHT, k_lvl_labels[hi_idx],   hi_idx,  abi, 1);
+    render_param_row(LV_ROW_SHADOW,    288, &LV_GLYPH_SHADOW,    MSG_LV_SHADOW,    k_lvl_labels[sh_idx],   sh_idx,  abi, 1);
+    render_param_row(LV_ROW_FADE,      333, &LV_GLYPH_FADE,      MSG_LV_FADE,      k_fade_labels[fad_idx], fad_idx, abi, 2);
 
     /* Footer hint */
     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
                           0, 384, LV_PANEL_W, 1, COL_BORDER);
-    draw_glyph((LV_PANEL_W - (int)LV_GLYPH_HINT.w) >> 1, 392, &LV_GLYPH_HINT, COL_DIM);
+    if (a7r3_i18n_get_lang() == (unsigned)A7R3_LANG_EN)
+        a7r3_l4_draw_centered_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                                LV_PANEL_W >> 1, 400, &g_a7r3_l4_ui_11s,
+                                a7r3_tr(MSG_LV_HINT), COL_DIM);
+    else
+        draw_glyph((LV_PANEL_W - (int)LV_GLYPH_HINT.w) >> 1, 392, &LV_GLYPH_HINT, COL_DIM);
 
     /* Outer border & live-view side gold accent edge */
     a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
