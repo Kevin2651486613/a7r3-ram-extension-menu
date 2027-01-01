@@ -1,7 +1,7 @@
 # α7R III 纯 RAM 拓展菜单操作手册（拓展功能部分）
 
 > 适用工程：`Kevin2651486613/a7r3-ram-extension-menu`
-> 适用分支与源码版本：`main`，Release **`v3.7.1`**（2027-01-01，基于 `v3.7.0` 新增 2×7 对焦区域限制、纯 RAM AED 模型切换与鸟眼模型、实时波形图快捷浮层自动隐藏，并完成波形图触摸回归修复、`-1.13 MB .bss` 瘦身、`vu3`/`vu5` 懒钩子限频、`CautionConfig.so` 重试及 `af_limit.mask` 持久化）
+> 适用分支与源码版本：`main`，Release **`v3.7.2`**（2027-01-01，修复 B 门真 14-bit 原位 2 处放行、加固 `aspect43`/`laea5_af` 写入回读回滚，并升级 AED 模型切换器为动态 SD 扫描与原子暂存）
 > 适用相机：Sony α7R III（ILCE-7RM3），**仅固件 v3.10**
 > 本手册重点说明机内「拓展菜单」中添加的拓展功能：入口、选项、操作步骤、生效条件、常见置灰原因与恢复方法。注入工具链的细节见 [`../README.md`](../README.md) 与 [`TOOLS_AND_BUILD.md`](TOOLS_AND_BUILD.md)；架构原理见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。另有面向普通用户的《小白版手册》[`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md)，只讲功能怎么用。
 
@@ -565,8 +565,9 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
   - 标题与按钮默认使用中文抗锯齿位图（**「对焦区域限制」** / **「确定」** / **「取消」**），英文界面自动切换为 `Focus Area Limit` / `OK` / `Cancel`。
   - `v3.7.1` 起已接入 `CONFIG.CFG`（`af_limit.mask`，1..`0x3FFF`）持久化，重启重新注入后自动恢复勾选。
 - **纯 RAM 动物眼部检测（AED）模型切换器（`src/modules/a7r3_aed_switcher.c`）**：
-  - 位于 Tab 7 第 4 页，纯 RAM 暂存 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 到 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**）。
-  - 支持 exFAT / TNTFS `rb` 读取与大写路径回退；仓库内置 `sd_card/A7R3EXT/MODELS/bird_c2c.bin` 与 `bird_c3b.bin`（各 `1,080,708 B`）。
+  - 位于 Tab 7 第 4 页；**动态扫描** `E:`/`F:` 卡 `A7R3EXT\MODELS\*.bin`（最多 12 个 `1,080,708 B` 模型，兼容 PrFILE2 FAT32 与 TNTFS exFAT）。
+  - 列表顺序：第 `0` 项 **「扫描 SD 卡模型」**（手动重扫并弹 Toast 数量提示）、第 `1` 项 **「原厂(人/猫狗)」**、第 `2..13` 项为扫描到的模型文件名。
+  - 切换时先写入 `/tmp_bt/sa_aed_next.bin` 并校验大小与 `sum32LE`，通过后再 `umount2(MNT_DETACH)` + 原子 `rename` 覆盖 `/tmp_bt/sa_aed_active.bin` 并 `mount -o bind` 至 `/usr/sabin/sa_aed.bin`（**零 Flash 写入**，`/tmp_bt` 始终最多保留 1 份 `~1.03 MB`）。仓库内置 `bird_c2c.bin` 与 `bird_c3b.bin`。
 - **实时取景波形图自动隐藏**：
   - 打开「对焦区域限制」以及 4 个快捷浮层（`ViewFocusArea` / `ViewFocusArea_C` / `ViewRecDriveMode` / `ViewIsoSensitivity`）时自动隐藏波形图，避免遮挡 UI；含 `vu4` / `vu7` 开机懒加载 1 秒重试。
 - **v3.7.1 稳定性与内存优化**：
@@ -608,4 +609,4 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
   - **14-bit B 门**：`v3.6.0`~`v3.7.1` 的方案 A（`0x6390b932`）已在实机排查中确认存在回归（会导致 B 门与普通 M 档降级为 12-bit）；**`v3.7.2` 已替换为干净的原位 2 处放行（`0x6390bafe`）**，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit。受影响的 `v3.6.0`~`v3.7.1` Release 已下架。
   - **视频增强切 S&Q**：加入 `cap_fps <= 60` 门控，防止进入 S&Q 报系统错误。
   - **示波器层级**：修复开 FTP/AWB 小窗时示波器被取景参考线遮挡的问题。
-- **当前预编译产物（`v3.7.2`）**：`PLUGIN.SO`（`1,138,584 B`，`sha256:6af3d133...`）、`FL4.KO`（`50,696 B`，`sha256:e1f56ec9...`）、`a7r3_bulb14.ko`（`3,872 B`）。
+- **当前 `main` 预编译产物**：`PLUGIN.SO`（`1,144,500 B`，`sha256:8cff80b6...`）、`FL4.KO`（`50,920 B`，`sha256:2ff6b5a4...`）、`a7r3_bulb14.ko`（`3,872 B`）。（`v3.7.2` Release 包为 `PLUGIN.SO` `1,138,584 B` / `FL4.KO` `50,696 B`。）

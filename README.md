@@ -17,9 +17,10 @@
 > [!TIP]
 > ### v3.7.2 主要更新（当前最新正式版 · 真 14-bit B 门关键修复 · 纯内存）
 > - **修复 `v3.6.0` ~ `v3.7.1`「14-bit B 门」回归 bug**：移除失效的方案 A 钩子（`0x6390b932`，该钩子提前改写 `0x0b → 0x37` 导致漏写 `[r4+0x9ac]=1` 并破坏 `[784]`，实机验证不仅 B 门仍为 12-bit，开启后普通 M 档也会被降级为 12-bit），改为干净的原位 2 处放行（`0x6390bb14: nop`、`0x6390bb56: movs r3,#0; nop`），完整保留原厂 `[G2+0x34]/[G+0x78]` 守卫、`[9ac]=1` 与 `[76c]` 同步，绝不读取 `[r4+0x1b8]`。
-> - **兼容已固化旧版补丁的机器**：可同时识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁，切换开关均确定有效；同步更新 `a7r3_bulb14.ko`，`FL4.KO` 瘦身至 `50,696 B`。
-> - **版本策略**：受该回归影响的 `v3.6.0` ~ `v3.7.1` Release 已下架，请统一升级至 [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)（保留 Git Tag 历史）。
-> - **完整包含 `v3.7.0` / `v3.7.1` 全部功能与优化**：对焦区域限制（2×7 中文弹窗 + `CONFIG.CFG` 持久化）、纯 RAM AED 动物眼部模型切换器（内置 `bird_c2c.bin` / `bird_c3b.bin`）、快捷弹窗自动隐藏实时波形图、修复波形图触摸回调槽位冲突、共享互斥 `.bss` 缓冲（`-1.13 MB`）与 `vu3`/`vu5`/`vu4` 懒钩子 1000 ms 限频。
+> - **兼容已固化旧版补丁的机器**：可同时识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁，切换开关均确定有效；并补齐 `do_aspect43_toggle()` 与 `a7r3_laea5_af.c` 写入回读校验及对称回滚（`main` 上 `FL4.KO` 为 `50,920 B`）。
+> - **纯 RAM AED 模型动态扫描（`main` 最新）**：`A7R3EXT\MODELS\*.bin` 自动枚举（最多 12 个模型，第 `0` 项为「扫描 SD 卡模型」，第 `1` 项为原厂，第 `2..13` 项为动态模型）；切换采用 `/tmp_bt/sa_aed_next.bin` 校验后再 `umount2` + 原子 `rename` 至 `/tmp_bt/sa_aed_active.bin`（始终最多 1 份 `~1.03 MB`）。
+> - **版本策略**：受 Bulb14 回归影响的 `v3.6.0` ~ `v3.7.1` Release 已下架，请统一升级至 [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)（保留 Git Tag 历史）。
+> - **完整包含 `v3.7.0` / `v3.7.1` 全部功能与优化**：对焦区域限制（2×7 中文弹窗 + `CONFIG.CFG` 持久化）、内置 `bird_c2c.bin` / `bird_c3b.bin` 鸟眼模型、快捷弹窗自动隐藏实时波形图、修复波形图触摸回调槽位冲突、共享互斥 `.bss` 缓冲（`-1.13 MB`）与 `vu3`/`vu5`/`vu4` 懒钩子 1000 ms 限频。
 
 > [!TIP]
 > ### 桌面端图形界面（Beta 测试）
@@ -49,8 +50,8 @@
 | --- | --- |
 | 当前版本 | [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)（[全部 Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest)；真 14-bit B 门原位干净修复、对焦区域限制、纯 RAM AED 切换器、稳定性与 `.bss` 优化） |
 | `v3.7.2` Release 主插件 | `PLUGIN.SO`（`1,138,584 bytes`，SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`）与 `FL4.KO`（`50,696 bytes`，SHA-256 `e1f56ec9e50208ddf76a9fa4d984200482ff16838689674a141c6abecebedd94`，见 [`v3.7.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)） |
-| 随仓库内置 `.so` | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO)（`1,138,584 bytes`，SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`，纯原创零 Sony 固件字节，开箱即用） |
-| 随仓库内置 LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`50,696 bytes`，`e1f56ec9...ebedd94`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`7,824 bytes`，`e2942722...`） |
+| 随仓库内置 `.so`（`main`） | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO)（`1,144,500 bytes`，SHA-256 `8cff80b69a8a40aee6f9f54f3e35e0e5374498e60cf25afafb3fb1d83124fcec`，含动态 AED 扫描，纯原创零 Sony 固件字节） |
+| 随仓库内置 LUT `.ko`（`main`） | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko)（`50,920 bytes`，SHA-256 `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565`）与 [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko)（`7,824 bytes`，`e2942722...`） |
 | 随仓库内置 LUT 风格包 | [`prebuilt/default-18.bin`](prebuilt/default-18.bin)（`38,832 bytes`，18 组风格开箱即用，`10324993...13484f`，MIT）与 [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook)（`18,256 bytes`，7 组 S-Log2/S-Log3/HLG 直出 Rec.709 还原包，`3a812315...3b9eaa`） |
 | 独立 Release 镜像 | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so)（仅当删空 `prebuilt/` 且无本地 `build/` 时兜底拉取） |
 

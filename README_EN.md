@@ -17,9 +17,10 @@
 > [!TIP]
 > ### What's new in v3.7.2 (latest release · true 14-bit Bulb fix · pure-RAM)
 > - **Fixes the `v3.6.0`–`v3.7.1` 14-bit Bulb regression**: removes the broken Scheme A hook (`0x6390b932`, which caused both Bulb and normal M-mode shots such as `1/40s` to drop to 12-bit on real hardware by skipping `[r4+0x9ac]=1` and altering `[784]`). Replaced with the clean in-place tail patch at `0x6390bafe` (`0x6390bb14: nop`, `0x6390bb56: movs r3,#0; nop`), preserving stock `[G2+0x34]/[G+0x78]` guards, `[r4+0x9ac]=1`, and `[r4+0x76c]` sync without ever reading `[r4+0x1b8]`.
-> - **Compatible with legacy-flashed cameras**: recognizes `ORIG`, `CLEAN_PATCH`, and legacy flashed `0x6390bafe` patches cleanly; also updated standalone `a7r3_bulb14.ko`, shrinking `FL4.KO` to `50,696 B`.
+> - **Compatible with legacy-flashed cameras**: recognizes `ORIG`, `CLEAN_PATCH`, and legacy flashed `0x6390bafe` patches cleanly; also adds readback verification and symmetric rollback to `do_aspect43_toggle()` and `a7r3_laea5_af.c` (`FL4.KO` on `main` is `50,920 B`).
+> - **Dynamic pure-RAM AED model scanning (`main`)**: auto-discovers `A7R3EXT\MODELS\*.bin` (up to 12 models; item `0` = `Scan SD Models`, item `1` = Factory, items `2..13` = models); stages atomically to `/tmp_bt/sa_aed_next.bin`, verifies size + `sum32LE`, then `umount2` + `rename` to `/tmp_bt/sa_aed_active.bin` (always at most 1 active `~1.03 MB` file).
 > - **Release notice**: affected Releases `v3.6.0`–`v3.7.1` have been removed (git tags preserved); please upgrade to [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2).
-> - **Includes all `v3.7.0` / `v3.7.1` features & optimizations**: Focus Area Limit (2×7 Chinese-default icon overlay + `CONFIG.CFG` persistence), pure-RAM AED model switcher (`bird_c2c.bin` / `bird_c3b.bin`), live-view waveform auto-hide on shortcut overlays, dedicated `af_limit` touch callback slot, shared modal/wave `.bss` buffers (`-1.13 MB`), and 1000 ms throttling of lazy `vu3`/`vu5` probes.
+> - **Includes all `v3.7.0` / `v3.7.1` features & optimizations**: Focus Area Limit (2×7 Chinese-default icon overlay + `CONFIG.CFG` persistence), bundled `bird_c2c.bin` / `bird_c3b.bin` models, live-view waveform auto-hide on shortcut overlays, dedicated `af_limit` touch callback slot, shared modal/wave `.bss` buffers (`-1.13 MB`), and 1000 ms throttling of lazy `vu3`/`vu5` probes.
 
 > [!TIP]
 > ### Desktop GUI (Beta Preview)
@@ -49,8 +50,8 @@ A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α
 | --- | --- |
 | Current version | [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); clean in-place 14-bit Bulb fix, Focus Area Limit, pure-RAM AED switcher, stability & `.bss` optimizations) |
 | `v3.7.2` Release artifacts | `PLUGIN.SO` (`1,138,584 bytes`, SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`) and `FL4.KO` (`50,696 bytes`, SHA-256 `e1f56ec9e50208ddf76a9fa4d984200482ff16838689674a141c6abecebedd94`, on the [`v3.7.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)) |
-| Bundled `.so` | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO) (`1,138,584 bytes`, SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`, original code with zero Sony firmware bytes) |
-| Bundled LUT `.ko` | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`50,696 bytes`, `e1f56ec9...ebedd94`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`7,824 bytes`, `e2942722...`) |
+| Bundled `.so` (`main`) | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO) (`1,144,500 bytes`, SHA-256 `8cff80b69a8a40aee6f9f54f3e35e0e5374498e60cf25afafb3fb1d83124fcec`, with dynamic AED scanning, zero Sony firmware bytes) |
+| Bundled LUT `.ko` (`main`) | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`50,920 bytes`, SHA-256 `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`7,824 bytes`, `e2942722...`) |
 | Bundled LUT style packs | [`prebuilt/default-18.bin`](prebuilt/default-18.bin) (`38,832 bytes`, 18 styles ready to use, `10324993...13484f`, MIT) and [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook) (`18,256 bytes`, 7 S-Log2/S-Log3/HLG-to-Rec.709 restoration looks, `3a812315...3b9eaa`) |
 | Standalone Release mirror | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so) (fallback download only when `prebuilt/` is emptied and no local `build/` exists) |
 

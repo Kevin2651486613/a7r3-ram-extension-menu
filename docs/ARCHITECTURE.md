@@ -349,11 +349,15 @@ DSP / 音频服务异步播放 (< 1ms 投递返回，连拍不堵队列)
   - 挂钩 `CautionConfig.so` 三个 `CmnViewSettingNode*::getSubNodes` 虚表槽位（`vtable + 0xF8`：`0x00928218` / `0x00910C50` / `0x009176D8`），通过 `child->properties`（偏移 `+0x0C`）识别克隆节点并按 14-bit `g_mask`（`0x3FFF`）实时过滤。
   - 使用原生 RGBA4444（alpha 在 bits 3..0）+ `a7r3_fb_overlay_set_fast()` 渲染 `608×304` 弹窗，标题/按钮默认使用内置 4-bit 抗锯齿中文位图（EN 模式回退 ASCII），`af_limit.mask` 接入 `CONFIG.CFG`。
   - `a7r3_input.c` 为其提供独立触摸回调槽位 `g_af_limit_touch_cb`（避免覆盖 `a7r3_pb_wave.c` 占用的 `g_touch_intercept_cb`），并在 `a7r3_af_limit_tick()` 中对 `/CautionConfig.so` 执行 1000 ms 懒加载重试。
-- **纯 RAM AED 模型切换器（`src/modules/a7r3_aed_switcher.c`）**：
-  - 复用 `libInfraFsys.so`（PrFILE2）与 `libInfraMediaCommon.so`（TNTFS `rb` 模式 + 大写路径回退）读取 `1,080,708 B` 模型文件，暂存至 `/tmp_bt/sa_aed_active.bin` 后 `mount -o bind` 覆盖 `/usr/sabin/sa_aed.bin`，零 Flash 写入。
+- **纯 RAM AED 模型切换器（`src/modules/a7r3_aed_switcher.{h,c}`）**：
+  - 复用 `a7r3_lut.c` 已验证的 PrFILE2（`0x0002033d` / `0x00020531`）与 TNTFS（`0x0001a2b1` / `0x0001a471` / `0x0001a3b5`）目录枚举，自动扫描 `E:`/`F:` 卡 `A7R3EXT\MODELS\*.bin`（最多 12 个，去重并跳过 `/dev/nflash*` 与目录）。
+  - 菜单项 `0` 为手动 **「扫描 SD 卡模型」**（实时更新 `g_p4_nodes[3].count = 2 + n`），项 `1` 为原厂，项 `2..13` 为动态模型。
+  - 切换时采用原子两阶段：写入 `/tmp_bt/sa_aed_next.bin` → 校验 `1,080,708 B` 与 `sum32LE` → `umount2(MNT_DETACH)` → `rename(38)` 覆盖 `/tmp_bt/sa_aed_active.bin` → `mount(MS_BIND)` 至 `/usr/sabin/sa_aed.bin`（零 Flash 写入，稳态最多 1 份 `~1.03 MB`）。
 - **共享互斥 `.bss` 与懒钩子限频（`v3.7.1`）**：
   - 在 `a7r3_fb.{h,c}` 提供仅由主工作线程串行访问的共享缓冲 `a7r3_fb_shared_modal[640*480]`（`af_limit` / `radial_menu` 共用）、`a7r3_fb_shared_wave_img` 与 `a7r3_fb_shared_wave_cnt`（`lv_wave` / `pb_wave` 共用），削减 `.bss` 约 **`1.13 MB`**。
   - `a7r3_pb_focus.c` 对 `pbz_try_hook_vu3()` / `pbz_try_hook_vu5()` 增加 **1000 ms 限频**；`a7r3_lv_wave.c` 的 `lv_vw_install_all()` 同次重试内缓存 `vu7`/`vu4` 基址，消除无意义的 `/proc/self/maps` 高频读取。
 - **B 门 14-bit 原位干净放行（`v3.7.2`）**：
   - 经实机 `b14diag`/`b14tx` 与未压缩 ARW 位深验证，`v3.6.0`~`v3.7.1` 的方案 A 钩子（`0x6390b932`）因提前改写 `0x0b → 0x37` 导致 `0x6390b998` 尾部不命中、漏写 `[r4+0x9ac]=1` 且改变 `[784]`，使 B 门与普通 M 档均降级为 12-bit。
   - `a7r3_fl4.ko` 与独立 `a7r3_bulb14.ko` 已统一替换为 `0x6390bafe` 处的 2 处原位放行（`0x6390bb14: nop`、`0x6390bb56: movs r3,#0; nop`），完整保留原厂 `[G2+0x34]/[G+0x78]` 守卫、`[r4+0x9ac]=1` 与 `[r4+0x76c]` 同步，绝不读取 `[r4+0x1b8]`；`bulb14_probe_live()` 同时兼容识别 `ORIG`、`CLEAN_PATCH` 与旧版固化 `0x6390bafe` 补丁。
+- **内核模块写入回读校验与对称回滚加固（`d5c0b56`）**：
+  - 补齐 `a7r3_fl4.c` `do_aspect43_toggle()`（`A7R3_SA_ASPECT_HW_VA` 与 `bc[]`）与 `a7r3_laea5_af.c` `do_apply()`（`g_patches[]`、`CMD3D_VA`/`CMD5A_VA` 与 `CAPS_4D49E[8..9]`）的刷 cache、回读校验与失败对称回滚，使全部生产 `.ko` 模块达到一致的 `stop_machine` 安全基线。
