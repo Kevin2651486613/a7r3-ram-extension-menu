@@ -64,7 +64,7 @@
 | 第 1 页 | **曝光补偿波轮** | 原生二级菜单 | 进入二级菜单管理物理曝光拨盘屏蔽与按键+波轮替代调节，含下面两项；均已接入 `A7R3EXT\CONFIG.CFG`（键 `ev_shield` / `ev_hold_key`）与「重置全部」 |
 | 第 1 页 › 曝光补偿波轮 | **屏蔽物理曝光波轮** | 开关 | 拦截物理 EV 曝光补偿拨盘事件与轮询状态，防止误触改变曝光 |
 | 第 1 页 › 曝光补偿波轮 | **长按按键调曝光补偿** | 九档选择 | `关闭` / `Fn` / `MENU` / `C1` / `C2` / `C3` / `C4` / `AEL` / `录像键`（仅开启「屏蔽物理曝光波轮」后可用，与浮窗快捷键自动互斥）；按住期间转动前拨轮、后拨轮或屏幕侧转盘按 `0.3/0.5 EV` 步进调曝光补偿，松开即刻恢复波轮原功能，短按透传原有按键功能 |
-| 第 2 页 | **原生 4:3 画幅** | 开关 | 纯内存解锁原生 4:3 画幅及 JPEG 尺寸（基于 `a7r3_fl4.ko` 与用户态节点切换，断电恢复） |
+| 第 2 页 | **原生 4:3 / 1:1 / 2.35:1 画幅** | 开关 | 纯内存解锁原生 `4:3`、`1:1`（`5296×5296` 等）与 `2.35:1`（`7952×3384` 等）机内直出 RAW/JPEG 裁切、全链路原厂风格图标、底层取景遮幅、无拉伸自动检视/回放放大及连拍组封面（基于 `a7r3_fl4.ko` 与用户态挂钩，断电 100% 恢复，详见 [docs/NATIVE_ASPECT_235_11.md](docs/NATIVE_ASPECT_235_11.md)） |
 | 第 2 页 | **B门 14-bit RAW** | 开关 | 纯内存解锁 B 门 14-bit RAW 采集（开启长曝降噪时自动回落 12-bit） |
 | 第 2 页 | **5Ghz WiFi** | 六档选择 | 免重启免写盘切换 5GHz Wi-Fi 热点及信道（`关闭` / `自动` / `信道 36` / `信道 44` / `信道 149` / `信道 161`），同步挂载 SDIO TXGLOM/RXCHAIN 双向聚合加速与 `1024×680@30fps` 高清无线图传（修改后重开传输生效） |
 | 第 2 页 | **扩展长曝档位** | 四档选择 | 在 M 档 `30"` 与 `BULB` 之间插入虚拟定时长曝（`关闭 / 实用 45"~300" / 1/3档 40"~120" / 整档 60"~480"`），物理快门短按即可单张定时曝光并按时自动收帘（再按提前结束），完整保留原生 `2s/5s/10s` 自拍定时提示音与红灯倒计时 |
@@ -98,7 +98,7 @@
 - UI 60fps 与滚动动画加速：[`src/modules/a7r3_perf_fix.c`](src/modules/a7r3_perf_fix.c) / [`src/modules/a7r3_perf_fix.h`](src/modules/a7r3_perf_fix.h)
 - SD 卡内核模块自加载（兼容固化入口）：[`src/modules/a7r3_kmod.c`](src/modules/a7r3_kmod.c) / [`src/modules/a7r3_kmod.h`](src/modules/a7r3_kmod.h)
 - 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 / 视频编码 / STAPLE 追踪 / 拓展长曝 `S2` 拦截内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
-- B 门 14-bit RAW、原生 4:3 画幅、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
+- B 门 14-bit RAW、原生 `4:3` / `1:1` / `2.35:1` 画幅（含图标、回放无拉伸放大与连拍组封面，详见 [`docs/NATIVE_ASPECT_235_11.md`](docs/NATIVE_ASPECT_235_11.md)）、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_aspect_badges.h`](src/modules/a7r3_aspect_badges.h)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
 - 纯内存菜单触摸控制：[`src/modules/a7r3_menu_touch.c`](src/modules/a7r3_menu_touch.c)（支持 `state=1/5/6`、二级菜单弹窗、白平衡滚轮、Fn 菜单网格点选与右下角触摸返回）
 - 触控手势与 Fn 上半屏滑动后拨轮：[`src/modules/a7r3_gesture.c`](src/modules/a7r3_gesture.c)
 - 实时取景画幅遮罩（GPU 合成）与录制红框提示：[`src/modules/a7r3_frame_mask.c`](src/modules/a7r3_frame_mask.c)

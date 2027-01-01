@@ -1,5 +1,6 @@
 #include "a7r3_pb_focus.h"
 #include "a7r3_pb_wave.h"
+#include "a7r3_frame_mask.h"
 #include "a7r3_fb.h"
 #include "a7r3_input.h"
 #include "a7r3_sys.h"
@@ -156,6 +157,8 @@ static volatile unsigned g_other_cb_id;
 static volatile unsigned g_other_cb_len;
 static volatile unsigned g_other_cb_seq;
 static unsigned g_last_other_seq;
+static volatile unsigned g_still_cap_ms;
+static volatile unsigned g_last_cap_any_ms;
 
 /* Runs synchronously on the input thread before the native app consumes a
  * non-navigation key. Arm reticle suppression here so a popup opened by this
@@ -163,7 +166,17 @@ static unsigned g_last_other_seq;
  * the box is not re-stamped on top of it. */
 static void pb_nonnative_key_cb(unsigned code)
 {
-    if (!g_pb_installed || !g_pb_enabled || !g_in_still_pb || !g_focus_valid)
+    if (!g_pb_installed)
+        return;
+    if (code == A7R3_KEY_S2 || code == A7R3_KEY_REMOTE_S2) {
+        unsigned now = a7r3_now_ms();
+        unsigned ts = now ? now : 1u;
+        g_still_cap_ms = ts;
+        g_last_cap_any_ms = ts;
+        a7r3_dsb();
+        a7r3_frame_mask_on_shutter();
+    }
+    if (!g_pb_enabled || !g_in_still_pb || !g_focus_valid)
         return;
     if (!a7r3_fb_pb_box_is_active())
         return;
@@ -518,9 +531,20 @@ static int feacore_send_cb_hook(void *self, unsigned cb_id, void *cb_data, unsig
             }
         }
         a7r3_dsb();
+        g_still_cap_ms = 0u;
         g_cb_seq++;
         a7r3_dsb();
     } else if (cb_id == CB_ID_READ_STILL_SINGLE || (cb_id & 0xff000000u) == 0x40000000u) {
+        if (cb_id == 0x4000000cu || cb_id == 0x40000012u ||
+            cb_id == 0x40000077u || cb_id == 0x4000800du) {
+            unsigned now = a7r3_now_ms();
+            unsigned ts = now ? now : 1u;
+            g_still_cap_ms = ts;
+            g_last_cap_any_ms = ts;
+            a7r3_dsb();
+            if (cb_id == 0x4000000cu)
+                a7r3_frame_mask_on_shutter();
+        }
         if (cb_id == CB_ID_PLAY_MOVIE_START ||
             cb_id == CB_ID_PLAY_MOVIE_OPEN  ||
             cb_id == CB_ID_PLAY_MOVIE_THUMB ||
@@ -550,6 +574,16 @@ unsigned a7r3_pb_focus_main_info(unsigned *w, unsigned *h, unsigned *rot, unsign
     return g_cb_seq;
 }
 
+unsigned a7r3_pb_focus_still_cap_ms(void)
+{
+    return g_still_cap_ms;
+}
+
+unsigned a7r3_pb_focus_last_cap_ms(void)
+{
+    return g_last_cap_any_ms;
+}
+
 __attribute__((noinline))
 static int play_still_single_hook(void *self, unsigned long media,
                                   unsigned e0, unsigned e1, unsigned e2, unsigned e3,
@@ -572,6 +606,11 @@ void a7r3_pb_focus_on_disp_mode(int mode)
 {
     g_pb_disp_mode = mode;
     a7r3_dsb();
+}
+
+int a7r3_pb_focus_disp_mode(void)
+{
+    return g_pb_disp_mode;
 }
 
 __attribute__((noinline))
@@ -844,6 +883,7 @@ void a7r3_pb_focus_remove(void)
     g_in_still_pb = 0;
     g_pb_is_movie = 0;
     g_focus_valid = 0;
+    g_still_cap_ms = 0u;
     a7r3_dsb();
     a7r3_fb_pb_box_hide();
 

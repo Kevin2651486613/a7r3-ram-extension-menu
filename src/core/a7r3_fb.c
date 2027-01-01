@@ -2043,6 +2043,455 @@ void a7r3_fb_overlay_pump(void)
         ov_tick(0);
 }
 
+/* ---- dedicated 1:1 aspect-ratio pill overlay (LiveView & Playback 2.35:1) ---- */
+static volatile int g_ab_lock;
+static volatile int g_ab_req;          /* 0=idle, 1=set, 2=hide */
+static int g_ab_req_x, g_ab_req_y, g_ab_req_w, g_ab_req_h, g_ab_req_mode;
+static uint16_t g_ab_req_pix[A7R3_FB_ASPECT_MAX_PIXELS];
+
+static int g_ab_on;
+static int g_ab_painted;
+static int g_ab_x, g_ab_y, g_ab_w, g_ab_h, g_ab_mode;
+static uint16_t g_ab_pix[A7R3_FB_ASPECT_MAX_PIXELS];
+static uint16_t g_ab_under[A7R3_FB_ASPECT_MAX_PIXELS];
+static int g_ab_under_valid;
+
+static int ab_pending(void)
+{
+    return g_ab_on || g_ab_req != 0;
+}
+
+static int ab_is_bright_px(uint16_t px)
+{
+    unsigned r = (px >> 12) & 0xfu;
+    unsigned g = (px >> 8)  & 0xfu;
+    unsigned b = (px >> 4)  & 0xfu;
+    unsigned a = px & 0xfu;
+    return (a >= 0xdu && r >= 0xbu && g >= 0xbu && b >= 0xbu);
+}
+
+static int ab_surface_allows(volatile uint16_t *surf)
+{
+    int x = g_ab_x, y = g_ab_y, w = g_ab_w, h = g_ab_h;
+    if (!surf || w < 10 || h < 10)
+        return 0;
+    if (g_ab_mode == A7R3_FB_ASPECT_MODE_REPLACE) {
+        /* Require Sony's bright white 16:9 pill (or our own already-stamped 2.35:1 pill)
+         * at the 4 interior corners; immediately skips menus, popups, Fn, DISP-OFF. */
+        uint16_t p0 = surf[(unsigned)(y + 2) * A7R3_FB_W + (unsigned)(x + 3)];
+        uint16_t p1 = surf[(unsigned)(y + 2) * A7R3_FB_W + (unsigned)(x + w - 4)];
+        uint16_t p2 = surf[(unsigned)(y + h - 3) * A7R3_FB_W + (unsigned)(x + 3)];
+        uint16_t p3 = surf[(unsigned)(y + h - 3) * A7R3_FB_W + (unsigned)(x + w - 4)];
+        return ab_is_bright_px(p0) && ab_is_bright_px(p1) &&
+               ab_is_bright_px(p2) && ab_is_bright_px(p3);
+    }
+    return 1;
+}
+
+static void ab_save_under(volatile uint16_t *surf)
+{
+    int dy, dx;
+    if (!surf || g_ab_under_valid)
+        return;
+    for (dy = 0; dy < g_ab_h; dy++) {
+        unsigned base = (unsigned)(g_ab_y + dy) * A7R3_FB_W + (unsigned)g_ab_x;
+        for (dx = 0; dx < g_ab_w; dx++)
+            g_ab_under[dy * g_ab_w + dx] = surf[base + (unsigned)dx];
+    }
+    g_ab_under_valid = 1;
+}
+
+static void ab_restore_locked(void)
+{
+    int dy, dx;
+    if (g_ab_painted && g_ab_under_valid && g_flip_va && g_flip_vb && g_ren_va) {
+        for (dy = 0; dy < g_ab_h; dy++) {
+            unsigned sy = (unsigned)(g_ab_y + dy);
+            for (dx = 0; dx < g_ab_w; dx++) {
+                unsigned k = (unsigned)(dy * g_ab_w + dx);
+                uint16_t px = g_ab_pix[k];
+                uint16_t orig;
+                unsigned sx, io, mi;
+                if (px == 0u)
+                    continue;
+                orig = (g_ab_mode == A7R3_FB_ASPECT_MODE_EMPTY) ? 0u : g_ab_under[k];
+                sx = (unsigned)(g_ab_x + dx);
+                io = sy * A7R3_FB_W + sx;
+                mi = a7r3_morton_index(sx, sy);
+                if (g_flip_va[io] == px) g_flip_va[io] = orig;
+                if (g_flip_vb[io] == px) g_flip_vb[io] = orig;
+                if (g_ren_va[mi] == px)  g_ren_va[mi] = orig;
+            }
+        }
+        a7r3_dsb();
+    }
+    g_ab_painted = 0;
+    g_ab_on = 0;
+    g_ab_under_valid = 0;
+}
+
+static void ab_apply_req_locked(void)
+{
+    int req = g_ab_req;
+    if (req == 2) {
+        ab_restore_locked();
+        g_ab_req = 0;
+        return;
+    }
+    if (req == 1) {
+        unsigned i, n = (unsigned)(g_ab_req_w * g_ab_req_h);
+        int same = g_ab_on && g_ab_x == g_ab_req_x && g_ab_y == g_ab_req_y &&
+                   g_ab_w == g_ab_req_w && g_ab_h == g_ab_req_h &&
+                   g_ab_mode == g_ab_req_mode;
+        if (g_ab_on && !same)
+            ab_restore_locked();
+        g_ab_x = g_ab_req_x;
+        g_ab_y = g_ab_req_y;
+        g_ab_w = g_ab_req_w;
+        g_ab_h = g_ab_req_h;
+        g_ab_mode = g_ab_req_mode;
+        for (i = 0u; i < n; i++)
+            g_ab_pix[i] = g_ab_req_pix[i];
+        g_ab_on = 1;
+        g_ab_painted = 0;
+        g_ab_req = 0;
+        a7r3_dsb();
+    }
+}
+
+static void ab_write_linear(volatile uint16_t *surf)
+{
+    int dy, dx;
+    if (!surf || !ab_surface_allows(surf))
+        return;
+    ab_save_under(surf);
+    for (dy = 0; dy < g_ab_h; dy++) {
+        unsigned base = (unsigned)(g_ab_y + dy) * A7R3_FB_W + (unsigned)g_ab_x;
+        for (dx = 0; dx < g_ab_w; dx++) {
+            uint16_t px = g_ab_pix[dy * g_ab_w + dx];
+            if (px == 0u)
+                continue;
+            if (g_ab_mode == A7R3_FB_ASPECT_MODE_EMPTY) {
+                uint16_t cur = surf[base + (unsigned)dx];
+                if (cur != 0u && cur != px)
+                    continue;
+            }
+            surf[base + (unsigned)dx] = px;
+        }
+    }
+    a7r3_dsb();
+    g_ab_painted = 1;
+}
+
+static void ab_pre_flip(volatile uint16_t *surf)
+{
+    if (!surf || !ab_pending())
+        return;
+    if (__sync_lock_test_and_set(&g_ab_lock, 1))
+        return;
+    ab_apply_req_locked();
+    if (g_ab_on)
+        ab_write_linear(surf);
+    __sync_lock_release(&g_ab_lock);
+}
+
+static void ab_sync_all_surfaces(void)
+{
+    if (!g_fb_ok || !ab_pending())
+        return;
+    if (__sync_lock_test_and_set(&g_ab_lock, 1))
+        return;
+    ab_apply_req_locked();
+    if (g_ab_on && g_flip_va && g_flip_vb) {
+        ab_write_linear(g_flip_va);
+        ab_write_linear(g_flip_vb);
+    }
+    __sync_lock_release(&g_ab_lock);
+}
+
+int a7r3_fb_aspect_badge_set(int x, int y, int w, int h, int mode, const uint16_t *pix)
+{
+    unsigned i, n;
+    if (!pix || w <= 0 || h <= 0 ||
+        (unsigned)w > A7R3_FB_ASPECT_MAX_W || (unsigned)h > A7R3_FB_ASPECT_MAX_H ||
+        x < 0 || y < 0 || x + w > (int)A7R3_FB_W || y + h > (int)A7R3_FB_H)
+        return -1;
+    if (mode != A7R3_FB_ASPECT_MODE_REPLACE && mode != A7R3_FB_ASPECT_MODE_EMPTY)
+        return -1;
+    if (__sync_lock_test_and_set(&g_ab_lock, 1))
+        return -1;
+    n = (unsigned)(w * h);
+    g_ab_req_x = x;
+    g_ab_req_y = y;
+    g_ab_req_w = w;
+    g_ab_req_h = h;
+    g_ab_req_mode = mode;
+    for (i = 0u; i < n; i++)
+        g_ab_req_pix[i] = pix[i];
+    a7r3_dsb();
+    g_ab_req = 1;
+    a7r3_dsb();
+    __sync_lock_release(&g_ab_lock);
+    return 0;
+}
+
+void a7r3_fb_aspect_badge_hide(void)
+{
+    if (!g_ab_on && g_ab_req == 0)
+        return;
+    while (__sync_lock_test_and_set(&g_ab_lock, 1))
+        ;
+    g_ab_req = 2;
+    a7r3_dsb();
+    __sync_lock_release(&g_ab_lock);
+}
+
+void a7r3_fb_aspect_badge_pump(void)
+{
+    ab_sync_all_surfaces();
+}
+
+/* ---- dedicated 0-ms Auto Review transparent-only black-bar fill ----
+ * Fills ONLY transparent (0x0000) OSD pixels in two bar rects with opaque black (0x000F),
+ * preserving 100% of Sony's white OSD icons/text and our 2.35:1 badge. */
+struct arm_rect {
+    int x, y, w, h;
+};
+
+static volatile int g_arm_lock;
+static volatile int g_arm_req; /* 0=idle, 1=set, 2=hide_keep, 3=hide_clear */
+static struct arm_rect g_arm_req_r[2];
+static int g_arm_on;
+static struct arm_rect g_arm_r[2];
+
+static int arm_pending(void)
+{
+    return g_arm_on || g_arm_req != 0;
+}
+
+static void arm_fill_rect_linear(volatile uint16_t *surf, const struct arm_rect *r)
+{
+    int x0, y0, x1, y1, h, b;
+    unsigned bands;
+
+    if (!surf || !r || r->w <= 0 || r->h <= 0)
+        return;
+    x0 = r->x < 0 ? 0 : r->x;
+    y0 = r->y < 0 ? 0 : r->y;
+    x1 = r->x + r->w;
+    y1 = r->y + r->h;
+    if (x1 > (int)A7R3_FB_W) x1 = (int)A7R3_FB_W;
+    if (y1 > (int)A7R3_FB_H) y1 = (int)A7R3_FB_H;
+    if (x1 <= x0 || y1 <= y0)
+        return;
+
+    h = y1 - y0;
+    bands = (h >= 16) ? 8u : 1u;
+    for (b = 0; b < (int)bands; b++) {
+        int by0 = (bands == 8u) ? (y0 + ((b * h) >> 3)) : y0;
+        int by1 = (bands == 8u) ? (y0 + (((b + 1) * h) >> 3)) : y1;
+        int dirty = 0;
+        int sy, k;
+
+        if (by1 <= by0)
+            continue;
+        /* Fast 16-sample check (2 rows x 8 columns) per band; skips intact bands in < 2 us */
+        for (sy = 0; sy < 2 && !dirty; sy++) {
+            unsigned row = (unsigned)((sy == 0) ? by0 : (by1 - 1));
+            unsigned rbase = row * A7R3_FB_W;
+            for (k = 0; k < 8; k++) {
+                unsigned sx = (unsigned)(x0 + (((2 * k + 1) * (x1 - x0)) >> 4));
+                if (surf[rbase + sx] == 0u) {
+                    dirty = 1;
+                    break;
+                }
+            }
+        }
+        if (!dirty)
+            continue;
+
+        if (((x0 | x1) & 1) == 0) {
+            unsigned wx0 = (unsigned)x0 >> 1;
+            unsigned wx1 = (unsigned)x1 >> 1;
+            for (sy = by0; sy < by1; sy++) {
+                volatile uint32_t *d32 = (volatile uint32_t *)(surf + (unsigned)sy * A7R3_FB_W);
+                unsigned wx;
+                for (wx = wx0; wx < wx1; wx++) {
+                    uint32_t pair = d32[wx];
+                    if (pair == 0u) {
+                        d32[wx] = 0x000f000fu;
+                    } else if ((pair & 0xffffu) == 0u || (pair >> 16) == 0u) {
+                        if ((pair & 0xffffu) == 0u)
+                            pair |= 0x000fu;
+                        if ((pair >> 16) == 0u)
+                            pair |= 0x000f0000u;
+                        d32[wx] = pair;
+                    }
+                }
+            }
+        } else {
+            for (sy = by0; sy < by1; sy++) {
+                unsigned rbase = (unsigned)sy * A7R3_FB_W;
+                int sx;
+                for (sx = x0; sx < x1; sx++) {
+                    if (surf[rbase + (unsigned)sx] == 0u)
+                        surf[rbase + (unsigned)sx] = 0x000fu;
+                }
+            }
+        }
+    }
+    a7r3_dsb();
+}
+
+static void arm_clear_rect_linear(volatile uint16_t *surf, const struct arm_rect *r)
+{
+    int x0, y0, x1, y1, sy;
+
+    if (!surf || !r || r->w <= 0 || r->h <= 0)
+        return;
+    x0 = r->x < 0 ? 0 : r->x;
+    y0 = r->y < 0 ? 0 : r->y;
+    x1 = r->x + r->w;
+    y1 = r->y + r->h;
+    if (x1 > (int)A7R3_FB_W) x1 = (int)A7R3_FB_W;
+    if (y1 > (int)A7R3_FB_H) y1 = (int)A7R3_FB_H;
+    if (x1 <= x0 || y1 <= y0)
+        return;
+
+    if (((x0 | x1) & 1) == 0) {
+        unsigned wx0 = (unsigned)x0 >> 1;
+        unsigned wx1 = (unsigned)x1 >> 1;
+        for (sy = y0; sy < y1; sy++) {
+            volatile uint32_t *d32 = (volatile uint32_t *)(surf + (unsigned)sy * A7R3_FB_W);
+            unsigned wx;
+            for (wx = wx0; wx < wx1; wx++) {
+                uint32_t pair = d32[wx];
+                if (pair == 0x000f000fu) {
+                    d32[wx] = 0u;
+                } else if ((pair & 0xffffu) == 0x000fu || (pair >> 16) == 0x000fu) {
+                    if ((pair & 0xffffu) == 0x000fu)
+                        pair &= 0xffff0000u;
+                    if ((pair >> 16) == 0x000fu)
+                        pair &= 0x0000ffffu;
+                    d32[wx] = pair;
+                }
+            }
+        }
+    } else {
+        for (sy = y0; sy < y1; sy++) {
+            unsigned rbase = (unsigned)sy * A7R3_FB_W;
+            int sx;
+            for (sx = x0; sx < x1; sx++) {
+                if (surf[rbase + (unsigned)sx] == 0x000fu)
+                    surf[rbase + (unsigned)sx] = 0u;
+            }
+        }
+    }
+    a7r3_dsb();
+}
+
+static void arm_apply_req_locked(void)
+{
+    int req = g_arm_req;
+    if (req == 2 || req == 3) {
+        if (g_arm_on && req == 3 && g_fb_ok) {
+            arm_clear_rect_linear(g_flip_va, &g_arm_r[0]);
+            arm_clear_rect_linear(g_flip_va, &g_arm_r[1]);
+            arm_clear_rect_linear(g_flip_vb, &g_arm_r[0]);
+            arm_clear_rect_linear(g_flip_vb, &g_arm_r[1]);
+        }
+        g_arm_on = 0;
+        g_arm_req = 0;
+        a7r3_dsb();
+        return;
+    }
+    if (req == 1) {
+        int same = g_arm_on &&
+                   g_arm_r[0].x == g_arm_req_r[0].x && g_arm_r[0].y == g_arm_req_r[0].y &&
+                   g_arm_r[0].w == g_arm_req_r[0].w && g_arm_r[0].h == g_arm_req_r[0].h &&
+                   g_arm_r[1].x == g_arm_req_r[1].x && g_arm_r[1].y == g_arm_req_r[1].y &&
+                   g_arm_r[1].w == g_arm_req_r[1].w && g_arm_r[1].h == g_arm_req_r[1].h;
+        if (g_arm_on && !same && g_fb_ok) {
+            arm_clear_rect_linear(g_flip_va, &g_arm_r[0]);
+            arm_clear_rect_linear(g_flip_va, &g_arm_r[1]);
+            arm_clear_rect_linear(g_flip_vb, &g_arm_r[0]);
+            arm_clear_rect_linear(g_flip_vb, &g_arm_r[1]);
+        }
+        g_arm_r[0] = g_arm_req_r[0];
+        g_arm_r[1] = g_arm_req_r[1];
+        g_arm_on = 1;
+        g_arm_req = 0;
+        a7r3_dsb();
+    }
+}
+
+static void arm_pre_flip(volatile uint16_t *surf)
+{
+    if (!surf || !arm_pending())
+        return;
+    if (__sync_lock_test_and_set(&g_arm_lock, 1))
+        return;
+    arm_apply_req_locked();
+    if (g_arm_on) {
+        arm_fill_rect_linear(surf, &g_arm_r[0]);
+        arm_fill_rect_linear(surf, &g_arm_r[1]);
+    }
+    __sync_lock_release(&g_arm_lock);
+}
+
+static void arm_sync_all_surfaces(void)
+{
+    if (!g_fb_ok || !arm_pending())
+        return;
+    if (__sync_lock_test_and_set(&g_arm_lock, 1))
+        return;
+    arm_apply_req_locked();
+    if (g_arm_on && g_flip_va && g_flip_vb) {
+        arm_fill_rect_linear(g_flip_va, &g_arm_r[0]);
+        arm_fill_rect_linear(g_flip_va, &g_arm_r[1]);
+        arm_fill_rect_linear(g_flip_vb, &g_arm_r[0]);
+        arm_fill_rect_linear(g_flip_vb, &g_arm_r[1]);
+    }
+    __sync_lock_release(&g_arm_lock);
+}
+
+void a7r3_fb_ar_mask_set(int x0, int y0, int w0, int h0,
+                         int x1, int y1, int w1, int h1)
+{
+    if (__sync_lock_test_and_set(&g_arm_lock, 1))
+        return;
+    if (g_arm_on && g_arm_req == 0 &&
+        g_arm_r[0].x == x0 && g_arm_r[0].y == y0 && g_arm_r[0].w == w0 && g_arm_r[0].h == h0 &&
+        g_arm_r[1].x == x1 && g_arm_r[1].y == y1 && g_arm_r[1].w == w1 && g_arm_r[1].h == h1) {
+        __sync_lock_release(&g_arm_lock);
+        return;
+    }
+    g_arm_req_r[0].x = x0; g_arm_req_r[0].y = y0;
+    g_arm_req_r[0].w = w0; g_arm_req_r[0].h = h0;
+    g_arm_req_r[1].x = x1; g_arm_req_r[1].y = y1;
+    g_arm_req_r[1].w = w1; g_arm_req_r[1].h = h1;
+    a7r3_dsb();
+    g_arm_req = 1;
+    a7r3_dsb();
+    __sync_lock_release(&g_arm_lock);
+}
+
+void a7r3_fb_ar_mask_hide(int clear_fb)
+{
+    if (!g_arm_on && g_arm_req == 0)
+        return;
+    while (__sync_lock_test_and_set(&g_arm_lock, 1))
+        ;
+    g_arm_req = clear_fb ? 3 : 2;
+    a7r3_dsb();
+    __sync_lock_release(&g_arm_lock);
+}
+
+void a7r3_fb_ar_mask_pump(void)
+{
+    arm_sync_all_surfaces();
+}
+
 static void ov_slot_write_linear(volatile uint16_t *surf, const ov_slot_t *s)
 {
     int dx, dy;
@@ -2126,7 +2575,7 @@ static int vdf_set_entry_hook(void *self, void *info)
         uint16_t h   = *(const uint16_t *)(p + 0x1eu);
         uint32_t sel = *(const uint32_t *)(p + 0x28u);
 
-        if (ghost_pending())
+        if (ghost_pending() || arm_pending())
             vdf_note_sig(num, sel, w, h, pa0);
 
         if (num >= 1u && sel == 0u && w == A7R3_FB_W && h == A7R3_FB_H &&
@@ -2152,6 +2601,10 @@ static int vdf_set_entry_hook(void *self, void *info)
                     ghost_pre_flip(surf);
                 if (ov_pending())
                     ov_pre_flip(surf);
+                if (arm_pending())
+                    arm_pre_flip(surf);
+                if (ab_pending())
+                    ab_pre_flip(surf);
                 if (panel_has_work())
                     panel_pre_flip(surf);
                 if (toast_pending())
@@ -2247,7 +2700,8 @@ static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg)
     int vdf_hot;
 
     if (!g_fb_ok || (req & 0xff00u) != 0x8200u ||
-        (!guard && !pb_box && !toast_pending() && !panel_has_work() && !ov_pending()))
+        (!guard && !pb_box && !toast_pending() && !panel_has_work() &&
+         !ov_pending() && !arm_pending() && !ab_pending()))
         return g_orig_ioctl(fd, req, arg);
 
     g_ioh_calls++;
@@ -2288,6 +2742,10 @@ static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg)
             g_ov_last_ioctl_ms = now;
             ov_fallback_post_blit();
         }
+        if (arm_pending())
+            arm_sync_all_surfaces();
+        if (ab_pending())
+            ab_sync_all_surfaces();
     }
     return rc;
 }

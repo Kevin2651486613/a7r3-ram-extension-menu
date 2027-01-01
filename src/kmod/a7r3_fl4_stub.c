@@ -25,7 +25,12 @@ extern volatile uint32_t a7r3_gamma_rel_hits[2];
 extern volatile uint32_t a7r3_gamma_profile;
 extern volatile uint32_t a7r3_lut_active_now;
 extern volatile uint32_t a7r3_aspect43_enabled;
+extern volatile uint32_t a7r3_aspect11_active;
+extern volatile uint32_t a7r3_aspect235_active;
 extern volatile uint32_t a7r3_aspect43_bk_hits;
+extern volatile uint32_t a7r3_aspect169_bc_orig[3];
+volatile uint32_t a7r3_ar_fix_hits;
+volatile uint32_t a7r3_av_fix_hits;
 extern volatile A7r3VideoConfig a7r3_video_cfg;
 extern void a7r3_read_snapshot(A7r3LiveSnapshot *snapshot);
 
@@ -578,16 +583,25 @@ __attribute__((naked, noinline)) void preview_gamma_entry(void)
     );
 }
 
-/* ---- Hook 5: RTOS BackupRead (0x635e470c) Pure-RAM 4:3 Virtualization ---- */
+/* ---- Hook 5: RTOS BackupRead (0x635e470c) Pure-RAM 4:3 / 1:1 / 2.35:1 Virtualization ---- */
 int a7r3_backup_read_entry(uint32_t id, void *out_buf)
 {
     uint32_t p0, p1, fn;
     unsigned int len = 0u;
 
-    if (a7r3_aspect43_enabled && out_buf &&
-        a7r3_aspect43_lookup(id, out_buf, &len)) {
-        a7r3_aspect43_bk_hits++;
-        return (int)len;
+    if (a7r3_aspect43_enabled && out_buf) {
+        if (a7r3_aspect235_active && a7r3_aspect235_lookup(id, out_buf, &len)) {
+            a7r3_aspect43_bk_hits++;
+            return (int)len;
+        }
+        if (a7r3_aspect11_active && a7r3_aspect11_lookup(id, out_buf, &len)) {
+            a7r3_aspect43_bk_hits++;
+            return (int)len;
+        }
+        if (a7r3_aspect43_lookup(id, out_buf, &len)) {
+            a7r3_aspect43_bk_hits++;
+            return (int)len;
+        }
     }
 
     p0 = *(volatile uint32_t *)(uintptr_t)A7R3_BACKUP_READ_GOT_PTR;
@@ -596,6 +610,442 @@ int a7r3_backup_read_entry(uint32_t id, void *out_buf)
     if (!fn)
         return -1;
     return ((int (*)(uint32_t, void *))(uintptr_t)fn)(id, out_buf);
+}
+
+/* ---- Hook 5b: LiveView SyncRCCalc BaseCrop wrapper (0x63d2d958) ----
+ * Keeps LiveView EE readout at unstretched stock 16:9 / 4:3 while CaptureUtilityRC
+ * (0x63911876 -> 0x6390c514) still crops Still Capture to native 2.35:1 / 1:1. */
+void a7r3_lv_basecrop_entry(uint16_t *out_wh, uint32_t aspect, uint32_t size)
+{
+    if (a7r3_aspect43_enabled && out_wh && size < 3u) {
+        if (a7r3_aspect235_active && aspect == 0u) {
+            uint32_t dim = a7r3_aspect169_bc_orig[size];
+            if (dim) {
+                out_wh[0] = (uint16_t)(dim & 0xffffu);
+                out_wh[1] = (uint16_t)(dim >> 16);
+                return;
+            }
+        }
+        if (a7r3_aspect11_active && aspect == 1u) {
+            uint32_t dim = A7R3_BASECROP_43_DIMS[size];
+            out_wh[0] = (uint16_t)(dim & 0xffffu);
+            out_wh[1] = (uint16_t)(dim >> 16);
+            return;
+        }
+    }
+    ((void (*)(uint16_t *, uint32_t, uint32_t))(uintptr_t)A7R3_BASECROP_READ_FN)(out_wh, aspect, size);
+}
+
+/* Compute centered aspect-preserving fit rect inside a 16:9 (for 2.35:1) or 4:3 (for 1:1)
+ * display buffer using pure 32-bit multiply/shift math (no division on ARMv5TE). */
+static int a7r3_calc_ar_fit_rect(uint16_t bw, uint16_t bh, int is_235, int is_11,
+                                 uint16_t *aw, uint16_t *ah, uint16_t *dx, uint16_t *dy)
+{
+    if (bw < 64u || bh < 64u)
+        return 0;
+    if (is_235) {
+        /* 3384 / 7952 = 0.4255533... -> 27889 / 65536 = 0.4255524 */
+        uint32_t h = (((uint32_t)bw * 27889u + 32768u) >> 16) & ~7u;
+        if (h < 32u || h >= (uint32_t)bh)
+            return 0;
+        *aw = bw;
+        *ah = (uint16_t)h;
+        *dx = 0u;
+        *dy = (uint16_t)((((uint32_t)bh - h) >> 1) & ~3u);
+        return 1;
+    }
+    if (is_11) {
+        uint32_t w = (uint32_t)bh & ~7u;
+        if (w < 32u || w >= (uint32_t)bw)
+            return 0;
+        *aw = (uint16_t)w;
+        *ah = bh;
+        *dx = (uint16_t)((((uint32_t)bw - w) >> 1) & ~3u);
+        *dy = 0u;
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- Hook 5c: Stage_RchRcv_Resize_AutoReview (via 0x63903a1c) ----
+ * When Stage_RchRcv_Resize_AutoReview calls 0x63903a1c(ctx, param, r2=8) with fill_yuv==NULL,
+ * temporarily narrow ctx[0x67d2..0x67d8] to the centered 2.35:1 / 1:1 rect and enable Sony's
+ * own YUV black fill ({0, 128, 128}) so AutoReview renders unstretched with black bars. */
+__attribute__((naked, noinline))
+static uint32_t a7r3_resize_fill_orig(void *ctx, void *param, uint32_t flags)
+{
+    __asm__ volatile(
+        "push {r4, r5, r6, r7, r8, r9, r10, lr}\n"
+        "mov  r4, r1\n"
+        "ldr  r3, =0x01f801f8\n"
+        "sub  sp, sp, #872\n"
+        "ldr  r12, =0x63903a29\n" /* 0x63903a28 | 1 */
+        "bx   r12\n"
+        ".ltorg\n"
+    );
+}
+
+uint32_t a7r3_resize_fill_entry(void *ctx, void *param, uint32_t flags)
+{
+    if (a7r3_aspect43_enabled && flags == 8u && ctx && param) {
+        uint8_t *p = (uint8_t *)param;
+        uint32_t fill_ptr = *(volatile uint32_t *)(uintptr_t)(p + 4u);
+        uint8_t mode = *(volatile uint8_t *)(uintptr_t)(p + 8u);
+        if (fill_ptr == 0u && mode == 0u) {
+            uint32_t aspect = *(const volatile uint32_t *)(uintptr_t)((uint8_t *)ctx + 0x34u);
+            int is_235 = (a7r3_aspect235_active && aspect == 0u);
+            int is_11  = (a7r3_aspect11_active  && aspect == 1u);
+            if (is_235 || is_11) {
+                volatile uint16_t *dr = (volatile uint16_t *)(uintptr_t)((uint8_t *)ctx + 0x67ceu);
+                uint16_t bw = dr[0], bh = dr[1];
+                uint16_t aw, ah, dx, dy;
+                if (a7r3_calc_ar_fit_rect(bw, bh, is_235, is_11, &aw, &ah, &dx, &dy)) {
+                    uint16_t orig2 = dr[2], orig3 = dr[3], orig4 = dr[4], orig5 = dr[5];
+                    uint32_t ret;
+                    /* Narrow dst active rect without invoking RC_FILL (0x63910848),
+                     * keeping stack usage below Sony's stock SD path and avoiding RC_FILL panics. */
+                    dr[2] = aw;
+                    dr[3] = ah;
+                    dr[4] = dx;
+                    dr[5] = dy;
+                    ret = a7r3_resize_fill_orig(ctx, param, flags);
+                    dr[2] = orig2;
+                    dr[3] = orig3;
+                    dr[4] = orig4;
+                    dr[5] = orig5;
+                    a7r3_ar_fix_hits++;
+                    return ret;
+                }
+            }
+        }
+    }
+    return a7r3_resize_fill_orig(ctx, param, flags);
+}
+
+/* ---- Hook 5d: AfterViewContRcStart_DstRc / _Dst (via 0x63910ea4) ----
+ * Strictly filters caller LR to 0x6390f3d9 (AfterViewContRcStart_DstRc pass 2) and
+ * 0x6390f589 (AfterViewContRcStart_Dst); all other RC_Resize callers take a 4-instruction
+ * zero-overhead fast path straight into a7r3_rc_resize_orig. */
+__attribute__((naked, noinline))
+static uint32_t a7r3_rc_resize_orig(void *rc_param, void *flags, uint32_t p2,
+                                    void *out_rect, void *cb)
+{
+    __asm__ volatile(
+        "push {r4, r5, r6, r7, r8, r9, r10, r11, lr}\n"
+        "mov  r7, r0\n"
+        "sub  sp, sp, #204\n"
+        "mov  r4, r1\n"
+        "mov  r6, r2\n"
+        "ldr  r12, =0x63910eb1\n" /* 0x63910eb0 | 1 */
+        "bx   r12\n"
+        ".ltorg\n"
+    );
+}
+
+__attribute__((noinline))
+static void a7r3_afterview_fill_black(const void *rc_param, void *cb)
+{
+    typedef void     (*dmm_ctor_fn)(void *mgr);
+    typedef void     (*dmm_dtor_fn)(void *mgr);
+    typedef uint32_t (*dmm_alloc_fn)(void *mgr, uint32_t unit, uint32_t zero, void *info);
+    typedef uint32_t (*rc_acq_fn)(void *mgr, uint32_t slot, uint32_t w0, uint32_t w1,
+                                  uint32_t w2, uint32_t w3, uint32_t w4,
+                                  void *opt, uint32_t *out_h, uint32_t flag);
+    typedef uint32_t (*rc_rel_fn)(void *mgr, uint32_t slot, uint32_t h);
+    typedef uint32_t (*rc_fill_fn)(void *fill_param, void *cb_fn);
+    typedef uint32_t (*rc_id_fn)(uint32_t h);
+    typedef void     (*rc_wait_fn)(uint32_t id, uint32_t flag);
+
+    uint8_t mgr[164];
+    uint8_t opt[12];
+    uint8_t fp[180];
+    uint32_t h = 0u;
+    const uint8_t *src = (const uint8_t *)rc_param;
+    void *use_cb = cb ? cb : (void *)(uintptr_t)0x63d24e83u;
+    uint32_t dst_ebc = *(const uint32_t *)(uintptr_t)(src + 0x8cu);
+    uint16_t bw = *(const uint16_t *)(uintptr_t)(src + 0x7cu);
+    uint16_t bh = *(const uint16_t *)(uintptr_t)(src + 0x7eu);
+    unsigned i;
+
+    for (i = 0u; i < sizeof(opt); i++)
+        opt[i] = 0u;
+    ((dmm_ctor_fn)(uintptr_t)0x63d2779bu)(mgr);
+
+    if (dst_ebc == 0u) {
+        /* Uncompressed linear YCC422 dst: RC_FILL (0x63910848) writes pure black directly. */
+        if (((rc_acq_fn)(uintptr_t)0x63914ac9u)(mgr, 1u, 1u, 0u, 0u, 0u, 1u, opt, &h, 1u)) {
+            for (i = 0u; i < 176u; i++)
+                fp[i] = src[i];
+            *(uint32_t *)(uintptr_t)(fp + 0u) = h;
+            *(uint16_t *)(uintptr_t)(fp + 0x80u) = bw;
+            *(uint16_t *)(uintptr_t)(fp + 0x82u) = bh;
+            *(uint16_t *)(uintptr_t)(fp + 0x84u) = 0u;
+            *(uint16_t *)(uintptr_t)(fp + 0x86u) = 0u;
+            fp[176] = 0x00u; /* Y  */
+            fp[177] = 0x80u; /* Cb */
+            fp[178] = 0x80u; /* Cr */
+            fp[179] = 0x00u;
+            if (((rc_fill_fn)(uintptr_t)0x63910849u)(fp, use_cb)) {
+                uint32_t id = ((rc_id_fn)(uintptr_t)0x63d24ea5u)(h);
+                ((rc_wait_fn)(uintptr_t)0x63908de9u)(id, 1u);
+            }
+            ((rc_rel_fn)(uintptr_t)0x63914b51u)(mgr, 1u, h);
+        }
+    } else {
+        /* EBC-compressed dst (ctx+0x6850 == 1): rcct_Fill (0x63a2a3b4) hardcodes
+         * outputImage.ebc = 0 (linear), which decodes as gray static on an EBC buffer.
+         * Fix: allocate a temporary uncommitted DMM scratch buffer, fill a 256x256
+         * linear pure-black patch via RC_FILL, then hardware RC_Resize (w2=1 -> bit
+         * 0x200 output-EBC encoder) into AfterView's full dst buffer with dst_ebc=1. */
+        uint8_t info[112];
+        uint32_t alloc_rc;
+        for (i = 0u; i < sizeof(info); i++)
+            info[i] = 0u;
+        /* r2 = 1u (lock_flag=1): allocate + lock + populate info+8/16/20 (memList)
+         * and register unlock+free (flag=2) in mgr for automatic cleanup by dmm_dtor. */
+        alloc_rc = ((dmm_alloc_fn)(uintptr_t)0x63914885u)(mgr, 0x00050b0bu, 1u, info);
+        if (alloc_rc != 0u)
+            alloc_rc = ((dmm_alloc_fn)(uintptr_t)0x63914885u)(mgr, 0x00050b2eu, 1u, info);
+        if (alloc_rc == 0u) {
+            uint16_t tmp_cnt  = *(const uint16_t *)(uintptr_t)(info + 8u);
+            uint32_t tmp_addr = *(const uint32_t *)(uintptr_t)(info + 16u);
+            uint32_t tmp_size = *(const uint32_t *)(uintptr_t)(info + 20u);
+            uint32_t dst_addr = *(const uint32_t *)(uintptr_t)(src + 0x5cu);
+            uint16_t sw = 256u, sh = 256u;
+            if (sw > bw)
+                sw = (uint16_t)(bw & ~1u);
+            if (sh > bh)
+                sh = (uint16_t)(bh & ~1u);
+            while (sw > 64u && (uint32_t)sw * (uint32_t)sh * 2u > tmp_size) {
+                sw >>= 1;
+                sh >>= 1;
+            }
+            if (tmp_cnt >= 1u && tmp_addr != 0u && tmp_addr != dst_addr &&
+                sw >= 32u && sh >= 32u && (uint32_t)sw * (uint32_t)sh * 2u <= tmp_size) {
+                int filled = 0;
+                /* Step 1: linear RC_FILL pure black into scratch buffer. */
+                if (((rc_acq_fn)(uintptr_t)0x63914ac9u)(mgr, 1u, 1u, 0u, 0u, 0u, 1u, opt, &h, 1u)) {
+                    for (i = 0u; i < 180u; i++)
+                        fp[i] = 0u;
+                    *(uint32_t *)(uintptr_t)(fp + 0x00u) = h;
+                    *(uint32_t *)(uintptr_t)(fp + 0x58u) = 1u;
+                    *(uint32_t *)(uintptr_t)(fp + 0x5cu) = tmp_addr;
+                    *(uint32_t *)(uintptr_t)(fp + 0x60u) = tmp_size;
+                    *(uint16_t *)(uintptr_t)(fp + 0x7cu) = sw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x7eu) = sh;
+                    *(uint16_t *)(uintptr_t)(fp + 0x80u) = sw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x82u) = sh;
+                    fp[176] = 0x00u; /* Y  */
+                    fp[177] = 0x80u; /* Cb */
+                    fp[178] = 0x80u; /* Cr */
+                    if (((rc_fill_fn)(uintptr_t)0x63910849u)(fp, use_cb)) {
+                        uint32_t id = ((rc_id_fn)(uintptr_t)0x63d24ea5u)(h);
+                        ((rc_wait_fn)(uintptr_t)0x63908de9u)(id, 1u);
+                        filled = 1;
+                    }
+                    ((rc_rel_fn)(uintptr_t)0x63914b51u)(mgr, 1u, h);
+                }
+                /* Step 2: hardware RC_Resize linear black -> EBC-encoded AfterView dst. */
+                if (filled &&
+                    ((rc_acq_fn)(uintptr_t)0x63914ac9u)(mgr, 1u, 1u, 0u, 1u, 0u, 0u, opt, &h, 1u)) {
+                    uint16_t dummy_out[6];
+                    for (i = 0u; i < 176u; i++)
+                        fp[i] = 0u;
+                    *(uint32_t *)(uintptr_t)(fp + 0x00u) = h;
+                    *(uint32_t *)(uintptr_t)(fp + 0x08u) = 1u;
+                    *(uint32_t *)(uintptr_t)(fp + 0x0cu) = tmp_addr;
+                    *(uint32_t *)(uintptr_t)(fp + 0x10u) = tmp_size;
+                    *(uint16_t *)(uintptr_t)(fp + 0x2cu) = sw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x2eu) = sh;
+                    *(uint16_t *)(uintptr_t)(fp + 0x30u) = sw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x32u) = sh;
+                    *(uint16_t *)(uintptr_t)(fp + 0x38u) = sw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x3au) = sh;
+                    for (i = 0u; i < 36u; i++)
+                        fp[0x58u + i] = src[0x58u + i];
+                    *(uint16_t *)(uintptr_t)(fp + 0x7cu) = bw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x7eu) = bh;
+                    *(uint16_t *)(uintptr_t)(fp + 0x80u) = bw;
+                    *(uint16_t *)(uintptr_t)(fp + 0x82u) = bh;
+                    *(uint32_t *)(uintptr_t)(fp + 0x88u) = *(const uint32_t *)(uintptr_t)(src + 0x88u);
+                    *(uint32_t *)(uintptr_t)(fp + 0x8cu) = dst_ebc;
+                    if (a7r3_rc_resize_orig(fp, opt, 0u, dummy_out, use_cb) != 0u) {
+                        uint32_t id = ((rc_id_fn)(uintptr_t)0x63d24ea5u)(h);
+                        ((rc_wait_fn)(uintptr_t)0x63908de9u)(id, 1u);
+                    }
+                    ((rc_rel_fn)(uintptr_t)0x63914b51u)(mgr, 1u, h);
+                }
+            }
+        }
+    }
+    ((dmm_dtor_fn)(uintptr_t)0x63914d45u)(mgr);
+}
+
+uint32_t a7r3_afterview_rc_resize_c(void *rc_param, void *flags, uint32_t p2,
+                                    void *out_rect, void *cb)
+{
+    if (a7r3_aspect43_enabled && rc_param && (a7r3_aspect235_active || a7r3_aspect11_active)) {
+        uint8_t *rp = (uint8_t *)rc_param;
+        volatile uint16_t *dr = (volatile uint16_t *)(uintptr_t)(rp + 0x7cu);
+        uint16_t bw = dr[0], bh = dr[1];
+        int is_235 = (a7r3_aspect235_active && (uint32_t)bw * 10u > (uint32_t)bh * 15u);
+        int is_11  = (a7r3_aspect11_active  && (uint32_t)bw * 10u > (uint32_t)bh * 12u &&
+                                               (uint32_t)bw * 10u < (uint32_t)bh * 15u);
+        uint16_t aw, ah, dx, dy;
+        if ((is_235 || is_11) &&
+            a7r3_calc_ar_fit_rect(bw, bh, is_235, is_11, &aw, &ah, &dx, &dy)) {
+            uint32_t ret;
+            /* Pre-fill AfterView's full dst YCbCr buffer to pure black via a separate
+             * standalone RC handle before ISP-pipelined RC_Resize draws the centered
+             * 2.35:1 / 1:1 sub-rect, eliminating the 1-frame stale/garbage overlay. */
+            a7r3_afterview_fill_black(rc_param, cb);
+            dr[2] = aw;
+            dr[3] = ah;
+            dr[4] = dx;
+            dr[5] = dy;
+            ret = a7r3_rc_resize_orig(rc_param, flags, p2, out_rect, cb);
+            if (ret != 0u && out_rect) {
+                volatile uint16_t *o16 = (volatile uint16_t *)out_rect;
+                o16[2] = bw;
+                o16[3] = bh;
+                o16[4] = 0u;
+                o16[5] = 0u;
+            }
+            a7r3_av_fix_hits++;
+            return ret;
+        }
+    }
+    return a7r3_rc_resize_orig(rc_param, flags, p2, out_rect, cb);
+}
+
+__attribute__((naked, noinline))
+void a7r3_rc_resize_entry(void)
+{
+    __asm__ volatile(
+        "ldr  r12, =0x6390f3d9\n"
+        "cmp  lr, r12\n"
+        "beq  1f\n"
+        "ldr  r12, =0x6390f589\n"
+        "cmp  lr, r12\n"
+        "bne  a7r3_rc_resize_orig\n"
+        "1:\n"
+        "b    a7r3_afterview_rc_resize_c\n"
+        ".ltorg\n"
+    );
+}
+
+/* ---- Hook 5e: Stage_RchRcv_Resize_AutoReview (0x63904210) ----
+ * On LCD/EVF (disp_dev 1 or 2), stock Sony bypasses DrvRcHV_Base and displays the
+ * stretched 16:9/4:3 ScreenNail (ctx+0x62fa) directly. For native 2.35:1 / 1:1 captures,
+ * allocate a dedicated AutoReview buffer (0x00050b0b on LCD/EVF, 0x00050b2e on HDMI)
+ * and invoke DrvRcHV_Base(ctx, param, 8) with fill_ptr={0, 0x80, 0x80} (pure black,
+ * identical to Sony's own Stage_RchRcv_ResizeFill_PanoramaAutoReview at 0x63904050)
+ * and centered dst active rect. Fails closed to stock Stage_RchRcv_Resize_AutoReview
+ * on any allocation/dimension error. */
+__attribute__((naked, noinline))
+static uint32_t a7r3_ar_stage_orig(void *stage_arg)
+{
+    __asm__ volatile(
+        "push {r4, r5, lr}\n"
+        "sub  sp, sp, #420\n"
+        "ldr  r12, =0x63d15a5f\n" /* 0x63d15a5e | 1 (Thumb: get ctx from stage_arg) */
+        "blx  r12\n"
+        "ldr  r5, =0x00e232d8\n"  /* exact PC-rel constant from [0x63904308] */
+        "ldr  r3, =0x00001774\n"  /* exact PC-rel constant from [0x6390430c] */
+        "ldr  r12, =0x6390421d\n" /* 0x6390421c | 1 (Thumb: add r5, pc; ldr r3, [r5, r3]) */
+        "bx   r12\n"
+        ".ltorg\n"
+    );
+}
+
+__attribute__((noinline))
+static int a7r3_ar_stage_impl(uint8_t *ctx, uint32_t unit_type, int is_235, int is_11)
+{
+    typedef void     (*dmm_ctor_fn)(void *dmm);
+    typedef uint32_t (*dmm_alloc_fn)(void *dmm, uint32_t unit, uint32_t zero, void *info);
+    typedef uint32_t (*dmm_commit_fn)(void *dmm, uint32_t buf_id);
+    typedef void     (*dmm_dtor_fn)(void *dmm);
+    typedef void     (*stage_mark_fn)(void *ctx, uint32_t id);
+
+    volatile uint16_t *dr = (volatile uint16_t *)(uintptr_t)(ctx + 0x67ceu);
+    uint16_t orig[6];
+    uint16_t bw, bh, aw, ah, dx, dy;
+    uint8_t dmm[164];
+    uint8_t info[112];
+    uint8_t param[28];
+    uint16_t black_yuv[3];
+    uint32_t rc;
+    int ok = 0;
+    unsigned i;
+
+    for (i = 0u; i < 6u; i++)
+        orig[i] = dr[i];
+    bw = orig[0];
+    bh = orig[1];
+    if (unit_type == 0x00050b0bu && (bw == 0u || bh == 0u)) {
+        const volatile uint16_t *sr = (const volatile uint16_t *)(uintptr_t)(ctx + 0x678eu);
+        bw = sr[0];
+        bh = sr[1];
+    }
+    if (!a7r3_calc_ar_fit_rect(bw, bh, is_235, is_11, &aw, &ah, &dx, &dy))
+        return 0;
+
+    ((dmm_ctor_fn)(uintptr_t)0x63d2779bu)(dmm);
+    if (((dmm_alloc_fn)(uintptr_t)0x63914885u)(dmm, unit_type, 0u, info) == 0u) {
+        uint16_t src_id = *(const volatile uint16_t *)(uintptr_t)(ctx + 0x62fau);
+        uint16_t dst_id = *(const volatile uint16_t *)(uintptr_t)(info + 4u);
+
+        ((stage_mark_fn)(uintptr_t)0x63d2516fu)(ctx, 0x189u);
+        for (i = 0u; i < sizeof(param); i++)
+            param[i] = 0u;
+        black_yuv[0] = 0x00u;
+        black_yuv[1] = 0x80u;
+        black_yuv[2] = 0x80u;
+        *(uint16_t *)(uintptr_t)(param + 0u) = src_id;
+        *(uint16_t *)(uintptr_t)(param + 2u) = dst_id;
+        *(uint32_t *)(uintptr_t)(param + 4u) = (uint32_t)(uintptr_t)black_yuv;
+
+        dr[0] = bw;
+        dr[1] = bh;
+        dr[2] = aw;
+        dr[3] = ah;
+        dr[4] = dx;
+        dr[5] = dy;
+        rc = a7r3_resize_fill_orig(ctx, param, 8u);
+        for (i = 0u; i < 6u; i++)
+            dr[i] = orig[i];
+
+        if (rc <= 1u) {
+            uint32_t h = ((dmm_commit_fn)(uintptr_t)0x63d27833u)(dmm, dst_id);
+            *(volatile uint16_t *)(uintptr_t)(ctx + 0x62feu) = (uint16_t)h;
+            *(volatile uint32_t *)(uintptr_t)(ctx + 0x6718u) = unit_type;
+            *(volatile uint8_t  *)(uintptr_t)(ctx + 0x6751u) = 0u;
+            a7r3_ar_fix_hits++;
+            ok = 1;
+        }
+    }
+    ((dmm_dtor_fn)(uintptr_t)0x63914d45u)(dmm);
+    return ok;
+}
+
+uint32_t a7r3_ar_stage_entry(void *stage_arg)
+{
+    if (a7r3_aspect43_enabled && (a7r3_aspect235_active || a7r3_aspect11_active) && stage_arg) {
+        uint8_t *ctx = *(uint8_t * const *)(uintptr_t)stage_arg;
+        if (ctx) {
+            uint32_t aspect = *(const volatile uint32_t *)(uintptr_t)(ctx + 0x34u);
+            int is_235 = (a7r3_aspect235_active && aspect == 0u);
+            int is_11  = (a7r3_aspect11_active  && aspect == 1u);
+            if (is_235 || is_11) {
+                uint32_t disp_obj = *(const volatile uint32_t *)(uintptr_t)0x64728c6cu;
+                uint32_t dev = disp_obj ? *(const volatile uint32_t *)(uintptr_t)(disp_obj + 0x2cu) : 1u;
+                uint32_t unit_type = ((dev - 1u) <= 1u) ? 0x00050b0bu : 0x00050b2eu;
+                if (a7r3_ar_stage_impl(ctx, unit_type, is_235, is_11))
+                    return 0u;
+            }
+        }
+    }
+    return a7r3_ar_stage_orig(stage_arg);
 }
 
 /* ---- Hook 6: Imola AVC Encode Start Param (0x639e1a4c) ---- */

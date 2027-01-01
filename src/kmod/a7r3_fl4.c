@@ -75,6 +75,12 @@ extern void photo_gamma_entry(void);
 extern void preview_gamma_entry(void);
 extern void grid_adapter_entry(uint8_t *dest, const uint8_t *compact);
 extern int a7r3_backup_read_entry(uint32_t id, void *out_buf);
+extern void a7r3_lv_basecrop_entry(uint16_t *out_wh, uint32_t aspect, uint32_t size);
+extern uint32_t a7r3_resize_fill_entry(void *ctx, void *param, uint32_t flags);
+extern void a7r3_rc_resize_entry(void);
+extern uint32_t a7r3_ar_stage_entry(void *stage_arg);
+extern volatile uint32_t a7r3_ar_fix_hits;
+extern volatile uint32_t a7r3_av_fix_hits;
 extern int video_enc_param_entry(uint8_t *enc_obj, uint8_t *start_param);
 extern int video_cfg_param_entry(uint8_t *enc_obj, const uint8_t *cfg_in);
 extern int video_cch_entry(void *ch_ctx, uint8_t *param, uint32_t mode);
@@ -120,12 +126,23 @@ static uint32_t *syscall_table;
 static uint32_t orig_write;
 static volatile int bulb14_state = -1;
 volatile uint32_t a7r3_aspect43_enabled;
+volatile uint32_t a7r3_aspect11_active;
+volatile uint32_t a7r3_aspect235_active;
 volatile uint32_t a7r3_aspect43_bk_hits;
 static volatile int aspect43_state = -1;
 static int aspect43_bk_hooked;
+static int aspect43_lv_hooked;
+static int aspect43_ar_hooked;
+static int aspect43_av_hooked;
+static int aspect43_ars_hooked;
 static int aspect43_bc_saved;
 static uint32_t aspect43_bc_orig[3];
+volatile uint32_t a7r3_aspect169_bc_orig[3];
 static unsigned char backup_read_patch[12];
+static unsigned char lv_basecrop_patch[12];
+static unsigned char resize_fill_patch[12];
+static unsigned char rc_resize_patch[12];
+static unsigned char ar_stage_patch[12];
 
 volatile A7r3VideoConfig a7r3_video_cfg;
 static volatile int video_hooks_state = -1;
@@ -232,6 +249,16 @@ static void flush_aspect43_caches(void)
     flush_line(A7R3_SA_ASPECT_VA + A7R3_SA_ASPECT_LEN - 1u);
     flush_line(A7R3_BACKUP_READ_VA);
     flush_line(A7R3_BACKUP_READ_VA + 11u);
+    flush_line(A7R3_LV_BASECROP_VA);
+    flush_line(A7R3_LV_BASECROP_VA + 11u);
+    flush_line(A7R3_RESIZE_FILL_VA);
+    flush_line(A7R3_RESIZE_FILL_VA + 11u);
+    flush_line(A7R3_RC_RESIZE_VA);
+    flush_line(A7R3_RC_RESIZE_VA + 11u);
+    flush_line(A7R3_AR_STAGE_VA);
+    flush_line(A7R3_AR_STAGE_VA + 11u);
+    flush_line(A7R3_BASECROP_169_VA);
+    flush_line(A7R3_BASECROP_169_VA + A7R3_BASECROP_43_LEN - 1u);
     flush_line(A7R3_BASECROP_43_VA);
     flush_line(A7R3_BASECROP_43_VA + A7R3_BASECROP_43_LEN - 1u);
     __asm__ volatile(".inst 0xf57ff04f" ::: "memory"); /* dsb */
@@ -243,9 +270,18 @@ static int aspect43_probe_live(void)
 {
     const unsigned char *sa = (const unsigned char *)(uintptr_t)A7R3_SA_ASPECT_VA;
     const unsigned char *bk = (const unsigned char *)(uintptr_t)A7R3_BACKUP_READ_VA;
-    const volatile uint32_t *bc = (const volatile uint32_t *)(uintptr_t)A7R3_BASECROP_43_VA;
+    const unsigned char *lv = (const unsigned char *)(uintptr_t)A7R3_LV_BASECROP_VA;
+    const unsigned char *rf = (const unsigned char *)(uintptr_t)A7R3_RESIZE_FILL_VA;
+    const unsigned char *rc = (const unsigned char *)(uintptr_t)A7R3_RC_RESIZE_VA;
+    const unsigned char *as = (const unsigned char *)(uintptr_t)A7R3_AR_STAGE_VA;
+    const volatile uint32_t *bc43  = (const volatile uint32_t *)(uintptr_t)A7R3_BASECROP_43_VA;
+    const volatile uint32_t *bc169 = (const volatile uint32_t *)(uintptr_t)A7R3_BASECROP_169_VA;
     int sa_patched = 0;
     int bk_ok = 0;
+    int lv_ok = 0;
+    int ar_ok = 0;
+    int av_ok = 0;
+    int ars_ok = 0;
     unsigned int i;
 
     if (bytes_equal(sa, A7R3_SA_ASPECT_ORIG, A7R3_SA_ASPECT_LEN))
@@ -256,7 +292,8 @@ static int aspect43_probe_live(void)
         return -1;
 
     for (i = 0u; i < 3u; i++) {
-        if (bc[i * 2u] != A7R3_BASECROP_43_IDS[i])
+        if (bc43[i * 2u] != A7R3_BASECROP_43_IDS[i] ||
+            bc169[i * 2u] != A7R3_BASECROP_169_IDS[i])
             return -1;
     }
 
@@ -270,14 +307,56 @@ static int aspect43_probe_live(void)
     if (!bk_ok)
         return -1;
 
+    if (bytes_equal(lv, A7R3_LV_BASECROP_ORIG, A7R3_LV_BASECROP_LEN)) {
+        lv_ok = 1;
+    } else if (bytes_equal(lv, lv_basecrop_patch, 12u) &&
+               bytes_equal(lv + 12u, A7R3_LV_BASECROP_ORIG + 12u, A7R3_LV_BASECROP_LEN - 12u)) {
+        lv_ok = 1;
+        aspect43_lv_hooked = 1;
+    }
+    if (!lv_ok)
+        return -1;
+
+    if (bytes_equal(rf, A7R3_RESIZE_FILL_ORIG, A7R3_RESIZE_FILL_LEN)) {
+        ar_ok = 1;
+    } else if (bytes_equal(rf, resize_fill_patch, 12u)) {
+        ar_ok = 1;
+        aspect43_ar_hooked = 1;
+    }
+    if (!ar_ok)
+        return -1;
+
+    if (bytes_equal(rc, A7R3_RC_RESIZE_ORIG, A7R3_RC_RESIZE_LEN)) {
+        av_ok = 1;
+    } else if (bytes_equal(rc, rc_resize_patch, 12u)) {
+        av_ok = 1;
+        aspect43_av_hooked = 1;
+    }
+    if (!av_ok)
+        return -1;
+
+    if (bytes_equal(as, A7R3_AR_STAGE_ORIG, A7R3_AR_STAGE_LEN)) {
+        ars_ok = 1;
+    } else if (bytes_equal(as, ar_stage_patch, 12u)) {
+        ars_ok = 1;
+        aspect43_ars_hooked = 1;
+    }
+    if (!ars_ok)
+        return -1;
+
     return (sa_patched && a7r3_aspect43_enabled) ? 1 : 0;
 }
 
 static int do_aspect43_toggle(void *arg)
 {
     int want_on = *(const int *)arg;
-    volatile uint32_t *bc = (volatile uint32_t *)(uintptr_t)A7R3_BASECROP_43_VA;
+    volatile uint32_t *bc43  = (volatile uint32_t *)(uintptr_t)A7R3_BASECROP_43_VA;
+    volatile uint32_t *bc169 = (volatile uint32_t *)(uintptr_t)A7R3_BASECROP_169_VA;
     volatile unsigned char *bk_dst = (volatile unsigned char *)(uintptr_t)A7R3_BACKUP_READ_VA;
+    volatile unsigned char *lv_dst = (volatile unsigned char *)(uintptr_t)A7R3_LV_BASECROP_VA;
+    volatile unsigned char *rf_dst = (volatile unsigned char *)(uintptr_t)A7R3_RESIZE_FILL_VA;
+    volatile unsigned char *rc_dst = (volatile unsigned char *)(uintptr_t)A7R3_RC_RESIZE_VA;
+    volatile unsigned char *as_dst = (volatile unsigned char *)(uintptr_t)A7R3_AR_STAGE_VA;
     int cur = aspect43_probe_live();
     unsigned int i;
 
@@ -285,8 +364,10 @@ static int do_aspect43_toggle(void *arg)
         return -22;
 
     if (!aspect43_bc_saved) {
-        for (i = 0u; i < 3u; i++)
-            aspect43_bc_orig[i] = bc[i * 2u + 1u];
+        for (i = 0u; i < 3u; i++) {
+            aspect43_bc_orig[i]       = bc43[i * 2u + 1u];
+            a7r3_aspect169_bc_orig[i] = bc169[i * 2u + 1u];
+        }
         aspect43_bc_saved = 1;
     }
 
@@ -303,15 +384,116 @@ static int do_aspect43_toggle(void *arg)
             }
             aspect43_bk_hooked = 1;
         }
+        if (!aspect43_lv_hooked) {
+            for (i = 0u; i < 12u; i++)
+                lv_dst[i] = lv_basecrop_patch[i];
+            if (!bytes_equal((const unsigned char *)(uintptr_t)A7R3_LV_BASECROP_VA,
+                             lv_basecrop_patch, 12u)) {
+                for (i = 0u; i < 12u; i++)
+                    lv_dst[i] = A7R3_LV_BASECROP_ORIG[i];
+                flush_aspect43_caches();
+                return -5;
+            }
+            aspect43_lv_hooked = 1;
+        }
+        if (!aspect43_ar_hooked) {
+            for (i = 0u; i < 12u; i++)
+                rf_dst[i] = resize_fill_patch[i];
+            if (!bytes_equal((const unsigned char *)(uintptr_t)A7R3_RESIZE_FILL_VA,
+                             resize_fill_patch, 12u)) {
+                for (i = 0u; i < 12u; i++)
+                    rf_dst[i] = A7R3_RESIZE_FILL_ORIG[i];
+                flush_aspect43_caches();
+                return -5;
+            }
+            aspect43_ar_hooked = 1;
+        }
+        if (!aspect43_av_hooked) {
+            for (i = 0u; i < 12u; i++)
+                rc_dst[i] = rc_resize_patch[i];
+            if (!bytes_equal((const unsigned char *)(uintptr_t)A7R3_RC_RESIZE_VA,
+                             rc_resize_patch, 12u)) {
+                for (i = 0u; i < 12u; i++)
+                    rc_dst[i] = A7R3_RC_RESIZE_ORIG[i];
+                flush_aspect43_caches();
+                return -5;
+            }
+            aspect43_av_hooked = 1;
+        }
+        if (!aspect43_ars_hooked) {
+            for (i = 0u; i < 12u; i++)
+                as_dst[i] = ar_stage_patch[i];
+            if (!bytes_equal((const unsigned char *)(uintptr_t)A7R3_AR_STAGE_VA,
+                             ar_stage_patch, 12u)) {
+                for (i = 0u; i < 12u; i++)
+                    as_dst[i] = A7R3_AR_STAGE_ORIG[i];
+                flush_aspect43_caches();
+                return -5;
+            }
+            aspect43_ars_hooked = 1;
+        }
         *(volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA = A7R3_SA_ASPECT_HW_PATCH;
-        for (i = 0u; i < 3u; i++)
-            bc[i * 2u + 1u] = A7R3_BASECROP_43_DIMS[i];
+        for (i = 0u; i < 3u; i++) {
+            bc43[i * 2u + 1u] = a7r3_aspect11_active
+                ? A7R3_BASECROP_11_DIMS[i]
+                : A7R3_BASECROP_43_DIMS[i];
+        }
         a7r3_aspect43_enabled = 1u;
     } else {
+        a7r3_aspect235_active = 0u;
+        a7r3_aspect11_active = 0u;
         a7r3_aspect43_enabled = 0u;
         *(volatile uint16_t *)(uintptr_t)A7R3_SA_ASPECT_HW_VA = A7R3_SA_ASPECT_HW_ORIG;
+        for (i = 0u; i < 3u; i++) {
+            bc43[i * 2u + 1u]  = aspect43_bc_orig[i];
+            bc169[i * 2u + 1u] = a7r3_aspect169_bc_orig[i];
+        }
+    }
+
+    flush_aspect43_caches();
+    return 0;
+}
+
+static int do_aspect11_toggle(void *arg)
+{
+    int want_11 = *(const int *)arg;
+    volatile uint32_t *bc43 = (volatile uint32_t *)(uintptr_t)A7R3_BASECROP_43_VA;
+    unsigned int i;
+
+    if (!a7r3_aspect43_enabled || !aspect43_bc_saved)
+        return -22;
+
+    if (want_11) {
         for (i = 0u; i < 3u; i++)
-            bc[i * 2u + 1u] = aspect43_bc_orig[i];
+            bc43[i * 2u + 1u] = A7R3_BASECROP_11_DIMS[i];
+        a7r3_aspect11_active = 1u;
+    } else {
+        a7r3_aspect11_active = 0u;
+        for (i = 0u; i < 3u; i++)
+            bc43[i * 2u + 1u] = A7R3_BASECROP_43_DIMS[i];
+    }
+
+    flush_aspect43_caches();
+    return 0;
+}
+
+static int do_aspect235_toggle(void *arg)
+{
+    int want_235 = *(const int *)arg;
+    volatile uint32_t *bc169 = (volatile uint32_t *)(uintptr_t)A7R3_BASECROP_169_VA;
+    unsigned int i;
+
+    if (!a7r3_aspect43_enabled || !aspect43_bc_saved)
+        return -22;
+
+    if (want_235) {
+        for (i = 0u; i < 3u; i++)
+            bc169[i * 2u + 1u] = A7R3_BASECROP_235_DIMS[i];
+        a7r3_aspect235_active = 1u;
+    } else {
+        a7r3_aspect235_active = 0u;
+        for (i = 0u; i < 3u; i++)
+            bc169[i * 2u + 1u] = a7r3_aspect169_bc_orig[i];
     }
 
     flush_aspect43_caches();
@@ -327,6 +509,34 @@ static long aspect43_control(unsigned long cmd)
         aspect43_state = s;
         return (s >= 0) ? (long)s : -19L;
     }
+    if (cmd == A7R3_ASPECT43_CMD_235_QUERY) {
+        return a7r3_aspect235_active ? 1L : 0L;
+    }
+    if (cmd == A7R3_ASPECT43_CMD_235_OFF || cmd == A7R3_ASPECT43_CMD_235_ON) {
+        if (!fn_capable(21)) /* CAP_SYS_ADMIN */
+            return -1L;
+        want_on = (cmd == A7R3_ASPECT43_CMD_235_ON) ? 1 : 0;
+        ret = stop_machine(do_aspect235_toggle, &want_on, 0);
+        if (ret != 0)
+            return (long)ret;
+        on_each_cpu(invalidate_instructions, 0, 1);
+        printk("a7r3_fl4: aspect235=%u\n", a7r3_aspect235_active);
+        return (long)a7r3_aspect235_active;
+    }
+    if (cmd == A7R3_ASPECT43_CMD_11_QUERY) {
+        return a7r3_aspect11_active ? 1L : 0L;
+    }
+    if (cmd == A7R3_ASPECT43_CMD_11_OFF || cmd == A7R3_ASPECT43_CMD_11_ON) {
+        if (!fn_capable(21)) /* CAP_SYS_ADMIN */
+            return -1L;
+        want_on = (cmd == A7R3_ASPECT43_CMD_11_ON) ? 1 : 0;
+        ret = stop_machine(do_aspect11_toggle, &want_on, 0);
+        if (ret != 0)
+            return (long)ret;
+        on_each_cpu(invalidate_instructions, 0, 1);
+        printk("a7r3_fl4: aspect11=%u\n", a7r3_aspect11_active);
+        return (long)a7r3_aspect11_active;
+    }
     if (cmd != A7R3_ASPECT43_CMD_OFF && cmd != A7R3_ASPECT43_CMD_ON)
         return -22L;
     if (!fn_capable(21)) /* CAP_SYS_ADMIN */
@@ -337,7 +547,8 @@ static long aspect43_control(unsigned long cmd)
         return (long)ret;
     on_each_cpu(invalidate_instructions, 0, 1);
     aspect43_state = want_on;
-    printk("a7r3_fl4: aspect43=%d bk_hooked=%d\n", aspect43_state, aspect43_bk_hooked);
+    printk("a7r3_fl4: aspect43=%d a11=%u a235=%u bk_hooked=%d\n",
+           aspect43_state, a7r3_aspect11_active, a7r3_aspect235_active, aspect43_bk_hooked);
     return (long)aspect43_state;
 }
 
@@ -928,7 +1139,7 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
         uint32_t cur = generation & 1u;
         uint32_t fmt_asp = *(const volatile uint32_t *)(uintptr_t)A7R3_STILL_FMT_ASPECT_VA;
         uint32_t fmt_dim = *(const volatile uint32_t *)(uintptr_t)A7R3_STILL_FMT_DIM_VA;
-        printk("a7r3_fl4: abi=2 gen=%u sel=%u mask=%x fl=%x hooks=%u,%u,%u,%u pp=%u prof=%u act=%u gappl=%u,%u grel=%u,%u gbyp=%u,%u mm=%u,%u bulb14=%d a43=%d a43_bk=%u fmt_asp=%u fmt_dim=%ux%u vid=%d nr=%d fl=%x mbps=%u os=%u gop=%u enc=%u/%u dm=%u/%u nrmov=%u/%u nrstl=%u/%u st=%d st_h=%u st_a=%u\n",
+        printk("a7r3_fl4: abi=2 gen=%u sel=%u mask=%x fl=%x hooks=%u,%u,%u,%u pp=%u prof=%u act=%u gappl=%u,%u grel=%u,%u gbyp=%u,%u mm=%u,%u bulb14=%d a43=%d a43_bk=%u ar=%u av=%u fmt_asp=%u fmt_dim=%ux%u vid=%d nr=%d fl=%x mbps=%u os=%u gop=%u enc=%u/%u dm=%u/%u nrmov=%u/%u nrstl=%u/%u st=%d st_h=%u st_a=%u\n",
                generation, snapshots[cur].sel, snapshots[cur].mask, snapshots[cur].flags,
                a7r3_last_sampled[A7R3_HOOK_COORD],
                a7r3_last_sampled[A7R3_HOOK_PHOTO_GAMMA],
@@ -941,6 +1152,7 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
                a7r3_gamma_bypassed[0], a7r3_gamma_bypassed[1],
                a7r3_mat_mul_hits, a7r3_mat_restore_hits,
                bulb14_state, aspect43_state, a7r3_aspect43_bk_hits,
+               a7r3_ar_fix_hits, a7r3_av_fix_hits,
                fmt_asp, fmt_dim & 0xffffu, (fmt_dim >> 16) & 0xffffu,
                video_hooks_state, vid_nr_hooks_state, a7r3_video_cfg.flags, a7r3_video_cfg.bitrate_mbps,
                a7r3_video_cfg.oversample, a7r3_video_cfg.gop_mode,
@@ -1106,6 +1318,10 @@ static void build_all_patches(void)
     build_movwt_jump(grid_patch,   (uint32_t)(uintptr_t)&grid_adapter_entry, 0);
     build_movwt_jump(pgamma_patch, (uint32_t)(uintptr_t)&preview_gamma_entry, 0);
     build_movwt_jump(backup_read_patch, (uint32_t)(uintptr_t)&a7r3_backup_read_entry, 0);
+    build_movwt_jump(lv_basecrop_patch, (uint32_t)(uintptr_t)&a7r3_lv_basecrop_entry, 0);
+    build_movwt_jump(resize_fill_patch, (uint32_t)(uintptr_t)&a7r3_resize_fill_entry, 0);
+    build_movwt_jump(rc_resize_patch,   (uint32_t)(uintptr_t)&a7r3_rc_resize_entry, 0);
+    build_movwt_jump(ar_stage_patch,    (uint32_t)(uintptr_t)&a7r3_ar_stage_entry, 0);
     build_movwt_jump(vid_enc_patch, (uint32_t)(uintptr_t)&video_enc_param_entry, 0);
     build_movwt_jump(vid_cfg_patch, (uint32_t)(uintptr_t)&video_cfg_param_entry, 0);
     build_movwt_jump(vid_cch_patch, (uint32_t)(uintptr_t)&video_cch_entry, 0);

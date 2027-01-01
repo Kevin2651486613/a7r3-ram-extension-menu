@@ -1887,11 +1887,19 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return a7r3_bulb14_is_ready()
             ? "纯内存解锁 B 门 14-bit RAW（长曝降噪开自动回落 12-bit）"
             : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
-    case STR_SYN_ASPECT43_T:  return "原生 4:3 画幅";
+    case STR_SYN_ASPECT43_T:  return "原生拓展画幅";
     case STR_SYN_ASPECT43_G:
         return a7r3_aspect43_is_ready()
-            ? "纯内存解锁原生 4:3 画幅及 JPEG 尺寸（不含 1:1，断电恢复）"
+            ? "纯内存解锁原生 4:3、1:1（含IDT修复）及第5项 2.35:1 宽银幕画幅（断电恢复）"
             : "未加载 a7r3_fl4.ko 内核模块，当前不可用";
+    case A7R3_STR_SYN_ASPECT_235_T:  return "2.35:1";
+    case A7R3_STR_SYN_ASPECT_235_G:  return "以2.35:1宽银幕纵横比拍摄 (7952×3384)";
+    case A7R3_STR_SYN_SIZE_235_FF_L: return "L: 27M";
+    case A7R3_STR_SYN_SIZE_235_FF_M: return "M: 11M";
+    case A7R3_STR_SYN_SIZE_235_FF_S: return "S: 6.8M";
+    case A7R3_STR_SYN_SIZE_235_AP_L: return "L: 11M";
+    case A7R3_STR_SYN_SIZE_235_AP_M: return "M: 6.8M";
+    case A7R3_STR_SYN_SIZE_235_AP_S: return "S: 2.9M";
     case STR_SYN_WIFI5G_T:    return "5Ghz WiFi";
     case STR_SYN_WIFI5G_G:
         return a7r3_wifi5g_is_ready()
@@ -2163,7 +2171,7 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
 __attribute__((noinline))
 static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
 {
-    if (res_id >= STR_SYN_BASE && res_id <= 0x7f0105ffu && g_real_text_setstr_cstr) {
+    if (res_id >= STR_SYN_BASE && res_id <= 0x7f0109ffu && g_real_text_setstr_cstr) {
         const char *utf8 = lookup_synthetic_utf8(res_id);
         if (utf8) {
             g_text_hits++;
