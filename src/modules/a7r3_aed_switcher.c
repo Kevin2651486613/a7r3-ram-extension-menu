@@ -58,6 +58,7 @@ struct aed_model_entry {
 static int g_aed_slot = 0;
 static int g_aed_count = 0;
 static int g_aed_fsys_ready = 0;
+static char g_aed_active_name[48];
 static struct aed_model_entry g_aed_models[A7R3_AED_MAX_MODELS];
 
 static aed_get_drv_fn        g_get_drv;
@@ -162,6 +163,8 @@ static void aed_add_model(const char *fname)
 {
     int i;
     if (!fname || !aed_is_bin_name(fname))
+        return;
+    if (aed_strlen(fname) >= (unsigned)sizeof(g_aed_models[0].name))
         return;
     if (g_aed_count >= A7R3_AED_MAX_MODELS)
         return;
@@ -318,10 +321,13 @@ int a7r3_aed_switcher_scan(void)
 {
     unsigned mask = 0u;
     unsigned d;
+    int i;
     g_aed_count = 0;
     aed_resolve_fsys();
-    if (!g_aed_fsys_ready || !g_get_drv || !g_get_mutex || !g_unlock_dev)
+    if (!g_aed_fsys_ready || !g_get_drv || !g_get_mutex || !g_unlock_dev) {
+        g_aed_slot = 0;
         return 0;
+    }
     if (g_mount_drvs)
         mask = g_mount_drvs();
     for (d = 0u; d < 26u && g_aed_count < A7R3_AED_MAX_MODELS; d++) {
@@ -333,6 +339,15 @@ int a7r3_aed_switcher_scan(void)
             continue;
         }
         aed_scan_drive(letter);
+    }
+    g_aed_slot = 0;
+    if (g_aed_active_name[0] != '\0') {
+        for (i = 0; i < g_aed_count; i++) {
+            if (aed_streq_nocase(g_aed_models[i].name, g_aed_active_name)) {
+                g_aed_slot = i + 1;
+                break;
+            }
+        }
     }
     a7r3_log_hex("AED_SCAN_COUNT=", (unsigned long)g_aed_count);
     return g_aed_count;
@@ -502,6 +517,7 @@ static int aed_copy_and_verify_from_sd(const char *fname)
 void a7r3_aed_switcher_install(void)
 {
     g_aed_slot = 0;
+    g_aed_active_name[0] = '\0';
     g_aed_fsys_ready = 0;
     (void)a7r3_aed_switcher_scan();
 }
@@ -530,6 +546,7 @@ int a7r3_aed_switcher_set_slot(int slot)
         a7r3_unlink(AED_STAGE_PATH);
         a7r3_unlink(AED_STAGE_NEXT_PATH);
         g_aed_slot = 0;
+        g_aed_active_name[0] = '\0';
         a7r3_fb_toast_show("AED: FACTORY", 2000u);
         a7r3_log_str("AED_SWITCH_FACTORY\n");
         return 0;
@@ -549,17 +566,28 @@ int a7r3_aed_switcher_set_slot(int slot)
 
     /* Detach previous bind-mount, atomically replace active file, and re-bind. */
     (void)a7r3_sys2(A7R3_SYS_UMOUNT2, (long)AED_TARGET_PATH, A7R3_MNT_DETACH);
-    (void)a7r3_sys2(AED_SYS_RENAME, (long)AED_STAGE_NEXT_PATH, (long)AED_STAGE_PATH);
+    rc = a7r3_sys2(AED_SYS_RENAME, (long)AED_STAGE_NEXT_PATH, (long)AED_STAGE_PATH);
+    if (rc != 0) {
+        a7r3_unlink(AED_STAGE_NEXT_PATH);
+        g_aed_slot = 0;
+        g_aed_active_name[0] = '\0';
+        a7r3_fb_toast_show("AED: RENAME ERR", 2500u);
+        a7r3_log_hex("AED_RENAME_ERR=", (unsigned long)(-rc));
+        return (int)rc;
+    }
 
     rc = a7r3_sys4(A7R3_SYS_MOUNT, (long)AED_STAGE_PATH, (long)AED_TARGET_PATH,
                    0L, A7R3_MS_BIND, 0L, 0L);
     if (rc != 0) {
+        g_aed_slot = 0;
+        g_aed_active_name[0] = '\0';
         a7r3_fb_toast_show("AED: MOUNT ERR", 2500u);
         a7r3_log_hex("AED_MOUNT_ERR=", (unsigned long)(-rc));
         return (int)rc;
     }
 
     g_aed_slot = slot;
+    aed_strcpy_cap(g_aed_active_name, g_aed_models[slot - 1].name, (unsigned)sizeof(g_aed_active_name));
     lbl = g_aed_models[slot - 1].label;
     toast[ti++] = 'A'; toast[ti++] = 'E'; toast[ti++] = 'D'; toast[ti++] = ':'; toast[ti++] = ' ';
     while (lbl[li] && ti + 4u < sizeof(toast))

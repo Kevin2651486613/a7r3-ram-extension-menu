@@ -7,20 +7,20 @@
 
 ---
 
-## 0. 版本说明（v3.6.2 · 2026-12-30）
+## 0. 版本说明（v3.7.2 · 2027-01-01）
 
-### 0.1 预编译 `.so` 与 `.ko` 已同步至 v3.6.2（33/33 全功能）
+### 0.1 预编译 `.so` 与 `.ko`（`main` 当前产物）
 
-当前 `main` 与 [`v3.6.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.6.2) 已包含全部 33 项功能，主菜单为 **4 主页（每页 ≤ 6 项）**，最新变动与新增功能详见文末「v3.6.1 / v3.6.0 新增与变更说明」。
+`v3.7.2` Release 已包含全部 33 项功能与 14-bit B 门原位修复；当前 `main` 主分支另含 `aspect43`/`laea5_af` 回读回滚加固与动态 AED 模型扫描器（含手动扫描与边界加固）。主菜单为 **4 主页（每页 ≤ 6 项）**，最新变动详见文末说明。
 
-### 0.2 预编译文件尺寸与校验值（v3.6.2）
+### 0.2 预编译文件尺寸与校验值（`main`）
 
 | 文件 | 大小（bytes） | SHA-256 |
 | --- | ---: | --- |
-| `prebuilt/demo_native_tab7_ram.so` | 1,102,616 | `e8b78be82b335ada4b6a96521f25b451329e57322f59bc3361045e5d3ab5f2fa` |
-| `prebuilt/a7r3_fl4.ko` | 51,088 | `9338ea669d66ce34132180009c6f2b6cc752115624c1bb97aebc70bc01565513` |
+| `prebuilt/demo_native_tab7_ram.so` / `sd_card/A7R3EXT/PLUGIN.SO` | 1,145,780 | `65b4e35ddb0ca042257691611b4a5e1ee4b25951c99295f455b1df12407efba9` |
+| `prebuilt/a7r3_fl4.ko` / `sd_card/A7R3EXT/FL4.KO` | 50,920 | `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565` |
 | `prebuilt/a7r3_lut_probe.ko` | 7,824 | `e294272203c48df4db0fd8b8636350725b2db7f27209726fccb37a8169ddcd79` |
-| `build/a7r3_bulb14.ko`（Release 附带） | 4,340 | `237413bc05c853707a411e529a2e58e1354325222ac1a98bf3ba6e65373a93be` |
+| `prebuilt/a7r3_dma.ko` / `sd_card/A7R3EXT/A7R3_DMA.KO` | 10,512 | `509616becf13c3ae17f609e8c7899ee8a5f1294f5874c44f1288e6bce4e61840` |
 | `prebuilt/default-18.bin` | 38,832 | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |
 | `prebuilt/a7r3-log-rec709.zplook` | 18,256 | `3a8123155be4db52a06dea03e0f625c84a107ab94feac59ca5c4038ecc3b9eaa` |
 
@@ -609,4 +609,4 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
   - **14-bit B 门**：`v3.6.0`~`v3.7.1` 的方案 A（`0x6390b932`）已在实机排查中确认存在回归（会导致 B 门与普通 M 档降级为 12-bit）；**`v3.7.2` 已替换为干净的原位 2 处放行（`0x6390bafe`）**，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit。受影响的 `v3.6.0`~`v3.7.1` Release 已下架。
   - **视频增强切 S&Q**：加入 `cap_fps <= 60` 门控，防止进入 S&Q 报系统错误。
   - **示波器层级**：修复开 FTP/AWB 小窗时示波器被取景参考线遮挡的问题。
-- **当前 `main` 预编译产物**：`PLUGIN.SO`（`1,144,500 B`，`sha256:8cff80b6...`）、`FL4.KO`（`50,920 B`，`sha256:2ff6b5a4...`）、`a7r3_bulb14.ko`（`3,872 B`）。（`v3.7.2` Release 包为 `PLUGIN.SO` `1,138,584 B` / `FL4.KO` `50,696 B`。）
+- **当前 `main` 预编译产物**：`PLUGIN.SO`（`1,145,780 B`，`sha256:65b4e35d...`）、`FL4.KO`（`50,920 B`，`sha256:2ff6b5a4...`）。（`v3.7.2` Release 包为 `PLUGIN.SO` `1,138,584 B` / `FL4.KO` `50,696 B`。）
