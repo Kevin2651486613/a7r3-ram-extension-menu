@@ -3374,7 +3374,7 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
 __attribute__((noinline))
 static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
 {
-    if (res_id >= STR_SYN_BASE && res_id <= 0x7f0107ffu && g_real_text_setstr_cstr) {
+    if (res_id >= STR_SYN_BASE && res_id <= 0x7f0108ffu && g_real_text_setstr_cstr) {
         const char *utf8 = lookup_synthetic_utf8(res_id);
         if (utf8) {
             g_text_hits++;
