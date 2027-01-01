@@ -24,13 +24,13 @@
       "lut", "bulb14", "raw_overrides", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
       "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "gyro_log", "vis_trig", "wb_ext",
-      "ptp_raw", "laea5", "pixel_bin", "ftp_sync"
+      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "ftp_sync"
     ],
     "photo": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14", "raw_overrides",
       "aspect43", "focus_bracket", "display_cal", "long_exp",
-      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin"
+      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost"
     ],
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
@@ -438,6 +438,18 @@
       "default": true,
       "bss_est_kb": 320,
       "description_zh": "纯内存后台自动 FTP (PASV) 边拍边传，支持 2x128KB 乒乓双缓冲、DCF 水位线归零与清空队列"
+    },
+    {
+      "id": "aed_boost",
+      "macro": "A7R3_FEAT_AED_BOOST",
+      "name_zh": "动物眼连拍增强",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_aed_boost.c"],
+      "requires": [],
+      "requires_kmod": true,
+      "default": true,
+      "bss_est_kb": 1,
+      "description_zh": "纯内存 SA-AED 连拍跟踪增强（a7r3_aed_boost.ko v3：60Hz 双尺度 1.5x/2.0x + 真滞回 Tlow/Thigh + 2 帧快亮框，默认关，关机/卸载完全还原原厂）"
     }
   ]
 }

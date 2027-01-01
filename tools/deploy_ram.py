@@ -652,6 +652,21 @@ def _ensure_dual_hud_runtime_bin(backend, sh) -> None:
     upload_tmpbt(backend, sh, CAMERA_BIN_V2_PATH, v2_bytes)
 
 
+def _stage_aed_boost_kmod(backend, sh) -> None:
+    """Stage build/a7r3_aed_boost.ko into pure-RAM /tmp_bt (default OFF; loaded on demand from Tab 7)."""
+    ko_path = SDK_DIR / "build" / "a7r3_aed_boost.ko"
+    if not ko_path.is_file():
+        ko_path = SDK_DIR / "prebuilt" / "a7r3_aed_boost.ko"
+    if not ko_path.is_file():
+        return
+    try:
+        ko_bytes = validate_arm32_kmod_elf(ko_path)
+        upload_tmpbt(backend, sh, "/tmp_bt/a7r3_aed_boost.ko", ko_bytes)
+        print(f"[+] 已暂存纯内存内核模块 /tmp_bt/a7r3_aed_boost.ko ({len(ko_bytes)} B，默认关闭)")
+    except Exception as exc:
+        print(f"[!] 警告: 暂存 a7r3_aed_boost.ko 失败 ({exc})")
+
+
 def _run_insmod(sh, remote_ko: str, mod_name: str) -> str:
     cmd = (
         "INSMOD=/sbin/insmod; [ -x \"$INSMOD\" ] || INSMOD=insmod; "
@@ -804,6 +819,36 @@ def cmd_staple_stat(sh) -> int:
     return 0
 
 
+def cmd_aed_boost_on(backend, sh, aed_boost_ko: Path) -> int:
+    mods = sh("/bin/busybox cat /proc/modules 2>/dev/null || true")
+    if "a7r3_aed_boost " in mods:
+        print("[*] a7r3_aed_boost 已加载，跳过重复 insmod")
+    else:
+        ko_bytes = validate_arm32_kmod_elf(aed_boost_ko)
+        check_tmpbt_space(sh, len(ko_bytes) + 4096)
+        upload_tmpbt(backend, sh, "/tmp_bt/a7r3_aed_boost.ko", ko_bytes)
+        _run_insmod(sh, "/tmp_bt/a7r3_aed_boost.ko", "a7r3_aed_boost")
+        print(f"[+] insmod /tmp_bt/a7r3_aed_boost.ko 成功 ({len(ko_bytes)} bytes)")
+    print(sh("/bin/busybox dmesg | /bin/busybox grep a7r3_aed_boost | /bin/busybox tail -n 10 || true"))
+    return 0
+
+
+def cmd_aed_boost_off(sh) -> int:
+    rm_out = sh(
+        "/bin/busybox rmmod a7r3_aed_boost 2>&1; echo RMMOD_RC_$?; "
+        "/bin/busybox rm -f /tmp_bt/a7r3_aed_boost.ko"
+    )
+    print(rm_out)
+    print(sh("/bin/busybox dmesg | /bin/busybox grep a7r3_aed_boost | /bin/busybox tail -n 10 || true"))
+    return 0
+
+
+def cmd_aed_boost_stat(sh) -> int:
+    print(sh("/bin/busybox grep -E 'a7r3_aed_boost' /proc/modules 2>/dev/null || echo '(a7r3_aed_boost not loaded)'"))
+    print(sh("/bin/busybox dmesg | /bin/busybox grep a7r3_aed_boost | /bin/busybox tail -n 20 || true"))
+    return 0
+
+
 def cmd_deploy(
     backend,
     sh,
@@ -875,6 +920,7 @@ def cmd_deploy(
         )
 
     _ensure_dual_hud_runtime_bin(backend, sh)
+    _stage_aed_boost_kmod(backend, sh)
     upload_tmpbt(backend, sh, target_so, so_bytes, executable=True)
     mmap_elf = build_remote_svc_elf(pid, svc_addr, 192, (0, 0x10000, 7, 0x22, 0xFFFFFFFF, 0))
     upload_tmpbt(backend, sh, "/tmp_bt/sdk_mmap", mmap_elf, executable=True)
@@ -921,7 +967,7 @@ def main() -> int:
         "action",
         nargs="?",
         default="deploy",
-        choices=("deploy", "open", "status", "quit", "probe-lut", "lut-stat", "bulb14-on", "bulb14-off", "bulb14-stat", "staple-on", "staple-off", "staple-stat"),
+        choices=("deploy", "open", "status", "quit", "probe-lut", "lut-stat", "bulb14-on", "bulb14-off", "bulb14-stat", "staple-on", "staple-off", "staple-stat", "aed-boost-on", "aed-boost-off", "aed-boost-stat"),
     )
     ap.add_argument("--so", type=Path, default=SDK_DIR / "build" / "demo_native_tab7_ram.so")
     ap.add_argument("--open", action="store_true", help="Open add-on card immediately after deploy")
@@ -932,6 +978,7 @@ def main() -> int:
     ap.add_argument("--probe-ko", type=Path, default=SDK_DIR / "build" / "a7r3_lut_probe.ko")
     ap.add_argument("--bulb14-ko", type=Path, default=SDK_DIR / "build" / "a7r3_bulb14.ko")
     ap.add_argument("--staple-ko", type=Path, default=SDK_DIR / "build" / "a7r3_staple.ko")
+    ap.add_argument("--aed-boost-ko", type=Path, default=SDK_DIR / "build" / "a7r3_aed_boost.ko")
     args = ap.parse_args()
 
     require_usb_runtime()
@@ -964,6 +1011,12 @@ def main() -> int:
         validate_arm32_kmod_elf(args.bulb14_ko)
     elif args.action == "staple-on":
         validate_arm32_kmod_elf(args.staple_ko)
+    elif args.action == "aed-boost-on":
+        default_aed_ko = SDK_DIR / "build" / "a7r3_aed_boost.ko"
+        prebuilt_aed_ko = SDK_DIR / "prebuilt" / "a7r3_aed_boost.ko"
+        if not args.aed_boost_ko.is_file() and args.aed_boost_ko == default_aed_ko and prebuilt_aed_ko.is_file():
+            args.aed_boost_ko = prebuilt_aed_ko
+        validate_arm32_kmod_elf(args.aed_boost_ko)
 
     with open_usb_drivers() as driver:
         dev = ensure_service_terminal(driver, force=args.force)
@@ -997,6 +1050,12 @@ def main() -> int:
             return cmd_staple_off(sh)
         if args.action == "staple-stat":
             return cmd_staple_stat(sh)
+        if args.action == "aed-boost-on":
+            return cmd_aed_boost_on(backend, sh, args.aed_boost_ko)
+        if args.action == "aed-boost-off":
+            return cmd_aed_boost_off(sh)
+        if args.action == "aed-boost-stat":
+            return cmd_aed_boost_stat(sh)
         if args.action == "open":
             sh(": > /tmp_bt/addon_open")
             time.sleep(0.3)

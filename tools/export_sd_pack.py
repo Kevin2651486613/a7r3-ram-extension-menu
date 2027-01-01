@@ -261,6 +261,15 @@ def main() -> int:
         shutil.copy2(laea5_src, laea5_dst)
         exported.append((laea5_dst, f"<- {laea5_src.relative_to(SDK_DIR)}"))
 
+    aed_boost_src = BUILD_DIR / "a7r3_aed_boost.ko"
+    if not aed_boost_src.is_file():
+        aed_boost_src = PREBUILT_DIR / "a7r3_aed_boost.ko"
+    if aed_boost_src.is_file():
+        check_arm_elf(aed_boost_src, 1, KMOD_MIN_BYTES, KMOD_MAX_BYTES, "AED_BST.KO")
+        aed_boost_dst = ext_dir / "AED_BST.KO"
+        shutil.copy2(aed_boost_src, aed_boost_dst)
+        exported.append((aed_boost_dst, f"<- {aed_boost_src.relative_to(SDK_DIR)}"))
+
     if not args.no_dual_hud:
         dh_dst = ext_dir / "DUALHUD.BIN"
         if export_dual_hud(dh_dst, args.uxc, fw_lib_dir):
