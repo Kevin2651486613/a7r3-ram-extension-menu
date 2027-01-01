@@ -114,9 +114,15 @@ typedef struct {
 #define A7R3_BULB14_CMD_ON      1u
 #define A7R3_BULB14_CMD_QUERY   2u
 
-#define A7R3_ASPECT43_CMD_OFF   0u
-#define A7R3_ASPECT43_CMD_ON    1u
-#define A7R3_ASPECT43_CMD_QUERY 2u
+#define A7R3_ASPECT43_CMD_OFF       0u
+#define A7R3_ASPECT43_CMD_ON        1u
+#define A7R3_ASPECT43_CMD_QUERY     2u
+#define A7R3_ASPECT43_CMD_235_OFF   3u
+#define A7R3_ASPECT43_CMD_235_ON    4u
+#define A7R3_ASPECT43_CMD_235_QUERY 5u
+#define A7R3_ASPECT43_CMD_11_OFF    6u
+#define A7R3_ASPECT43_CMD_11_ON     7u
+#define A7R3_ASPECT43_CMD_11_QUERY  8u
 
 #define A7R3_STAPLE_CMD_OFF     0u
 #define A7R3_STAPLE_CMD_ON      1u

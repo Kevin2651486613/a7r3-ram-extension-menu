@@ -17,6 +17,7 @@ void a7r3_pb_focus_set_enabled(int enable) { (void)enable; }
 int  a7r3_pb_focus_get_enabled(void) { return 0; }
 void a7r3_pb_focus_tick(int md3_open) { (void)md3_open; }
 void a7r3_pb_focus_on_disp_mode(int mode) { (void)mode; }
+int  a7r3_pb_focus_disp_mode(void) { return 0; }
 int  a7r3_pb_focus_allow_stamp(void) { return 0; }
 int  a7r3_pb_focus_in_playback(void) { return 0; }
 int  a7r3_pb_focus_in_enlarge(void) { return 0; }
@@ -28,6 +29,7 @@ unsigned a7r3_pb_focus_main_info(unsigned *w, unsigned *h, unsigned *rot, unsign
     (void)w; (void)h; (void)rot; (void)orient; return 0u;
 }
 int  a7r3_pb_focus_get_point(int *cx, int *cy) { (void)cx; (void)cy; return 0; }
+unsigned a7r3_pb_focus_still_cap_ms(void) { return 0u; }
 #endif
 
 #if !A7R3_FEAT_MENU_TOUCH
@@ -125,6 +127,9 @@ int  a7r3_frame_mask_rec_frame_is_ready(void) { return 0; }
 void a7r3_frame_mask_set_rec_frame(int enable) { (void)enable; }
 int  a7r3_frame_mask_get_rec_frame(void) { return 0; }
 void a7r3_frame_mask_tick(void) {}
+void a7r3_frame_mask_ui_pulse(void) {}
+int  a7r3_frame_mask_in_auto_review(void) { return 0; }
+void a7r3_frame_mask_on_shutter(void) {}
 #endif
 
 #if !A7R3_FEAT_GESTURE
@@ -255,10 +260,14 @@ int  a7r3_aspect43_install(void) { return 0; }
 void a7r3_aspect43_remove(void) {}
 int  a7r3_aspect43_is_ready(void) { return 0; }
 int  a7r3_aspect43_get_enabled(void) { return 0; }
+int  a7r3_aspect43_is_11_active(void) { return 0; }
+int  a7r3_aspect43_is_235_active(void) { return 0; }
 void a7r3_aspect43_set_enabled(int on) { (void)on; }
 void a7r3_aspect43_reset(void) {}
 void a7r3_aspect43_on_menu_root(void *menu_root) { (void)menu_root; }
 void a7r3_aspect43_on_popup_open(void *node) { (void)node; }
+void a7r3_aspect43_ui_pulse(void) {}
+void a7r3_aspect43_tick(void) {}
 #endif
 
 #if !A7R3_FEAT_LONG_EXP

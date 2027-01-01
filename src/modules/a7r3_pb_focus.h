@@ -19,6 +19,7 @@ void a7r3_pb_focus_tick(int md3_open);
 
 /* Forwarded from ViewBaseProduct::UserGetLayoutMode(dev == 2) hook. */
 void a7r3_pb_focus_on_disp_mode(int mode);
+int  a7r3_pb_focus_disp_mode(void);
 
 /* Lock-free visibility check safe to call from GPU ioctl hook. */
 int  a7r3_pb_focus_allow_stamp(void);
@@ -46,6 +47,14 @@ unsigned a7r3_pb_focus_ui_state(void);
  * 返回回调序号（每次回放新图 +1）。 */
 unsigned a7r3_pb_focus_main_info(unsigned *w, unsigned *h, unsigned *rot, unsigned *orient);
 int      a7r3_pb_focus_get_point(int *cx, int *cy);
+
+/* Timestamp (ms, non-zero when armed) of most recent shutter S2 / still-capture
+ * FeaCore callback; cleared to 0 once CB_ID_PLAY_STILL_SINGLE completes. */
+unsigned a7r3_pb_focus_still_cap_ms(void);
+
+/* Timestamp (ms, non-zero once any shot is taken) of most recent shutter/capture
+ * event; retained across CB_ID_PLAY_STILL_SINGLE for post-shot playback bridging. */
+unsigned a7r3_pb_focus_last_cap_ms(void);
 
 /* Direct playback zoom API (ModelPbZoom "@M059" + ViewZoomPb in viewUnified3.so).
  * Avoids simulated A7R3_KEY_TELE / A7R3_KEY_WIDE clicks. */

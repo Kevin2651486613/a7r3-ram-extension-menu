@@ -115,6 +115,26 @@ unsigned a7r3_fb_last_ioctl_ms(void);
 int  a7r3_fb_badge_set(int x, int y, int w, int h, const uint16_t *pix);
 void a7r3_fb_badge_hide(void);
 
+/* Dedicated 1:1 aspect-ratio badge overlay slot (LiveView & Playback 2.35:1 pill).
+ * mode 1 (REPLACE_PILL): overwrites Sony's white 16:9 pill only when bright pill pixels
+ * are actually present at (x, y) on the surface (zero menu/popup bleed-through).
+ * mode 2 (EMPTY_ONLY): draws only into transparent (0) pixels and restores on hide. */
+#define A7R3_FB_ASPECT_MAX_W           48u
+#define A7R3_FB_ASPECT_MAX_H           32u
+#define A7R3_FB_ASPECT_MAX_PIXELS      (A7R3_FB_ASPECT_MAX_W * A7R3_FB_ASPECT_MAX_H)
+#define A7R3_FB_ASPECT_MODE_REPLACE    1
+#define A7R3_FB_ASPECT_MODE_EMPTY      2
+int  a7r3_fb_aspect_badge_set(int x, int y, int w, int h, int mode, const uint16_t *pix);
+void a7r3_fb_aspect_badge_hide(void);
+void a7r3_fb_aspect_badge_pump(void);
+
+/* Dedicated 0-ms Auto Review black-bar fill slot (transparent pixels 0x0000 -> 0x000F only,
+ * preserving all native OSD icons/text). Runs in vdf_set_entry_hook before badge stamp. */
+void a7r3_fb_ar_mask_set(int x0, int y0, int w0, int h0,
+                         int x1, int y1, int w1, int h1);
+void a7r3_fb_ar_mask_hide(int clear_fb);
+void a7r3_fb_ar_mask_pump(void);
+
 /* Dedicated 1:1 floating WB sampling box slot (movable transparent reticle + header pill). */
 #define A7R3_FB_WB_MAX_W         128u
 #define A7R3_FB_WB_MAX_H         148u

@@ -1,4 +1,5 @@
 #include "a7r3_menu_touch.h"
+#include "a7r3_frame_mask.h"
 #include "a7r3_gesture.h"
 #include "a7r3_pb_focus.h"
 #include "a7r3_input.h"
@@ -507,6 +508,7 @@ static int hook_fn_ev(void *self, void *ev, void *arg)
 {
     g_cur_fn_view = self;
     a7r3_dsb();
+    a7r3_frame_mask_ui_pulse();
     return g_real_fn_ev(self, ev, arg);
 }
 

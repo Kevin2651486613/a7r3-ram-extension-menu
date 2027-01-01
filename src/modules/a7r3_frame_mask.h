@@ -23,5 +23,8 @@ int  a7r3_frame_mask_rec_frame_is_ready(void);
 void a7r3_frame_mask_set_rec_frame(int enable);
 int  a7r3_frame_mask_get_rec_frame(void);
 void a7r3_frame_mask_tick(void);
+void a7r3_frame_mask_ui_pulse(void);
+int  a7r3_frame_mask_in_auto_review(void);
+void a7r3_frame_mask_on_shutter(void);
 
 #endif /* A7R3_FRAME_MASK_H */

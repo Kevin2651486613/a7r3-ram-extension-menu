@@ -64,7 +64,7 @@
 | 所在位置 | 菜单项 | 类型 | 功能说明 |
 | --- | --- | --- | --- |
 | 第 1 页 | **DISP显示**（分组子菜单） | 二级菜单 | 含 `DISP同显增强`（V2 全信息同显）、`画幅遮罩` / `遮罩样式`、`实时取景示波器`（修复取景参考线遮挡问题） |
-| 第 1 页 | **拍摄功能增强**（`6+1` 两页） | 二级菜单 | 含 `原生 4:3 画幅`、`B门 14-bit RAW`（`v3.7.2` 原位干净放行 @ `0x6390bafe`，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit）、`扩展长曝档位`、`STAPLE 追踪增强`、`外接闪光灯曝光模拟 (LIRO)`、**`LA-EA5 增强`**（螺丝刀 A 口 AF）、**`像素合并 10MP`**（2×2 相位居中 RAW） |
+| 第 1 页 | **拍摄功能增强**（`6+1` 两页） | 二级菜单 | 含 **`原生拓展画幅`（`4:3` / `1:1` / `2.35:1` 直出 RAW/JPEG、原厂图标、回放无拉伸放大与连拍组封面，详见 [docs/NATIVE_ASPECT_235_11.md](docs/NATIVE_ASPECT_235_11.md)）**、`B门 14-bit RAW`（`v3.7.2` 原位干净放行 @ `0x6390bafe`，实测 `<30s`/`>30s` B 门与 M 档均为真 14-bit）、`扩展长曝档位`、`STAPLE 追踪增强`、`外接闪光灯曝光模拟 (LIRO)`、**`LA-EA5 增强`**（螺丝刀 A 口 AF）、**`像素合并 10MP`**（2×2 相位居中 RAW） |
 | 第 1 页 | **包围对焦** | 2 页二级菜单 | 张数 `5~21` 奇数、步幅 `1~10`、方向（近→远/远→近/围绕焦点）、分组显示、回原点与实时侧栏浮窗 |
 | 第 1 页 | **机内双重曝光**（`6+1` 两页） | 2 页二级菜单 | 纯整数 JPEG 重曝（MPF ~1s 叠影、4 组 FIFO 队列、`APP2("DXP1")` 秒开浏览器、EVF 眼感对齐） |
 | 第 1 页 | **AWB 增强**（4 页二级菜单） | 4 页二级菜单 | 采样模式、锁定、阻尼、白点辅助、分区微调、闪光偏置、SD 预设与弹窗自动消隐浮窗 |
@@ -84,9 +84,9 @@
 | 第 4 页 | **后台 FTP 与 Wi-Fi**（`6+1` 两页） | 2 页二级菜单 | `2×128KB` 乒乓双缓冲（5GHz 实测稳态 `5.7–6.1 MB/s`）、复用控制连接、按卡 DCF 水位线开机归零（仅传新拍）、每块释放 MMC 锁防卡 UI、「清空待传队列」、左侧精简浮窗（`y=122`）菜单/弹窗自动消隐；支持 `RAW` / `R+J` / `JPG` |
 | 第 4 页 | **视觉自动抓拍** | 二级菜单 | 雷电/烟花（MF 零延迟）与**运动抓拍 `(beta)`**（低/中/高灵敏度、全屏/中心 50% 检测区域，PR #33） |
 | 第 4 页（当前源码） | **RAW 处理旁路** | 二级菜单 | 主要用于深空摄影。可逐项或一次性旁路机内 5 项 RAW 处理：`133/128 增益 (PGA)`、`吃星滤镜 (Lim28)`、`镜头阴影 (SHD)`、`左右半幅增益 (LGA)`、`PDAF 串扰 (MXCM)`。每项旁路只改写 1 个内存数据字节（依赖 `a7r3_fl4.ko`），默认关闭，不写入 `CONFIG.CFG`，关机即恢复原厂。为获得最佳效果，亮场、平场与暗场应使用相同设置，详见[操作手册 §7.7](docs/OPERATION_MANUAL.md)或 [RAW correction bypass](docs/RAW_BYPASS_EN.md)（英文） |
-| 第 4 页 | **版本信息**（固定末尾） | 只读卡片 | 显示当前版本号 **`v3.6.0`**、编译时间、作者与纯内存说明 |
+| 第 4 页 | **版本信息**（固定末尾） | 只读卡片 | 显示当前版本号 **`v3.7.3`**、编译时间、作者与纯内存说明 |
 
-### v3.6.0 新增源码模块
+### v3.6.0–v3.7.3 新增源码模块
 
 - **后台 FTP 双缓冲同步**：[`src/modules/a7r3_ftp_sync.c`](src/modules/a7r3_ftp_sync.c) / [`a7r3_ftp_sync.h`](src/modules/a7r3_ftp_sync.h)（配置模板 [`sd_card/A7R3EXT/FTP.CFG.SAMPLE`](sd_card/A7R3EXT/FTP.CFG.SAMPLE)）
 - **视觉自动抓拍**：[`src/modules/a7r3_vis_trig.c`](src/modules/a7r3_vis_trig.c) / [`a7r3_vis_trig.h`](src/modules/a7r3_vis_trig.h) / [`a7r3_vtrig_font.h`](src/modules/a7r3_vtrig_font.h)
@@ -111,7 +111,7 @@
 - UI 60fps 与滚动动画加速：[`src/modules/a7r3_perf_fix.c`](src/modules/a7r3_perf_fix.c) / [`src/modules/a7r3_perf_fix.h`](src/modules/a7r3_perf_fix.h)
 - SD 卡内核模块自加载（兼容固化入口）：[`src/modules/a7r3_kmod.c`](src/modules/a7r3_kmod.c) / [`src/modules/a7r3_kmod.h`](src/modules/a7r3_kmod.h)
 - 纯 RAM 4 管线 LUT / B门14bit / 原生4:3 / 视频编码 / STAPLE 追踪 / 拓展长曝 `S2` 拦截内核模块与只读探针：[`src/kmod/`](src/kmod/)（双 Bank Ping-Pong ABI v2，构建脚本 [`tools/build_lut_kmod.py`](tools/build_lut_kmod.py)）
-- B 门 14-bit RAW、原生 4:3 画幅、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
+- B 门 14-bit RAW、原生 `4:3` / `1:1` / `2.35:1` 画幅（含图标、回放无拉伸放大与连拍组封面，详见 [`docs/NATIVE_ASPECT_235_11.md`](docs/NATIVE_ASPECT_235_11.md)）、纯内存 5GHz Wi-Fi 热点：[`a7r3_bulb14.c`](src/modules/a7r3_bulb14.c)、[`a7r3_aspect43.c`](src/modules/a7r3_aspect43.c)、[`a7r3_aspect_badges.h`](src/modules/a7r3_aspect_badges.h)、[`a7r3_wifi5g.c`](src/modules/a7r3_wifi5g.c)
 - RAW 处理旁路（吃星滤镜、镜头阴影、增益与 PDAF 串扰）：[`src/modules/a7r3_raw_overrides.c`](src/modules/a7r3_raw_overrides.c) / [`src/modules/a7r3_raw_overrides.h`](src/modules/a7r3_raw_overrides.h) / 内核侧地址与守卫表 [`src/kmod/a7r3_raw_ov_data.h`](src/kmod/a7r3_raw_ov_data.h)
 - 纯内存菜单触摸控制：[`src/modules/a7r3_menu_touch.c`](src/modules/a7r3_menu_touch.c)（支持 `state=1/5/6`、二级菜单弹窗、白平衡滚轮、Fn 菜单网格点选与右下角触摸返回）
 - 触控手势与 Fn 上半屏滑动后拨轮：[`src/modules/a7r3_gesture.c`](src/modules/a7r3_gesture.c)

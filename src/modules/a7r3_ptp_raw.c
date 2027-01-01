@@ -4,7 +4,7 @@
 #include "a7r3_ptp_raw.h"
 #include "a7r3_kmod.h"
 #include "a7r3_sys.h"
-#include "../../experiments/phase1c_ptp_raw/a7r3_dma_abi.h"
+#include "a7r3_dma_abi.h"
 
 #include <stddef.h>
 #include <stdint.h>

@@ -246,6 +246,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_audio_pos_set_moved(a7r3_lv_wave_get_mode() != A7R3_LV_WAVE_OFF);
         a7r3_radial_menu_tick();
         a7r3_frame_mask_tick();
+        a7r3_aspect43_tick();
         a7r3_lut_view_tick();
         a7r3_display_cal_view_tick();
         a7r3_focus_bracket_view_tick();
