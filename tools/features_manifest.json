@@ -24,22 +24,22 @@
       "lut", "bulb14", "raw_overrides", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
       "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "gyro_log", "vis_trig", "wb_ext",
-      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "ftp_sync"
+      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud", "ftp_sync"
     ],
     "photo": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14", "raw_overrides",
       "aspect43", "focus_bracket", "display_cal", "long_exp",
-      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost"
+      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud"
     ],
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut",
-      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "gyro_log", "wb_ext"
+      "video_mod", "display_cal", "rear_lcd60", "perf_fix", "liro", "gyro_log", "wb_ext", "dof_hud"
     ],
     "lite": [
       "pb_focus", "lv_wave", "disp_state", "menu_touch",
-      "radial_menu", "double_exp", "liro", "gyro_log", "vis_trig"
+      "radial_menu", "double_exp", "liro", "gyro_log", "vis_trig", "dof_hud"
     ]
   },
   "features": [
@@ -450,6 +450,18 @@
       "default": true,
       "bss_est_kb": 1,
       "description_zh": "纯内存 SA-AED 连拍跟踪增强（a7r3_aed_boost.ko v3：60Hz 双尺度 1.5x/2.0x + 真滞回 Tlow/Thigh + 2 帧快亮框，默认关，关机/卸载完全还原原厂）"
+    },
+    {
+      "id": "dof_hud",
+      "macro": "A7R3_FEAT_DOF_HUD",
+      "name_zh": "光学景深 HUD",
+      "category": "tab1",
+      "sources": ["src/modules/a7r3_dof_hud.c"],
+      "requires": ["pb_focus", "menu_touch", "disp_state"],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 64,
+      "description_zh": "纯只读实时光学遥测与可自定义景深 HUD（自由开关焦距/物距/景深范围/超焦距/放大倍率/对数标尺条，默认顶部安全带+无底描边，默认关）"
     }
   ]
 }

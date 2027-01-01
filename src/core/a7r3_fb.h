@@ -133,6 +133,15 @@ void a7r3_fb_wb_hud_hide(void);
 int  a7r3_fb_ftp_hud_set(int x, int y, int w, int h, const uint16_t *pix);
 void a7r3_fb_ftp_hud_hide(void);
 
+/* Dedicated 1:1 live-view optical/DoF HUD slot (max 432x64).
+ * Uses opaque=1 for non-zero pixels so Sony's 3x3 grid lines never slice through glyphs,
+ * while transparent (0) pixels leave the live view and native OSD untouched. */
+#define A7R3_FB_DOFHUD_MAX_W      432u
+#define A7R3_FB_DOFHUD_MAX_H      64u
+#define A7R3_FB_DOFHUD_MAX_PIXELS (A7R3_FB_DOFHUD_MAX_W * A7R3_FB_DOFHUD_MAX_H)
+int  a7r3_fb_dof_hud_set(int x, int y, int w, int h, const uint16_t *pix);
+void a7r3_fb_dof_hud_hide(void);
+
 /* Dedicated 1:1 semi-transparent ghost preview slot (up to 640x480, zero extra copy).
  * Caller must keep `pix` buffer alive until a7r3_fb_ghost_hide() finishes.
  * Writes only into transparent (0) pixels using 32-bit pairs and 8-band partial repaints. */

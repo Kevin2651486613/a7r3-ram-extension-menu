@@ -609,3 +609,22 @@ int  a7r3_aed_boost_is_ready(void) { return 0; }
 int  a7r3_aed_boost_get_enabled(void) { return 0; }
 void a7r3_aed_boost_set_enabled(int on) { (void)on; }
 #endif
+
+#if !A7R3_FEAT_DOF_HUD
+#include "a7r3_dof_hud.h"
+int  a7r3_dof_hud_install(void) { return 0; }
+void a7r3_dof_hud_remove(void) {}
+void a7r3_dof_hud_tick(void) {}
+void a7r3_dof_hud_reset(void) {}
+int  a7r3_dof_hud_is_ready(void) { return 0; }
+int  a7r3_dof_hud_get_enabled(void) { return 0; }
+void a7r3_dof_hud_set_enabled(int on) { (void)on; }
+int  a7r3_dof_hud_get_pos(void) { return A7R3_DOFHUD_POS_TOP; }
+void a7r3_dof_hud_set_pos(int pos) { (void)pos; }
+int  a7r3_dof_hud_get_style(void) { return A7R3_DOFHUD_STYLE_OUTLINE; }
+void a7r3_dof_hud_set_style(int style) { (void)style; }
+int  a7r3_dof_hud_get_mask(void) { return (int)A7R3_DOFHUD_MASK_DEFAULT; }
+void a7r3_dof_hud_set_mask(int mask) { (void)mask; }
+int  a7r3_dof_hud_get_item(int bit) { (void)bit; return 0; }
+void a7r3_dof_hud_set_item(int bit, int on) { (void)bit; (void)on; }
+#endif
