@@ -573,6 +573,11 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define STR_SYN_DOF_BAR_G         0x7f010835u
 #define STR_SYN_DOF_SUB_T         0x7f010836u
 #define STR_SYN_DOF_SUB_G         0x7f010837u
+#define STR_SYN_PAGE_SHOOT1_T     0x7f010838u
+#define STR_SYN_PAGE_SHOOT2_T     0x7f010839u
+#define STR_SYN_PAGE_DISP_T       0x7f01083au
+#define STR_SYN_PAGE_EXT_T        0x7f01083bu
+#define STR_SYN_PAGE_CFG_T        0x7f01083cu
 #define STR_SYN_RAWOV_SUB_T       0x7f010780u
 #define STR_SYN_RAWOV_SUB_G       0x7f010781u
 #define STR_SYN_RAWOV_ALL_T       0x7f010782u
@@ -795,36 +800,36 @@ static const struct cmn_setting_prop_rec g_tab7_recs[] = {
 static const struct cmn_setting_props g_tab7_props = { g_tab7_recs, 7 };
 
 static const struct cmn_setting_prop_rec g_page1_recs[] = {
-    { 0x00, 0, STR_SYN_TAB_TITLE },
-    { 0x06, 0, STR_SYN_TAB_TITLE },
+    { 0x00, 0, STR_SYN_PAGE_SHOOT1_T },
+    { 0x06, 0, STR_SYN_PAGE_SHOOT1_T },
     { 0x0b, 1, 1u },
 };
 static const struct cmn_setting_props g_page1_props = { g_page1_recs, 3 };
 
 static const struct cmn_setting_prop_rec g_page2_recs[] = {
-    { 0x00, 0, STR_SYN_TAB_TITLE },
-    { 0x06, 0, STR_SYN_TAB_TITLE },
+    { 0x00, 0, STR_SYN_PAGE_SHOOT2_T },
+    { 0x06, 0, STR_SYN_PAGE_SHOOT2_T },
     { 0x0b, 1, 2u },
 };
 static const struct cmn_setting_props g_page2_props = { g_page2_recs, 3 };
 
 static const struct cmn_setting_prop_rec g_page3_recs[] = {
-    { 0x00, 0, STR_SYN_TAB_TITLE },
-    { 0x06, 0, STR_SYN_TAB_TITLE },
+    { 0x00, 0, STR_SYN_PAGE_DISP_T },
+    { 0x06, 0, STR_SYN_PAGE_DISP_T },
     { 0x0b, 1, 3u },
 };
 static const struct cmn_setting_props g_page3_props = { g_page3_recs, 3 };
 
 static const struct cmn_setting_prop_rec g_page4_recs[] = {
-    { 0x00, 0, STR_SYN_TAB_TITLE },
-    { 0x06, 0, STR_SYN_TAB_TITLE },
+    { 0x00, 0, STR_SYN_PAGE_EXT_T },
+    { 0x06, 0, STR_SYN_PAGE_EXT_T },
     { 0x0b, 1, 4u },
 };
 static const struct cmn_setting_props g_page4_props = { g_page4_recs, 3 };
 
 static const struct cmn_setting_prop_rec g_page5_recs[] = {
-    { 0x00, 0, STR_SYN_TAB_TITLE },
-    { 0x06, 0, STR_SYN_TAB_TITLE },
+    { 0x00, 0, STR_SYN_PAGE_CFG_T },
+    { 0x06, 0, STR_SYN_PAGE_CFG_T },
     { 0x0b, 1, 5u },
 };
 static const struct cmn_setting_props g_page5_props = { g_page5_recs, 3 };
@@ -1439,27 +1444,33 @@ static void *g_lut_scan_opt_ptrs[2] = { &g_lut_scan_opt_nodes[0], &g_lut_scan_op
 static struct cmn_setting_node g_vol_nodes[3];
 static void *g_vol_ptrs[3] = { &g_vol_nodes[0], &g_vol_nodes[1], &g_vol_nodes[2] };
 
-/* Tab 7 pure native Level-2 layout: 3 pages (6 + 6 + 6 = 18 items) */
+/* Tab 7 pure native Level-2 layout: 5 categorized pages
+ *   Page 1: 拍摄功能增强 1 (6 items)
+ *   Page 2: 拍摄功能增强 2 (3 items)
+ *   Page 3: 显示功能增强   (5 items)
+ *   Page 4: 功能拓展       (6 items)
+ *   Page 5: 拓展菜单设置   (3 items, ALWAYS the last page)
+ */
 static struct cmn_setting_node g_p1_nodes[6];
 static void *g_p1_ptrs[6] = {
     &g_p1_nodes[0], &g_p1_nodes[1], &g_p1_nodes[2],
     &g_p1_nodes[3], &g_p1_nodes[4], &g_p1_nodes[5]
 };
 
-static struct cmn_setting_node g_p2_nodes[6];
-static void *g_p2_ptrs[6] = {
-    &g_p2_nodes[0], &g_p2_nodes[1], &g_p2_nodes[2],
-    &g_p2_nodes[3], &g_p2_nodes[4], &g_p2_nodes[5]
+static struct cmn_setting_node g_p2_nodes[3];
+static void *g_p2_ptrs[3] = {
+    &g_p2_nodes[0], &g_p2_nodes[1], &g_p2_nodes[2]
 };
 
-static struct cmn_setting_node g_p3_nodes[6];
-static void *g_p3_ptrs[6] = {
+static struct cmn_setting_node g_p3_nodes[5];
+static void *g_p3_ptrs[5] = {
     &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2],
-    &g_p3_nodes[3], &g_p3_nodes[4], &g_p3_nodes[5]
+    &g_p3_nodes[3], &g_p3_nodes[4]
 };
 static struct cmn_setting_node g_p4_nodes[6];
 static void *g_p4_ptrs[6] = {
-    &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
+    &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2],
+    &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
 };
 
 static struct cmn_setting_node g_opt_nodes_aed_model[1 + A7R3_AED_SLOT_COUNT];
@@ -1505,17 +1516,20 @@ static void *g_sub_dof_p2_ptrs[3] = {
 static struct cmn_setting_node g_sub_dof_pages[2];
 static void *g_sub_dof_page_ptrs[2] = { &g_sub_dof_pages[0], &g_sub_dof_pages[1] };
 
-static struct cmn_setting_node g_p5_nodes[1];
-static void *g_p5_ptrs[1] = { &g_p5_nodes[0] };
+static struct cmn_setting_node g_p5_nodes[3];
+static void *g_p5_ptrs[3] = {
+    &g_p5_nodes[0], &g_p5_nodes[1], &g_p5_nodes[2]
+};
 
-/* Group 2: 拍摄功能增强 (2 pages: 6 + 2 items — max 6 items/page) */
-static struct cmn_setting_node g_grp_shoot_nodes[8];
+/* Group 2: 拍摄功能增强 (2 pages: 6 + 4 = 10 items — max 6 items/page) */
+static struct cmn_setting_node g_grp_shoot_nodes[10];
 static void *g_grp_shoot_p1_ptrs[6] = {
     &g_grp_shoot_nodes[0], &g_grp_shoot_nodes[1], &g_grp_shoot_nodes[2],
     &g_grp_shoot_nodes[3], &g_grp_shoot_nodes[4], &g_grp_shoot_nodes[5]
 };
-static void *g_grp_shoot_p2_ptrs[2] = {
-    &g_grp_shoot_nodes[6], &g_grp_shoot_nodes[7]
+static void *g_grp_shoot_p2_ptrs[4] = {
+    &g_grp_shoot_nodes[6], &g_grp_shoot_nodes[7],
+    &g_grp_shoot_nodes[8], &g_grp_shoot_nodes[9]
 };
 static struct cmn_setting_node g_grp_shoot_pages[2];
 static void *g_grp_shoot_page_ptrs[2] = { &g_grp_shoot_pages[0], &g_grp_shoot_pages[1] };
@@ -2137,9 +2151,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_dof_nodes[8],  node_vptr, g_dof_bar_opt_ptrs,  2,                       &g_dof_bar_props);
     zero_node(&g_sub_dof_pages[1],  node_vptr, g_sub_dof_p2_ptrs,   3,                       &g_subpage_props);
 
-    zero_node(&g_p5_nodes[0],       node_vptr, g_sub_dof_page_ptrs, 2,                       &g_sub_dof_root_props);
-
-    /* Group 2: 拍摄功能增强 (2 pages: 6 + 2 items) */
+    /* Group 2: 拍摄功能增强 (2 pages: 6 + 4 items, incl. AED 模型切换 & 对焦区域限制) */
     zero_node(&g_grp_shoot_nodes[0], node_vptr, g_aspect43_opt_ptrs, 2,                      &g_p4_aspect43_props);
     zero_node(&g_grp_shoot_nodes[1], node_vptr, g_bulb14_opt_ptrs,   2,                      &g_p4_bulb14_props);
     zero_node(&g_grp_shoot_nodes[2], node_vptr, g_lexp_opt_ptrs,     A7R3_LEXP_PRESET_COUNT, &g_p4_lexp_props);
@@ -2149,7 +2161,8 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_grp_shoot_pages[0], node_vptr, g_grp_shoot_p1_ptrs, 6,                      &g_subpage_props);
     zero_node(&g_grp_shoot_nodes[6], node_vptr, g_pbin_opt_ptrs,     2,                      &g_p4_pbin_props);
     zero_node(&g_grp_shoot_nodes[7], node_vptr, g_aed_boost_opt_ptrs, 2,                     &g_p4_aed_boost_props);
-    zero_node(&g_grp_shoot_pages[1], node_vptr, g_grp_shoot_p2_ptrs, 2,                      &g_subpage_props);
+    zero_node(&g_grp_shoot_nodes[9], node_vptr, NULL,                0,                      &g_p4_af_limit_props);
+    zero_node(&g_grp_shoot_pages[1], node_vptr, g_grp_shoot_p2_ptrs, 4,                      &g_subpage_props);
 
     /* Group 3: 设定保存与重置 (1 page, 3 items) */
     zero_node(&g_grp_cfg_nodes[0], node_vptr, g_cfg_auto_opt_ptrs, 2, &g_p4_cfg_auto_props);
@@ -2163,27 +2176,30 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_rad_nodes[2], node_vptr, NULL,                0,                          &g_rad_cfg_props);
     zero_node(&g_sub_rad_page,     node_vptr, g_sub_rad_ptrs,      3,                          &g_subpage_props);
 
-    /* Top-level Page 1 (6 items): DISP, 拍摄, 包围对焦, 双重曝光, AWB增强, 视频 */
-    zero_node(&g_p1_nodes[0], node_vptr, g_grp_disp_page_ptrs,  1, &g_grp_disp_root_props);
-    zero_node(&g_p1_nodes[1], node_vptr, g_grp_shoot_page_ptrs, 2, &g_grp_shoot_root_props);
-    zero_node(&g_p1_nodes[2], node_vptr, g_sub_fb_page_ptrs,    2, &g_sub_fb_root_props);
-    zero_node(&g_p1_nodes[3], node_vptr, g_sub_dexp_page_ptrs,  2, &g_sub_dexp_root_props);
-    zero_node(&g_p1_nodes[4], node_vptr, g_sub_wb_page_ptrs,    4, &g_sub_wb_root_props);
-    zero_node(&g_p1_nodes[5], node_vptr, g_sub_vid_page_ptrs,   2, &g_sub_vid_root_props);
+    /* Top-level Page 1 — 拍摄功能增强 1 (6 items):
+     * 拍摄功能增强, 视频功能增强, AWB增强, RAW旁路, 视觉自动抓拍, LUT */
+    zero_node(&g_p1_nodes[0], node_vptr, g_grp_shoot_page_ptrs, 2, &g_grp_shoot_root_props);
+    zero_node(&g_p1_nodes[1], node_vptr, g_sub_vid_page_ptrs,   2, &g_sub_vid_root_props);
+    zero_node(&g_p1_nodes[2], node_vptr, g_sub_wb_page_ptrs,    4, &g_sub_wb_root_props);
+    zero_node(&g_p1_nodes[3], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
+    zero_node(&g_p1_nodes[4], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
+    zero_node(&g_p1_nodes[5], node_vptr, g_sub_lut_page_ptrs,   3, &g_sub_lut_root_props);
 
-    /* Top-level Page 2 (6 items): 相册显示, LUT, 快门, 触控, 曝光补偿波轮, 5GHz Wi-Fi */
-    zero_node(&g_p2_nodes[0], node_vptr, g_sub_pbe_page_ptrs, 1,                      &g_sub_pbe_root_props);
-    zero_node(&g_p2_nodes[1], node_vptr, g_sub_lut_page_ptrs, 3,                      &g_sub_lut_root_props);
-    zero_node(&g_p2_nodes[2], node_vptr, g_sub_sfx_page_ptrs, 1,                      &g_sub_sfx_root_props);
-    zero_node(&g_p2_nodes[3], node_vptr, g_tch_opt_ptrs,      2,                      &g_p1_tch_props);
-    zero_node(&g_p2_nodes[4], node_vptr, g_sub_ev_page_ptrs,  1,                      &g_sub_ev_root_props);
-    zero_node(&g_p2_nodes[5], node_vptr, g_wifi5g_opt_ptrs,   A7R3_WIFI5G_MODE_COUNT, &g_p4_wifi5g_props);
+    /* Top-level Page 2 — 拍摄功能增强 2 (3 items):
+     * 包围对焦, 机内双重曝光, USB RAW直出 */
+    zero_node(&g_p2_nodes[0], node_vptr, g_sub_fb_page_ptrs,   2, &g_sub_fb_root_props);
+    zero_node(&g_p2_nodes[1], node_vptr, g_sub_dexp_page_ptrs, 2, &g_sub_dexp_root_props);
+    zero_node(&g_p2_nodes[2], node_vptr, g_ptp_raw_opt_ptrs,   2, &g_p4_ptp_raw_props);
 
-    /* Top-level Page 3 (6 items): 机背屏60fps, 机背屏幕校色, 圆环菜单, 设定保存与重置, USB RAW直出, 语言切换 */
-    zero_node(&g_p3_nodes[0], node_vptr, g_rlcd60_opt_ptrs,    2, &g_p4_rlcd60_props);
-    zero_node(&g_p3_nodes[1], node_vptr, g_sub_dcal_page_ptrs, 4, &g_sub_dcal_root_props);
-    zero_node(&g_p3_nodes[2], node_vptr, g_sub_rad_page_ptrs,  1, &g_sub_rad_root_props);
-    zero_node(&g_p3_nodes[3], node_vptr, g_grp_cfg_page_ptrs,  1, &g_grp_cfg_root_props);
+    /* Top-level Page 3 — 显示功能增强 (5 items):
+     * DISP增强, 光学景深 HUD, 相册显示增强, 机背屏幕校色, 机背屏60fps取景 */
+    zero_node(&g_p3_nodes[0], node_vptr, g_grp_disp_page_ptrs, 1, &g_grp_disp_root_props);
+    zero_node(&g_p3_nodes[1], node_vptr, g_sub_dof_page_ptrs,  2, &g_sub_dof_root_props);
+    zero_node(&g_p3_nodes[2], node_vptr, g_sub_pbe_page_ptrs,  1, &g_sub_pbe_root_props);
+    zero_node(&g_p3_nodes[3], node_vptr, g_sub_dcal_page_ptrs, 4, &g_sub_dcal_root_props);
+    zero_node(&g_p3_nodes[4], node_vptr, g_rlcd60_opt_ptrs,    2, &g_p4_rlcd60_props);
+
+    /* Sub-menu: 版本信息 (native Sony style read-only info card) */
     zero_node(&g_sub_ver_nodes[0], node_vptr, NULL, 0, &g_ver_row_ver_props);
     zero_node(&g_sub_ver_nodes[1], node_vptr, NULL, 0, &g_ver_row_date_props);
     zero_node(&g_sub_ver_nodes[2], node_vptr, NULL, 0, &g_ver_row_auth_props);
@@ -2191,8 +2207,20 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_ver_nodes[4], node_vptr, NULL, 0, &g_ver_row_ldr_props);
     zero_node(&g_sub_ver_page,     node_vptr, g_sub_ver_ptrs, 5, &g_subpage_props);
 
-    zero_node(&g_p3_nodes[4], node_vptr, g_ptp_raw_opt_ptrs,   2, &g_p4_ptp_raw_props);
-    zero_node(&g_p3_nodes[5], node_vptr, g_lang_opt_ptrs,      2, &g_p4_ui_lang_props);
+    /* Top-level Page 4 — 功能拓展 (6 items):
+     * 快门音效, 菜单触摸, 曝光补偿波轮, 圆环菜单, 5GHz Wi-Fi, FTP传图 */
+    zero_node(&g_p4_nodes[0], node_vptr, g_sub_sfx_page_ptrs, 1,                      &g_sub_sfx_root_props);
+    zero_node(&g_p4_nodes[1], node_vptr, g_tch_opt_ptrs,      2,                      &g_p1_tch_props);
+    zero_node(&g_p4_nodes[2], node_vptr, g_sub_ev_page_ptrs,  1,                      &g_sub_ev_root_props);
+    zero_node(&g_p4_nodes[3], node_vptr, g_sub_rad_page_ptrs, 1,                      &g_sub_rad_root_props);
+    zero_node(&g_p4_nodes[4], node_vptr, g_wifi5g_opt_ptrs,   A7R3_WIFI5G_MODE_COUNT, &g_p4_wifi5g_props);
+    zero_node(&g_p4_nodes[5], node_vptr, g_sub_ftp_page_ptrs, 2,                      &g_p4_ftp_menu_props);
+
+    /* Top-level Page 5 — 拓展菜单设置 (3 items, ALWAYS the last page):
+     * 语言设定, 设定保存与重置, 版本信息 */
+    zero_node(&g_p5_nodes[0], node_vptr, g_lang_opt_ptrs,     2, &g_p4_ui_lang_props);
+    zero_node(&g_p5_nodes[1], node_vptr, g_grp_cfg_page_ptrs, 1, &g_grp_cfg_root_props);
+    zero_node(&g_p5_nodes[2], node_vptr, g_sub_ver_page_ptrs, 1, &g_p3_ver_props);
 
     /* Sub-menu: 视觉自动抓拍（抓拍模式 + 抓拍灵敏度 + 检测区域，1 个子页 3 项） */
     zero_node(&g_sub_vtrig_nodes[0], node_vptr, g_vtrig_mode_ptrs, A7R3_VTRIG_MODE_COUNT, &g_p5_vtrig_mode_props);
@@ -2229,12 +2257,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
         zero_node(&g_opt_nodes_aed_model[1], node_vptr, NULL, 0, &g_opt_aed_m_fac_props);
         for (ai = 0; ai < A7R3_AED_MAX_MODELS; ai++)
             zero_node(&g_opt_nodes_aed_model[2 + ai], node_vptr, NULL, 0, aed_dyn_props[ai]);
-        zero_node(&g_p4_nodes[0], node_vptr, g_sub_ftp_page_ptrs,   2, &g_p4_ftp_menu_props);
-        zero_node(&g_p4_nodes[1], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
-        zero_node(&g_p4_nodes[2], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
-        zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs, (unsigned)(2 + aed_n), &g_p4_aed_model_props);
-        zero_node(&g_p4_nodes[4], node_vptr, NULL,                  0, &g_p4_af_limit_props);
-        zero_node(&g_p4_nodes[5], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
+        zero_node(&g_grp_shoot_nodes[8], node_vptr, g_aed_model_ptrs, (unsigned)(2 + aed_n), &g_p4_aed_model_props);
     }
 
     zero_node(&g_sub_dexp_nodes[0], node_vptr, g_dexp_en_ptrs,    2,                     &g_dexp_en_props);
@@ -2399,10 +2422,10 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_dcal_pages[3], node_vptr, g_sub_dcal_p4_ptrs, 2, &g_subpage_props);
 
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
-    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
-    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
+    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 3, &g_page2_props);
+    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 5, &g_page3_props);
     zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 6, &g_page4_props);
-    zero_node(&g_page_nodes[4], node_vptr, g_p5_ptrs, 1, &g_page5_props);
+    zero_node(&g_page_nodes[4], node_vptr, g_p5_ptrs, 3, &g_page5_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 5, &g_tab7_props);
 }
@@ -3501,6 +3524,11 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
             : ((a7r3_lut_get_caps() & 1)
                 ? a7r3_tr(MSG_T7_374)
                 : a7r3_tr(MSG_T7_375));
+    case STR_SYN_PAGE_SHOOT1_T: return A7R3_TR("拍摄功能增强1", "Shooting Enh. 1");
+    case STR_SYN_PAGE_SHOOT2_T: return A7R3_TR("拍摄功能增强2", "Shooting Enh. 2");
+    case STR_SYN_PAGE_DISP_T:   return A7R3_TR("显示功能增强", "Display Enh.");
+    case STR_SYN_PAGE_EXT_T:    return A7R3_TR("功能拓展", "Feature Ext.");
+    case STR_SYN_PAGE_CFG_T:    return A7R3_TR("拓展菜单设置", "Extension Settings");
     default:                  return NULL;
     }
 }
@@ -4354,7 +4382,7 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
                 unsigned p = 10u;
                 if (n < 0) n = 0;
                 if (n > A7R3_AED_MAX_MODELS) n = A7R3_AED_MAX_MODELS;
-                g_p4_nodes[3].count = 2 + n;
+                g_grp_shoot_nodes[8].count = 2 + n;
                 if (n >= 10) t[p++] = (char)('0' + (n / 10));
                 t[p++] = (char)('0' + (n % 10));
                 t[p++] = ' '; t[p++] = 'O'; t[p++] = 'K'; t[p] = '\0';
