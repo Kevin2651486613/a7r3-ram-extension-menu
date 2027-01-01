@@ -36,6 +36,7 @@
 #include "a7r3_ftp_sync.h"
 #include "a7r3_aed_boost.h"
 #include "a7r3_dof_hud.h"
+#include "a7r3_astrotracer.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
 #define CFG_SD_REL_PATH     "A7R3EXT\\CONFIG.CFG"
@@ -649,6 +650,13 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("dof_hud.style",    0, A7R3_DOFHUD_STYLE_COUNT - 1, a7r3_dof_hud_is_ready, a7r3_dof_hud_get_style, a7r3_dof_hud_set_style),
     CFG_INT("dof_hud.mask",     0, (int)A7R3_DOFHUD_MASK_ALL,   a7r3_dof_hud_is_ready, a7r3_dof_hud_get_mask,  a7r3_dof_hud_set_mask),
     CFG_INT("dof_hud.enable",   0, 1,  a7r3_dof_hud_is_ready,         a7r3_dof_hud_get_enabled,          a7r3_dof_hud_set_enabled),
+    /* Persist Astrotracer geometry/calibration only; enable always boots OFF for safety. */
+    CFG_INT("astro.lat",        0, A7R3_ASTRO_LAT_COUNT - 1,    a7r3_astrotracer_is_ready, a7r3_astrotracer_get_lat_idx,     a7r3_astrotracer_set_lat_idx),
+    CFG_INT("astro.az",         0, A7R3_ASTRO_AZ_COUNT - 1,     a7r3_astrotracer_is_ready, a7r3_astrotracer_get_az_idx,      a7r3_astrotracer_set_az_idx),
+    CFG_INT("astro.roll",       0, 1,                           a7r3_astrotracer_is_ready, a7r3_astrotracer_get_roll_en,     a7r3_astrotracer_set_roll_en),
+    CFG_INT("astro.focal",      0, A7R3_ASTRO_FOCAL_COUNT - 1,  a7r3_astrotracer_is_ready, a7r3_astrotracer_get_focal_ovr,   a7r3_astrotracer_set_focal_ovr),
+    CFG_INT("astro.stroke",     0, A7R3_ASTRO_STROKE_COUNT - 1, a7r3_astrotracer_is_ready, a7r3_astrotracer_get_stroke_mode, a7r3_astrotracer_set_stroke_mode),
+    CFG_INT("astro.pol",        0, A7R3_ASTRO_POL_COUNT - 1,    a7r3_astrotracer_is_ready, a7r3_astrotracer_get_axis_pol,    a7r3_astrotracer_set_axis_pol),
     CFG_INT("ftp_sync",         0, 1,  a7r3_ftp_sync_is_ready,        a7r3_ftp_sync_get_enabled,         a7r3_ftp_sync_set_enabled),
     /* Persist sensitivity & zone only; visual trigger always boots OFF to avoid unexpected shots on startup. */
     CFG_INT("vis_trig.sens",    0, A7R3_VTRIG_SENS_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_sens, a7r3_vis_trig_set_sens),
