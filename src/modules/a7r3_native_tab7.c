@@ -32,6 +32,7 @@
 #include "a7r3_pixel_bin.h"
 #include "a7r3_ftp_sync.h"
 #include "a7r3_aed_switcher.h"
+#include "a7r3_fb.h"
 #include "a7r3_vis_trig.h"
 #include "a7r3_version.h"
 #include "a7r3_raw_overrides.h"
@@ -530,6 +531,7 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define STR_SYN_FTP_CLEAR_G       0x7f010730u
 #define STR_SYN_AED_MODEL_T       0x7f010731u
 #define STR_SYN_AED_MODEL_G       0x7f010732u
+#define STR_SYN_AED_M_SCAN        0x7f01080fu
 #define STR_SYN_AED_M_FAC         0x7f010733u
 #define STR_SYN_AED_M_DYN_BASE    0x7f010810u /* 12 dynamic slots: 0x7f010810..0x7f01081b */
 #define STR_SYN_RAWOV_SUB_T       0x7f010780u
@@ -1034,19 +1036,20 @@ DECL_OPT_REC(g_opt_off_ftp,     SONY_STR_OFF, STR_SYN_FTP_SYNC_G,   SONY_ICON_OF
 DECL_OPT_REC(g_opt_ftp_m_raw,   STR_SYN_FTP_MODE_RAW, STR_SYN_FTP_MODE_G, 0u, 0u, 0u)
 DECL_OPT_REC(g_opt_ftp_m_rj,    STR_SYN_FTP_MODE_RJ,  STR_SYN_FTP_MODE_G, 0u, 0u, 1u)
 DECL_OPT_REC(g_opt_ftp_m_jpg,   STR_SYN_FTP_MODE_JPG, STR_SYN_FTP_MODE_G, 0u, 0u, 2u)
-DECL_OPT_REC(g_opt_aed_m_fac,   STR_SYN_AED_M_FAC,           STR_SYN_AED_MODEL_G, 0u, 0u, 0u)
-DECL_OPT_REC(g_opt_aed_m_d0,    STR_SYN_AED_M_DYN_BASE + 0u, STR_SYN_AED_MODEL_G, 0u, 0u, 1u)
-DECL_OPT_REC(g_opt_aed_m_d1,    STR_SYN_AED_M_DYN_BASE + 1u, STR_SYN_AED_MODEL_G, 0u, 0u, 2u)
-DECL_OPT_REC(g_opt_aed_m_d2,    STR_SYN_AED_M_DYN_BASE + 2u, STR_SYN_AED_MODEL_G, 0u, 0u, 3u)
-DECL_OPT_REC(g_opt_aed_m_d3,    STR_SYN_AED_M_DYN_BASE + 3u, STR_SYN_AED_MODEL_G, 0u, 0u, 4u)
-DECL_OPT_REC(g_opt_aed_m_d4,    STR_SYN_AED_M_DYN_BASE + 4u, STR_SYN_AED_MODEL_G, 0u, 0u, 5u)
-DECL_OPT_REC(g_opt_aed_m_d5,    STR_SYN_AED_M_DYN_BASE + 5u, STR_SYN_AED_MODEL_G, 0u, 0u, 6u)
-DECL_OPT_REC(g_opt_aed_m_d6,    STR_SYN_AED_M_DYN_BASE + 6u, STR_SYN_AED_MODEL_G, 0u, 0u, 7u)
-DECL_OPT_REC(g_opt_aed_m_d7,    STR_SYN_AED_M_DYN_BASE + 7u, STR_SYN_AED_MODEL_G, 0u, 0u, 8u)
-DECL_OPT_REC(g_opt_aed_m_d8,    STR_SYN_AED_M_DYN_BASE + 8u, STR_SYN_AED_MODEL_G, 0u, 0u, 9u)
-DECL_OPT_REC(g_opt_aed_m_d9,    STR_SYN_AED_M_DYN_BASE + 9u, STR_SYN_AED_MODEL_G, 0u, 0u, 10u)
-DECL_OPT_REC(g_opt_aed_m_d10,   STR_SYN_AED_M_DYN_BASE + 10u, STR_SYN_AED_MODEL_G, 0u, 0u, 11u)
-DECL_OPT_REC(g_opt_aed_m_d11,   STR_SYN_AED_M_DYN_BASE + 11u, STR_SYN_AED_MODEL_G, 0u, 0u, 12u)
+DECL_OPT_REC(g_opt_aed_m_scan,  STR_SYN_AED_M_SCAN,          STR_SYN_AED_MODEL_G, 0u, 0u, 0u)
+DECL_OPT_REC(g_opt_aed_m_fac,   STR_SYN_AED_M_FAC,           STR_SYN_AED_MODEL_G, 0u, 0u, 1u)
+DECL_OPT_REC(g_opt_aed_m_d0,    STR_SYN_AED_M_DYN_BASE + 0u, STR_SYN_AED_MODEL_G, 0u, 0u, 2u)
+DECL_OPT_REC(g_opt_aed_m_d1,    STR_SYN_AED_M_DYN_BASE + 1u, STR_SYN_AED_MODEL_G, 0u, 0u, 3u)
+DECL_OPT_REC(g_opt_aed_m_d2,    STR_SYN_AED_M_DYN_BASE + 2u, STR_SYN_AED_MODEL_G, 0u, 0u, 4u)
+DECL_OPT_REC(g_opt_aed_m_d3,    STR_SYN_AED_M_DYN_BASE + 3u, STR_SYN_AED_MODEL_G, 0u, 0u, 5u)
+DECL_OPT_REC(g_opt_aed_m_d4,    STR_SYN_AED_M_DYN_BASE + 4u, STR_SYN_AED_MODEL_G, 0u, 0u, 6u)
+DECL_OPT_REC(g_opt_aed_m_d5,    STR_SYN_AED_M_DYN_BASE + 5u, STR_SYN_AED_MODEL_G, 0u, 0u, 7u)
+DECL_OPT_REC(g_opt_aed_m_d6,    STR_SYN_AED_M_DYN_BASE + 6u, STR_SYN_AED_MODEL_G, 0u, 0u, 8u)
+DECL_OPT_REC(g_opt_aed_m_d7,    STR_SYN_AED_M_DYN_BASE + 7u, STR_SYN_AED_MODEL_G, 0u, 0u, 9u)
+DECL_OPT_REC(g_opt_aed_m_d8,    STR_SYN_AED_M_DYN_BASE + 8u, STR_SYN_AED_MODEL_G, 0u, 0u, 10u)
+DECL_OPT_REC(g_opt_aed_m_d9,    STR_SYN_AED_M_DYN_BASE + 9u, STR_SYN_AED_MODEL_G, 0u, 0u, 11u)
+DECL_OPT_REC(g_opt_aed_m_d10,   STR_SYN_AED_M_DYN_BASE + 10u, STR_SYN_AED_MODEL_G, 0u, 0u, 12u)
+DECL_OPT_REC(g_opt_aed_m_d11,   STR_SYN_AED_M_DYN_BASE + 11u, STR_SYN_AED_MODEL_G, 0u, 0u, 13u)
 DECL_OPT_REC(g_opt_on_rawov_all,  SONY_STR_ON,  STR_SYN_RAWOV_ALL_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_rawov_all, SONY_STR_OFF, STR_SYN_RAWOV_ALL_G, SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_rawov_pga,  SONY_STR_ON,  STR_SYN_RAWOV_PGA_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
@@ -1370,13 +1373,13 @@ static void *g_p4_ptrs[6] = {
     &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2], &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
 };
 
-static struct cmn_setting_node g_opt_nodes_aed_model[A7R3_AED_SLOT_COUNT];
-static void *g_aed_model_ptrs[A7R3_AED_SLOT_COUNT] = {
+static struct cmn_setting_node g_opt_nodes_aed_model[1 + A7R3_AED_SLOT_COUNT];
+static void *g_aed_model_ptrs[1 + A7R3_AED_SLOT_COUNT] = {
     &g_opt_nodes_aed_model[0],  &g_opt_nodes_aed_model[1],  &g_opt_nodes_aed_model[2],
     &g_opt_nodes_aed_model[3],  &g_opt_nodes_aed_model[4],  &g_opt_nodes_aed_model[5],
     &g_opt_nodes_aed_model[6],  &g_opt_nodes_aed_model[7],  &g_opt_nodes_aed_model[8],
     &g_opt_nodes_aed_model[9],  &g_opt_nodes_aed_model[10], &g_opt_nodes_aed_model[11],
-    &g_opt_nodes_aed_model[12]
+    &g_opt_nodes_aed_model[12], &g_opt_nodes_aed_model[13]
 };
 
 static struct cmn_setting_node g_opt_nodes_ftp_mode[3];
@@ -2088,13 +2091,14 @@ static void build_native_tree_nodes(unsigned node_vptr)
         int ai;
         if (aed_n < 0) aed_n = 0;
         if (aed_n > A7R3_AED_MAX_MODELS) aed_n = A7R3_AED_MAX_MODELS;
-        zero_node(&g_opt_nodes_aed_model[0], node_vptr, NULL, 0, &g_opt_aed_m_fac_props);
+        zero_node(&g_opt_nodes_aed_model[0], node_vptr, NULL, 0, &g_opt_aed_m_scan_props);
+        zero_node(&g_opt_nodes_aed_model[1], node_vptr, NULL, 0, &g_opt_aed_m_fac_props);
         for (ai = 0; ai < A7R3_AED_MAX_MODELS; ai++)
-            zero_node(&g_opt_nodes_aed_model[1 + ai], node_vptr, NULL, 0, aed_dyn_props[ai]);
+            zero_node(&g_opt_nodes_aed_model[2 + ai], node_vptr, NULL, 0, aed_dyn_props[ai]);
         zero_node(&g_p4_nodes[0], node_vptr, g_sub_ftp_page_ptrs,   2, &g_p4_ftp_menu_props);
         zero_node(&g_p4_nodes[1], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
         zero_node(&g_p4_nodes[2], node_vptr, g_sub_rawov_page_ptrs, 1, &g_sub_rawov_root_props);
-        zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs, (unsigned)(1 + aed_n), &g_p4_aed_model_props);
+        zero_node(&g_p4_nodes[3], node_vptr, g_aed_model_ptrs, (unsigned)(2 + aed_n), &g_p4_aed_model_props);
         zero_node(&g_p4_nodes[4], node_vptr, NULL,                  0, &g_p4_af_limit_props);
         zero_node(&g_p4_nodes[5], node_vptr, g_sub_ver_page_ptrs,   1, &g_p3_ver_props);
     }
@@ -3054,6 +3058,7 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_FTP_MODE_JPG: return A7R3_TR("仅JPEG", "JPEG Only");
     case STR_SYN_AED_MODEL_T:  return A7R3_TR("AED模型(RAM)", "AED Model(RAM)");
     case STR_SYN_AED_MODEL_G:  return A7R3_TR("纯RAM切换sa_aed.bin，重启恢复原厂", "Pure-RAM sa_aed.bin swap; reboot resets");
+    case STR_SYN_AED_M_SCAN:   return A7R3_TR("扫描 SD 卡模型", "Scan SD Models");
     case STR_SYN_AED_M_FAC:    return A7R3_TR("原厂(人/猫狗)", "Factory(Human/Pet)");
     case STR_SYN_AED_M_DYN_BASE + 0u:
     case STR_SYN_AED_M_DYN_BASE + 1u:
@@ -3769,7 +3774,7 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
             *out_val = a7r3_ftp_sync_get_mode();
             return 1;
         case PROC_ID_EXT_AED_MODEL:
-            *out_val = a7r3_aed_switcher_get_slot();
+            *out_val = a7r3_aed_switcher_get_slot() + 1; /* 0 = Scan SD, 1 = Factory, 2.. = models */
             return 1;
         case PROC_ID_EXT_RAWOV_ALL:
         case PROC_ID_EXT_RAWOV_PGA:
@@ -4143,7 +4148,20 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
             a7r3_ftp_sync_set_mode(val);
             break;
         case PROC_ID_EXT_AED_MODEL:
-            (void)a7r3_aed_switcher_set_slot(val);
+            if (val == 0) {
+                int n = a7r3_aed_switcher_scan();
+                char t[28] = "AED SCAN: ";
+                unsigned p = 10u;
+                if (n < 0) n = 0;
+                if (n > A7R3_AED_MAX_MODELS) n = A7R3_AED_MAX_MODELS;
+                g_p4_nodes[3].count = 2 + n;
+                if (n >= 10) t[p++] = (char)('0' + (n / 10));
+                t[p++] = (char)('0' + (n % 10));
+                t[p++] = ' '; t[p++] = 'O'; t[p++] = 'K'; t[p] = '\0';
+                a7r3_fb_toast_show(t, 2000u);
+            } else {
+                (void)a7r3_aed_switcher_set_slot(val - 1);
+            }
             return 1; /* pure-RAM runtime switch, do not auto-save to flash/cfg */
         case PROC_ID_EXT_RAWOV_ALL:
         case PROC_ID_EXT_RAWOV_PGA:
