@@ -35,6 +35,7 @@
 #include "a7r3_pixel_bin.h"
 #include "a7r3_ftp_sync.h"
 #include "a7r3_aed_boost.h"
+#include "a7r3_dof_hud.h"
 
 #define CFG_SD_DIR          "A7R3EXT"
 #define CFG_SD_REL_PATH     "A7R3EXT\\CONFIG.CFG"
@@ -644,6 +645,10 @@ static const struct a7r3_cfg_entry g_cfg_table[] = {
     CFG_INT("laea5",            0, 1,  a7r3_laea5_is_ready,           a7r3_laea5_get_enabled,            a7r3_laea5_set_enabled),
     CFG_INT("pixel_bin",        0, 1,  a7r3_pixel_bin_is_ready,       a7r3_pixel_bin_get_enabled,        a7r3_pixel_bin_set_enabled),
     CFG_INT("aed_boost",        0, 1,  a7r3_aed_boost_is_ready,       a7r3_aed_boost_get_enabled,        a7r3_aed_boost_set_enabled),
+    CFG_INT("dof_hud.pos",      0, A7R3_DOFHUD_POS_COUNT - 1,   a7r3_dof_hud_is_ready, a7r3_dof_hud_get_pos,   a7r3_dof_hud_set_pos),
+    CFG_INT("dof_hud.style",    0, A7R3_DOFHUD_STYLE_COUNT - 1, a7r3_dof_hud_is_ready, a7r3_dof_hud_get_style, a7r3_dof_hud_set_style),
+    CFG_INT("dof_hud.mask",     0, (int)A7R3_DOFHUD_MASK_ALL,   a7r3_dof_hud_is_ready, a7r3_dof_hud_get_mask,  a7r3_dof_hud_set_mask),
+    CFG_INT("dof_hud.enable",   0, 1,  a7r3_dof_hud_is_ready,         a7r3_dof_hud_get_enabled,          a7r3_dof_hud_set_enabled),
     CFG_INT("ftp_sync",         0, 1,  a7r3_ftp_sync_is_ready,        a7r3_ftp_sync_get_enabled,         a7r3_ftp_sync_set_enabled),
     /* Persist sensitivity & zone only; visual trigger always boots OFF to avoid unexpected shots on startup. */
     CFG_INT("vis_trig.sens",    0, A7R3_VTRIG_SENS_COUNT - 1, a7r3_vis_trig_is_ready, a7r3_vis_trig_get_sens, a7r3_vis_trig_set_sens),
