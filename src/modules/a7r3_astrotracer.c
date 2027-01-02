@@ -711,6 +711,8 @@ static void exec_self_test_worker(void)
         return;
 
     a7r3_log_str("SDK_ASTRO_SELFTEST_START\n");
+    a7r3_fb_toast_show("TESTING IBIS...", 1500u);
+    a7r3_fb_toast_pump();
     if (read_bnb_frame() == 0)
         st = g_bnb[0x200u + 0x05u];
     g_ax_cache_valid = 0;
@@ -742,6 +744,7 @@ static void exec_self_test_worker(void)
         p = append_i32(p, py);
     }
     a7r3_fb_toast_show(msg, 2800u);
+    a7r3_fb_toast_pump();
     a7r3_log_hex("SDK_ASTRO_SELFTEST_RES=", ((unsigned long)(uint16_t)pp << 16) | (uint16_t)py);
 }
 
@@ -796,6 +799,7 @@ void a7r3_astrotracer_tick(void)
                 p = append_str(p, "s");
                 a7r3_fb_toast_show(msg, 2500u);
             }
+            a7r3_fb_toast_pump();
             a7r3_log_hex("SDK_ASTRO_ON_MAXS=", (unsigned long)(unsigned)g_live_max_sec);
         }
     }

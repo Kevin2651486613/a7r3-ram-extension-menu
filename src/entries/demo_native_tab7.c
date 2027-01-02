@@ -262,6 +262,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_ptp_raw_tick();
         a7r3_rt_tick();
         a7r3_af_limit_tick();
+        a7r3_fb_toast_pump();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

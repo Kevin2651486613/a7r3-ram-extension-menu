@@ -80,10 +80,12 @@ int  a7r3_fb_pb_box_is_suppressed(void);
 int  a7r3_fb_pb_box_is_active(void);
 
 /* Transient status box in the middle of the screen (plugin feedback, ASCII text only: 5x7 font).
- * Safe to call from any thread. The box is painted after each GPU present for `ms` milliseconds;
- * the native pixels under it are restored when it expires. Needs the present ioctl hook installed. */
+ * Safe to call from any thread. The box is painted after each GPU present (and immediately by
+ * a7r3_fb_toast_pump() on static screens such as menus) for `ms` milliseconds; native pixels
+ * under it are restored when it expires. */
 void a7r3_fb_toast_show(const char *text, unsigned ms);
 void a7r3_fb_toast_hide(void);
+void a7r3_fb_toast_pump(void);
 
 /* Persistent opaque sidebar/panel overlay (max 176x424). Safe from any thread.
  * Painted after each GPU present while active; underlying pixels restored on hide(). */
