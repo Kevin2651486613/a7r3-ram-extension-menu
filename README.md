@@ -9,6 +9,29 @@
 [![Compliance](https://img.shields.io/badge/Firmware-Zero%20Proprietary%20Assets-blue.svg)]()
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
+## 目录
+
+- [预编译内置（免装 LLVM / 免手动 Zadig）](#预编译内置普通用户免装-llvm--免手动-zadig--免单独下载-so)
+- [机内功能与菜单一览（v3.7.4 · 5 页分类 · 35/35 全功能）](#机内功能与菜单一览v374--5-页分类--3535-全功能)
+  - [v3.6.0 ~ v3.7.4 主要新增源码模块](#v360--v374-主要新增源码模块)
+  - [模块与源码对应关系](#模块与源码对应关系)
+- [快速开始](#快速开始)
+  - [方式一：Windows 全自动一键注入](#方式一普通体验用户windows-全自动一键注入--免装-llvm免手动-zadig已真机验证)
+  - [方式二：开发者 / 从源码编译](#方式二开发者--从源码编译windows--macos--linux)
+  - [方式三：手机（Android + Termux）](#方式三手机android--termux免-root)
+- [安全边界与 Fail-Closed 设计](#安全边界与-fail-closed-设计)
+- [SD 卡自定义快门音效（可选）](#sd-卡自定义快门音效可选)
+- [纯 RAM 自定义 LUT](#纯-ram-自定义-lut内置风格--一键-cube-转包)
+- [固化入口 SD 卡部署（可选）](#固化入口-sd-卡部署可选)
+- [仓库目录结构](#仓库目录结构)
+- [常见问题与排查](#常见问题与排查)
+- [引用工程与致谢](#引用工程与致谢-credits--acknowledgements)
+- [文档导航与参与贡献](#文档导航与参与贡献)
+- [开源协议](#开源协议)
+- [支持项目](#支持项目)
+
+---
+
 > [!IMPORTANT]
 > ### 操作手册（推荐先看）
 > - **[完整版操作手册（详细版）](docs/OPERATION_MANUAL.md)** — 每个拓展功能在哪一页、怎么打开、每个选项是什么意思、变灰了怎么排查。
