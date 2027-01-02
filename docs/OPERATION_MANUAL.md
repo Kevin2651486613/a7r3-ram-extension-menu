@@ -1,26 +1,28 @@
 # α7R III 纯 RAM 拓展菜单操作手册（拓展功能部分）
 
 > 适用工程：`Kevin2651486613/a7r3-ram-extension-menu`
-> 适用分支与源码版本：`main`，Release **`v3.7.2`**（2027-01-01，修复 B 门真 14-bit 原位 2 处放行、加固 `aspect43`/`laea5_af` 写入回读回滚，并升级 AED 模型切换器为动态 SD 扫描与原子暂存）
+> 适用分支与源码版本：`main`，Release **`v3.7.4`**（2027-01-01，Tab 7 重排为 5 页分类菜单 + 光学景深 HUD + AED 增强 + 机内版本号同步 `v3.7.4`）
 > 适用相机：Sony α7R III（ILCE-7RM3），**仅固件 v3.10**
 > 本手册重点说明机内「拓展菜单」中添加的拓展功能：入口、选项、操作步骤、生效条件、常见置灰原因与恢复方法。注入工具链的细节见 [`../README.md`](../README.md) 与 [`TOOLS_AND_BUILD.md`](TOOLS_AND_BUILD.md)；架构原理见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。另有面向普通用户的《小白版手册》[`OPERATION_MANUAL_BEGINNER.md`](OPERATION_MANUAL_BEGINNER.md)，只讲功能怎么用。
 
 ---
 
-## 0. 版本说明（v3.7.2 · 2027-01-01）
+## 0. 版本说明（v3.7.4 · 2027-01-01）
 
-### 0.1 预编译 `.so` 与 `.ko`（`main` 当前产物）
+### 0.1 预编译 `.so` 与 `.ko`（`main` / `v3.7.4` 当前产物）
 
-`v3.7.2` Release 已包含全部 33 项功能与 14-bit B 门原位修复；当前 `main` 主分支另含 `aspect43`/`laea5_af` 回读回滚加固与动态 AED 模型扫描器（含手动扫描与边界加固）。主菜单为 **4 主页（每页 ≤ 6 项）**，最新变动详见文末说明。
+`v3.7.4` 已包含 **35/35 全功能**，主菜单重排为 **5 页独立顶栏分类布局（每页 ≤ 6 项，`拓展菜单设置` 固定最后一页）**，并同步修复 `src/core/a7r3_version.h` 版本号为 `v3.7.4`。
 
-### 0.2 预编译文件尺寸与校验值（`main`）
+### 0.2 预编译文件尺寸与校验值（`main` / `v3.7.4`）
 
 | 文件 | 大小（bytes） | SHA-256 |
 | --- | ---: | --- |
-| `prebuilt/demo_native_tab7_ram.so` / `sd_card/A7R3EXT/PLUGIN.SO` | 1,145,780 | `65b4e35ddb0ca042257691611b4a5e1ee4b25951c99295f455b1df12407efba9` |
-| `prebuilt/a7r3_fl4.ko` / `sd_card/A7R3EXT/FL4.KO` | 50,920 | `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565` |
-| `prebuilt/a7r3_lut_probe.ko` | 7,824 | `e294272203c48df4db0fd8b8636350725b2db7f27209726fccb37a8169ddcd79` |
-| `prebuilt/a7r3_dma.ko` / `sd_card/A7R3EXT/A7R3_DMA.KO` | 10,512 | `509616becf13c3ae17f609e8c7899ee8a5f1294f5874c44f1288e6bce4e61840` |
+| `sd_card/A7R3EXT/PLUGIN.SO` | 1,180,356 | `7aa4d3a9e1da22c299b13274f9ba2f46e7e325e64d4606bb5f327e08fd4d3f01` |
+| `sd_card/A7R3EXT/FL4.KO` | 50,920 | `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565` |
+| `sd_card/A7R3EXT/AED_BST.KO` | 4,292 | `4d14d5d804b82fd3b2b8b4a2c3c1015763d5edc391badee4bbf98d5ba6badc87` |
+| `sd_card/A7R3EXT/LAEA5_AF.KO` | 5,212 | `e930b202e172c7e503b774186adffcd5c0ec9743a767a0f0b0f7a6ba2fb49421` |
+| `sd_card/A7R3EXT/LUT_PRB.KO` | 7,824 | `e294272203c48df4db0fd8b8636350725b2db7f27209726fccb37a8169ddcd79` |
+| `sd_card/A7R3EXT/A7R3_DMA.KO` | 10,512 | `509616becf13c3ae17f609e8c7899ee8a5f1294f5874c44f1288e6bce4e61840` |
 | `prebuilt/default-18.bin` | 38,832 | `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f` |
 | `prebuilt/a7r3-log-rec709.zplook` | 18,256 | `3a8123155be4db52a06dea03e0f625c84a107ab94feac59ca5c4038ecc3b9eaa` |
 
@@ -553,7 +555,7 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
 
 ---
 
-*手册版本：已更新至 **`v3.6.1`**（2026-12-30，32/32 全功能），§0.2 预编译文件校验值为同日实测。*
+*手册版本：已更新至 **`v3.7.4`**（2027-01-01，35/35 全功能，5 页分类菜单），§0.2 预编译文件校验值为同日实测。*
 
 ---
 
@@ -610,3 +612,17 @@ ffmpeg -i input.mp3 -c:a pcm_s16le -ar 24000 -ac 1 shutter_custom.wav
   - **视频增强切 S&Q**：加入 `cap_fps <= 60` 门控，防止进入 S&Q 报系统错误。
   - **示波器层级**：修复开 FTP/AWB 小窗时示波器被取景参考线遮挡的问题。
 - **当前 `main` 预编译产物**：`PLUGIN.SO`（`1,145,780 B`，`sha256:65b4e35d...`）、`FL4.KO`（`50,920 B`，`sha256:2ff6b5a4...`）。（`v3.7.2` Release 包为 `PLUGIN.SO` `1,138,584 B` / `FL4.KO` `50,696 B`。）
+
+---
+
+## v3.7.3 / v3.7.4 新增与变更说明（2027-01-01）
+
+- **Tab 7 重排为 5 页分类布局（每页顶栏显示独立分类标题，`v3.7.4`）**：
+  - 第 1 页 **`拍摄功能增强1`**（6）：`拍摄功能增强`（2 子页 `6+4`，迁入 `AED 模型切换` 与 `对焦区域限制`）、`视频功能增强`、`AWB 增强`、`RAW 修正旁路`、`视觉自动抓拍`、`LUT`
+  - 第 2 页 **`拍摄功能增强2`**（3）：`包围对焦`、`机内双重曝光`、`USB RAW 直出`
+  - 第 3 页 **`显示功能增强`**（5）：`DISP 增强`、`光学景深 HUD`、`相册显示增强`、`机背屏幕校色`、`机背屏 60fps 取景`
+  - 第 4 页 **`功能拓展`**（6）：`快门音效`、`菜单触摸`、`曝光补偿波轮`、`圆环菜单`、`5GHz Wi-Fi`、`FTP 传图`
+  - 第 5 页 **`拓展菜单设置`**（3，**固定最后一页**）：`语言 / Language`、`设定保存与重置`、`版本信息`
+- **光学景深 HUD（PR #46，`src/modules/a7r3_dof_hud.{h,c}`）**：只读 `pread64("/dev/mem")` 实时显示光学与景深信息，零写入、零 `.ko`。
+- **AED 增强（PR #43，`src/kmod/a7r3_aed_boost.c`）**：新增 `AED_BST.KO`，补齐 `do_enable()` 写入回读校验与回滚保护。
+- **修复**：`tools/macos/a7r3_bridge_auth_stage1.py` 补全 `import traceback`（PR #44）；`src/core/a7r3_version.h` 同步为 **`v3.7.4`**；更新 `CONTRIBUTING.md` 与 PR 模板分类规范。

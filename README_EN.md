@@ -15,12 +15,20 @@
 > - **[Beginner manual](docs/OPERATION_MANUAL_BEGINNER.md)** — only explains how to open and use each feature, in plain language with no jargon. Start here if this is your first time. (Written in Chinese.)
 
 > [!TIP]
-> ### What's new in v3.7.2 (latest release · true 14-bit Bulb fix · pure-RAM)
-> - **Fixes the `v3.6.0`–`v3.7.1` 14-bit Bulb regression**: removes the broken Scheme A hook (`0x6390b932`, which caused both Bulb and normal M-mode shots such as `1/40s` to drop to 12-bit on real hardware by skipping `[r4+0x9ac]=1` and altering `[784]`). Replaced with the clean in-place tail patch at `0x6390bafe` (`0x6390bb14: nop`, `0x6390bb56: movs r3,#0; nop`), preserving stock `[G2+0x34]/[G+0x78]` guards, `[r4+0x9ac]=1`, and `[r4+0x76c]` sync without ever reading `[r4+0x1b8]`.
-> - **Compatible with legacy-flashed cameras**: recognizes `ORIG`, `CLEAN_PATCH`, and legacy flashed `0x6390bafe` patches cleanly; also adds readback verification and symmetric rollback to `do_aspect43_toggle()` and `a7r3_laea5_af.c` (`FL4.KO` on `main` is `50,920 B`).
-> - **Dynamic pure-RAM AED model scanning (`main`)**: auto-discovers `A7R3EXT\MODELS\*.bin` (up to 12 models; item `0` = `Scan SD Models`, item `1` = Factory, items `2..13` = models); stages atomically to `/tmp_bt/sa_aed_next.bin`, verifies size + `sum32LE`, then `umount2` + `rename` to `/tmp_bt/sa_aed_active.bin` (always at most 1 active `~1.03 MB` file).
-> - **Release notice**: affected Releases `v3.6.0`–`v3.7.1` have been removed (git tags preserved); please upgrade to [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2).
-> - **Includes all `v3.7.0` / `v3.7.1` features & optimizations**: Focus Area Limit (2×7 Chinese-default icon overlay + `CONFIG.CFG` persistence), bundled `bird_c2c.bin` / `bird_c3b.bin` models, live-view waveform auto-hide on shortcut overlays, dedicated `af_limit` touch callback slot, shared modal/wave `.bss` buffers (`-1.13 MB`), and 1000 ms throttling of lazy `vu3`/`vu5` probes.
+> ### What's new in v3.7.4 (latest release · 5 categorized pages · Live DoF HUD · AED Boost · pure-RAM)
+> - **Tab 7 reorganized into 5 categorized pages with per-page header titles**:
+>   - Page 1 **`Shooting Boost 1` (`拍摄功能增强1`)** (6 items): `Shooting Boost` (2 sub-pages `6+4`, now includes `AED Model Switch` & `Focus Area Limit`), `Video Enhance`, `AWB Enhance`, `RAW Correction Bypass`, `Visual Auto-Trigger`, `Custom LUT`
+>   - Page 2 **`Shooting Boost 2` (`拍摄功能增强2`)** (3 items): `Focus Bracket`, `Double Exposure`, `USB RAW Out`
+>   - Page 3 **`Display Boost` (`显示功能增强`)** (5 items): `DISP Enhance`, `Optical DoF HUD`, `Album Display`, `Display Cal`, `Rear-LCD 60fps`
+>   - Page 4 **`Extensions` (`功能拓展`)** (6 items): `Shutter Sound`, `Menu Touch`, `EV Dial Shield`, `Radial Menu`, `5GHz Wi-Fi`, `BG FTP & Wi-Fi`
+>   - Page 5 **`Extension Settings` (`拓展菜单设置`)** (3 items, **always the last page**): `Language / 语言`, `Config Save/Reset`, `Version Info`
+> - **Version mismatch fixed**: `src/core/a7r3_version.h` is now synced to **`v3.7.4`** (the `v3.7.3` Release `PLUGIN.SO` still displayed `v3.7.2` in-camera).
+> - **Includes everything merged in `v3.7.3`**:
+>   - **Optical DoF HUD** ([PR #46](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/46)): read-only `pread64("/dev/mem")` live focal/distance/DoF/hyperfocal overlay — zero writes, zero `.ko`.
+>   - **AED Boost** ([PR #43](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/43)): adds `AED_BST.KO` (with `do_enable()` readback verification & rollback) plus the dynamic SD model scanner/switcher.
+>   - **Fix**: missing `import traceback` in `tools/macos/a7r3_bridge_auth_stage1.py` ([PR #44](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/pull/44)).
+>   - **Inherits `v3.7.2` fixes**: clean in-place 14-bit Bulb patch (`0x6390bafe`), `aspect43`/`laea5_af` rollback hardening, Focus Area Limit, bundled `bird_c2c.bin`/`bird_c3b.bin` models, and shared `.bss` optimizations.
+> - **PR rules updated**: [CONTRIBUTING.md](CONTRIBUTING.md) and the PR template require new features to be placed in their matching category page while keeping **`Extension Settings` (`拓展菜单设置`) as the last page**.
 
 > [!TIP]
 > ### Desktop GUI (Beta Preview)
@@ -48,51 +56,52 @@ A Pure-RAM dynamic extension framework and automated toolchain for the **Sony α
 
 | Item | Content |
 | --- | --- |
-| Current version | [`v3.7.2`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); clean in-place 14-bit Bulb fix, Focus Area Limit, pure-RAM AED switcher, stability & `.bss` optimizations) |
-| `v3.7.2` Release artifacts | `PLUGIN.SO` (`1,138,584 bytes`, SHA-256 `6af3d13398577364ecc40ba5364173b1cd0dfd9590ae91c923ece7df2e07ba59`) and `FL4.KO` (`50,696 bytes`, SHA-256 `e1f56ec9e50208ddf76a9fa4d984200482ff16838689674a141c6abecebedd94`, on the [`v3.7.2` Release](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.2)) |
-| Bundled `.so` (`main`) | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO) (`1,145,780 bytes`, SHA-256 `65b4e35ddb0ca042257691611b4a5e1ee4b25951c99295f455b1df12407efba9`, with dynamic AED scanning and bounds hardening, zero Sony firmware bytes) |
-| Bundled LUT `.ko` (`main`) | [`prebuilt/a7r3_fl4.ko`](prebuilt/a7r3_fl4.ko) (`50,920 bytes`, SHA-256 `2ff6b5a49cf00b630bb09b4a4c32466cb06875a13d902abab440e3637961c565`) and [`prebuilt/a7r3_lut_probe.ko`](prebuilt/a7r3_lut_probe.ko) (`7,824 bytes`, `e2942722...`) |
+| Current version | [`v3.7.4`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/tag/v3.7.4) ([all Releases](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest); 5 categorized pages, Optical DoF HUD, AED Boost, 14-bit Bulb fix & version sync) |
+| `v3.7.4` Release / `main` plugin | [`sd_card/A7R3EXT/PLUGIN.SO`](sd_card/A7R3EXT/PLUGIN.SO) (`1,180,356 bytes`, SHA-256 `7aa4d3a9e1da22c299b13274f9ba2f46e7e325e64d4606bb5f327e08fd4d3f01`, clean-room, zero Sony firmware bytes) |
+| `v3.7.4` Release / `main` kmods | [`sd_card/A7R3EXT/FL4.KO`](sd_card/A7R3EXT/FL4.KO) (`50,920 bytes`, `2ff6b5a4...`), [`sd_card/A7R3EXT/AED_BST.KO`](sd_card/A7R3EXT/AED_BST.KO) (`4,292 bytes`, `4d14d5d8...`), [`sd_card/A7R3EXT/LAEA5_AF.KO`](sd_card/A7R3EXT/LAEA5_AF.KO) (`5,212 bytes`, `e930b202...`), [`sd_card/A7R3EXT/LUT_PRB.KO`](sd_card/A7R3EXT/LUT_PRB.KO) (`7,824 bytes`, `e2942722...`), [`sd_card/A7R3EXT/A7R3_DMA.KO`](sd_card/A7R3EXT/A7R3_DMA.KO) (`10,512 bytes`, `509616be...`) |
 | Bundled LUT style packs | [`prebuilt/default-18.bin`](prebuilt/default-18.bin) (`38,832 bytes`, 18 styles ready to use, `10324993...13484f`, MIT) and [`prebuilt/a7r3-log-rec709.zplook`](prebuilt/a7r3-log-rec709.zplook) (`18,256 bytes`, 7 S-Log2/S-Log3/HLG-to-Rec.709 restoration looks, `3a812315...3b9eaa`) |
 | Standalone Release mirror | [`demo_native_tab7_ram.so`](https://github.com/Kevin2651486613/a7r3-ram-extension-menu/releases/latest/download/demo_native_tab7_ram.so) (fallback download only when `prebuilt/` is emptied and no local `build/` exists) |
 
 ---
 
-## In-camera features and menu overview (v3.6.0 · 4 main pages · 32/32 features)
+## In-camera features and menu overview (v3.7.4 · 5 categorized pages · 35/35 features)
 
-After injection, pressing `MENU` adds the stock-style **7th top-level category "Extension Menu" （拓展菜单）**. Every page strictly keeps **≤ 6 items**, with **Tab 7 Page 3 row 6 `Language / 语言`** providing single-binary runtime EN/ZH switching:
+After injection, pressing `MENU` adds the stock-style **7th top-level category "Extension Menu" （拓展菜单）**. Each page shows its own category header, strictly keeps **≤ 6 items** (**`Extension Settings` is always the last page**), and supports single-binary runtime EN/ZH switching:
 
-| Location | Menu item | Type | Description |
+| Page (header) | Menu item | Type | Description |
 | --- | --- | --- | --- |
-| Page 1 | **DISP Display** | Submenu | `Level+Histogram` (V2 full-info), `Frame Mask` / `Mask Style`, `Live-View Scopes` (grid-line occlusion fixed) |
-| Page 1 | **Shooting Boost** (`6+1`, 2 pages) | Submenu | `Native 4:3`, `Bulb 14-bit RAW` (`v3.7.2` clean in-place patch @ `0x6390bafe`, hardware-verified true 14-bit for `<30s`/`>30s` Bulb & M-mode), `Ext Long Exp`, `STAPLE Tracking`, `LIRO Flash Sim`, **`LA-EA5 AF+`**, **`Pixel Bin 10MP`** (2×2 phase-centered RAW) |
-| Page 1 | **Focus Bracket** | 2-page submenu | Odd counts `5~21`, step `1~10`, direction (Near→Far / Far→Near / Center), group display, return-to-origin, live sidebar |
-| Page 1 | **Double Exposure** (`6+1`, 2 pages) | 2-page submenu | Pure-integer JPEG double exposure (~1s MPF ghost, 4-pair FIFO queue, `APP2("DXP1")` instant browser, EVF eye alignment) |
-| Page 1 | **AWB Enhance** | 4-page submenu | Sampling mode, lock, damping, white-point assist, zone tuning, strobe bias, SD presets, auto-hiding HUD |
-| Page 1 | **Video Enhance** | 2-page submenu | High bitrates, `1080p` oversampling, short GOP, experimental `H.265`, Movie NR, DCV soft, red REC frame, `4:2:2 8/10-bit (pseudo)`, **`Gyroflow v2.0` (`.AGYR`/`.GCSV`)**; S&Q system error fixed |
-| Page 2 | **Album Display** | Submenu | `Album Focus Box` + `Album Scopes` (5-mode, `640×320` zoom, sharpness badge `Sxx`) |
-| Page 2 | **Custom LUT** | 3-page submenu | `ZPLOOK01` `.zplook` / `ZVLOOK01` `.bin`, 16-pack hot load, tone/PP overlay, quarter-screen live sidebar |
-| Page 2 | **Shutter Sound** | Submenu | Mechanical/electronic/both, sound select, volume, preview, SD rescan |
-| Page 2 | **Menu Touch** | Toggle | 7-tab jump, popup tap-select, Fn 2×6 touch & swipe dial, album swipe & pinch zoom |
-| Page 2 | **EV Dial Shield** | Submenu | Shield physical EV dial + hold-key + dial EV adjustment |
-| Page 2 | **5GHz Wi-Fi** | 6-way choice | `Off` / `Auto` / `36` / `44` / `149` / `161` + SDIO TXGLOM aggregation + `1024×680@30fps` live view |
-| Page 3 | **Rear-LCD 60fps** | Toggle | 60fps rear LCD live view when Display Quality = High (`rear_lcd60`) |
-| Page 3 | **Display Cal v2.1** | 4-page submenu | **VPH 3×33 Gamma LUT + 15-axis calibration** (Page 4 quick-open for `Gamma/Tone` & `Basic Cal`), preserving the **Astro Red** preset |
-| Page 3 | **Radial Menu** | Submenu | Hold `0.45s` for `176×176` AA radial quick menu with slot editor & shortcut config |
-| Page 3 | **Config Save/Reset** | Submenu | Auto-save, save now, reset all (`A7R3EXT\CONFIG.CFG`) |
-| Page 3 | **USB RAW Out** | Toggle | Off by default; loads `A7R3_DMA.KO` on demand for USB 3.0 `bMaxBurst=15` + DMA330 DDR1 42MP cRAW streaming (`395.15 MB/s` / peak `323.31 MB/s`) |
-| Page 3 | **Language / 语言** | Toggle | **Single-binary runtime EN/ZH switch** (PR #34, Adobe Source Sans Pro 4-bit Latin atlas, OFL-1.1) |
-| Page 4 | **BG FTP & Wi-Fi** (`6+1`, 2 pages) | 2-page submenu | `2×128KB` ping-pong double-buffer (`5.7–6.1 MB/s` sustained over 5 GHz), control-connection reuse, per-drive DCF high-water mark (`Q:0` on boot), per-chunk MMC unlock (no UI lag), manual `Clear Queue`, left HUD pill (`y=122`) auto-hidden in menus/popups; `RAW` / `R+J` / `JPG` |
-| Page 4 | **Visual Auto-Trigger** | Submenu | Lightning/fireworks (MF zero-lag) & **motion `(beta)`** (Low/Mid/High sensitivity, full-frame / center 50%, PR #33) |
-| Page 4 (current source) | **RAW correction bypass** | Submenu | Intended for deep-sky astrophotography. Adds overrides for five in-camera RAW corrections, one by one or all at once: `133/128 gain (PGA)`, `star eater (Lim28)`, `lens shading (SHD)`, `left/right half gain (LGA)`, `PDAF crosstalk (MXCM)`. Each override changes a data byte in RAM (needs `a7r3_fl4.ko`), is off by default, is never written to `CONFIG.CFG`, and resets to stock at power-off. Lights, flats and darks should all use the same setting for best results, see [RAW correction bypass](docs/RAW_BYPASS_EN.md) (English) or [manual §7.7](docs/OPERATION_MANUAL.md) |
-| Page 4 | **Version Info** (pinned last) | Info card | Shows **`v3.6.0`**, build time, author, and pure-RAM note |
+| Page 1 `Shooting Boost 1` | **Shooting Boost** (`6+4`, 2 pages) | Submenu | `Native 4:3`, `Bulb 14-bit RAW` (clean in-place patch @ `0x6390bafe`), `Ext Long Exp`, `STAPLE Tracking`, `LIRO Flash Sim`, `LA-EA5 AF+`, `Pixel Bin 10MP`, **`AED Model Switch`** (dynamic `A7R3EXT\MODELS\*.bin` + `AED_BST.KO`), **`Focus Area Limit`** (2×7 overlay + `CONFIG.CFG`) |
+| Page 1 `Shooting Boost 1` | **Video Enhance** | 2-page submenu | High bitrates, `1080p` oversampling, short GOP, experimental `H.265`, Movie NR, DCV soft, red REC frame, `4:2:2 8/10-bit (pseudo)`, `Gyroflow v2.0` (`.AGYR`/`.GCSV`); S&Q error fixed |
+| Page 1 `Shooting Boost 1` | **AWB Enhance** | 4-page submenu | Sampling mode, lock, damping, white-point assist, zone tuning, strobe bias, SD presets, auto-hiding HUD |
+| Page 1 `Shooting Boost 1` | **RAW Correction Bypass** | Submenu | Deep-sky overrides for 5 in-camera RAW corrections (`PGA`, `Lim28`, `SHD`, `LGA`, `MXCM`), requires `FL4.KO`, off by default, never persisted; see [RAW_BYPASS_EN.md](docs/RAW_BYPASS_EN.md) |
+| Page 1 `Shooting Boost 1` | **Visual Auto-Trigger** | Submenu | Lightning/fireworks (MF zero-lag) & motion `(beta)` (Low/Mid/High, full-frame / center 50%) |
+| Page 1 `Shooting Boost 1` | **Custom LUT** | 3-page submenu | `ZPLOOK01` `.zplook` / `ZVLOOK01` `.bin`, 16-pack hot load, tone/PP overlay, quarter-screen live sidebar |
+| Page 2 `Shooting Boost 2` | **Focus Bracket** | 2-page submenu | Odd counts `5~21`, step `1~10`, direction, group display, return-to-origin, live sidebar |
+| Page 2 `Shooting Boost 2` | **Double Exposure** (`6+1`, 2 pages) | 2-page submenu | Pure-integer JPEG double exposure (~1s MPF ghost, 4-pair FIFO queue, `APP2("DXP1")` instant browser, EVF eye alignment) |
+| Page 2 `Shooting Boost 2` | **USB RAW Out** | Toggle | Off by default; loads `A7R3_DMA.KO` on demand for USB 3.0 `bMaxBurst=15` + DMA330 DDR1 42MP cRAW streaming |
+| Page 3 `Display Boost` | **DISP Enhance** | Submenu | `Level+Histogram` (V2 full-info), `Frame Mask` / `Mask Style`, `Live-View Scopes` |
+| Page 3 `Display Boost` | **Optical DoF HUD** | Submenu | Read-only live focal/distance/DoF/hyperfocal overlay (`a7r3_dof_hud.c`, zero writes, zero `.ko`) |
+| Page 3 `Display Boost` | **Album Display** | Submenu | `Album Focus Box` + `Album Scopes` (5-mode, `640×320` zoom, sharpness badge `Sxx`) |
+| Page 3 `Display Boost` | **Display Cal** | 4-page submenu | VPH 3×33 Gamma LUT + 15-axis calibration, preserving the **Astro Red** preset |
+| Page 3 `Display Boost` | **Rear-LCD 60fps** | Toggle | 60fps rear LCD live view when Display Quality = High (`rear_lcd60`) |
+| Page 4 `Extensions` | **Shutter Sound** | Submenu | Mechanical/electronic/both, sound select, volume, preview, SD rescan |
+| Page 4 `Extensions` | **Menu Touch** | Toggle | 7-tab jump, popup tap-select, Fn 2×6 touch & swipe dial, album swipe & pinch zoom |
+| Page 4 `Extensions` | **EV Dial Shield** | Submenu | Shield physical EV dial + hold-key + dial EV adjustment |
+| Page 4 `Extensions` | **Radial Menu** | Submenu | Hold `0.45s` for `176×176` AA radial quick menu with slot editor & shortcut config |
+| Page 4 `Extensions` | **5GHz Wi-Fi** | 6-way choice | `Off` / `Auto` / `36` / `44` / `149` / `161` + SDIO TXGLOM aggregation |
+| Page 4 `Extensions` | **BG FTP & Wi-Fi** (`6+1`, 2 pages) | 2-page submenu | `2×128KB` ping-pong double-buffer (`5.7–6.1 MB/s` over 5 GHz), per-drive DCF high-water mark, auto-hiding HUD pill; `RAW` / `R+J` / `JPG` |
+| Page 5 `Extension Settings` | **Language / 语言** | Toggle | Single-binary runtime EN/ZH switch (Adobe Source Sans Pro 4-bit Latin atlas, OFL-1.1) |
+| Page 5 `Extension Settings` | **Config Save/Reset** | Submenu | Auto-save, save now, reset all (`A7R3EXT\CONFIG.CFG`) |
+| Page 5 `Extension Settings` | **Version Info** (pinned last) | Info card | Shows **`v3.7.4`**, build time, author, and pure-RAM note |
 
-### New modules in v3.6.0
+### New modules in v3.6.0–v3.7.4
 
 - **Background FTP double-buffer sync**: [`src/modules/a7r3_ftp_sync.c`](src/modules/a7r3_ftp_sync.c) / [`a7r3_ftp_sync.h`](src/modules/a7r3_ftp_sync.h) (sample [`sd_card/A7R3EXT/FTP.CFG.SAMPLE`](sd_card/A7R3EXT/FTP.CFG.SAMPLE))
 - **Visual Auto-Trigger**: [`src/modules/a7r3_vis_trig.c`](src/modules/a7r3_vis_trig.c) / [`a7r3_vis_trig.h`](src/modules/a7r3_vis_trig.h) / [`a7r3_vtrig_font.h`](src/modules/a7r3_vtrig_font.h)
 - **Runtime EN/ZH i18n & Latin4 atlas**: [`src/core/a7r3_i18n.c`](src/core/a7r3_i18n.c) / [`a7r3_i18n.h`](src/core/a7r3_i18n.h) / [`a7r3_draw_latin4.c`](src/core/a7r3_draw_latin4.c) / [`a7r3_latin4_font.h`](src/core/a7r3_latin4_font.h)
 - **Display Cal v2.1 Gamma LUT + 15-axis**: [`src/modules/a7r3_display_cal.c`](src/modules/a7r3_display_cal.c) / [`a7r3_display_cal_math.h`](src/modules/a7r3_display_cal_math.h)
 - **LA-EA5 / Pixel Bin 10MP / Gyroflow v2.0 / Version Info**: [`a7r3_laea5.c`](src/modules/a7r3_laea5.c) / [`a7r3_pixel_bin.c`](src/modules/a7r3_pixel_bin.c) / [`a7r3_gyro_log.c`](src/modules/a7r3_gyro_log.c) / [`src/core/a7r3_version.h`](src/core/a7r3_version.h)
+- **Optical DoF HUD / AED Boost / Model Switcher**: [`src/modules/a7r3_dof_hud.c`](src/modules/a7r3_dof_hud.c) / [`src/kmod/a7r3_aed_boost.c`](src/kmod/a7r3_aed_boost.c) / [`src/modules/a7r3_aed_switcher.c`](src/modules/a7r3_aed_switcher.c)
 - **macOS App & USB bridge**: [`macos/`](macos/) (PR #28) / [`tools/macos/`](tools/macos/) (PR #19)
 
 ### Module-to-source map
