@@ -114,5 +114,8 @@
 #ifndef A7R3_FEAT_DOF_HUD
 #define A7R3_FEAT_DOF_HUD 1
 #endif
+#ifndef A7R3_FEAT_ASTROTRACER
+#define A7R3_FEAT_ASTROTRACER 1
+#endif
 
 #endif /* A7R3_FEATURES_H */

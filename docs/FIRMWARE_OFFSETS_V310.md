@@ -555,6 +555,27 @@ RTOS 端 `av-cam.bin`（基址 `0x635c6000`，`PA = VA - 0x60000000`），全部
 | `0x045F81D4` | `u8` | APS-C / Super35 裁切标志（`cam_ctx + 0x1E4`） | `0` = 全画幅（`CoC = 30 μm`），非 `0` = APS-C/S35（`CoC = 20 μm`） |
 
 - 渲染槽位：`a7r3_fb.c` 专用叠加槽 `g_dof_hud_slot`（`opaque = 1`，最大 `432×64`，`a7r3_fb_dof_hud_set / hide`；非零像素覆盖原生三分辅助线，透明像素保留底图），与实时波形图 `g_ov_slot`、WB/FTP HUD 互不冲突；顶部安全带 `y = 86`（`x = 106..534`）避开顶部双行原厂图标、水平三分线与底部视频 `CH1/CH2` 音频表，底部安全走廊 `x = 92..448` 避开 `PP OFF` 与 `CISO`，全开 5 项仍可单行容纳（`DISP` 隐藏左右栏时自动居中）。
-- 菜单与配置：Tab 7 第 5 页独立二级菜单 `光学景深 HUD >`（2 子页：6 + 3 项，包含总开关、位置、风格与 6 项独立积木开关；`PROC_ID_EXT_DOF_ENABLE..SUBMENU = 0x7f9a..0x7fa3`，字符串 `0x7f010820..0x7f010837`，配置键 `dof_hud.pos / dof_hud.style / dof_hud.mask / dof_hud.enable`，默认关闭、顶部安全带、无底描边、开启焦距+距离+景深范围）。
+- 菜单与配置：Tab 7 第 3 页（显示功能增强）独立二级菜单 `光学景深 HUD >`（2 子页：6 + 3 项，包含总开关、位置、风格与 6 项独立积木开关；`PROC_ID_EXT_DOF_ENABLE..SUBMENU = 0x7f9a..0x7fa3`，字符串 `0x7f010820..0x7f010837`，配置键 `dof_hud.pos / dof_hud.style / dof_hud.mask / dof_hud.enable`，默认关闭、顶部安全带、无底描边、开启焦距+距离+景深范围）。
+
+---
+
+## 22. IBIS 五轴防抖赤道仪追星（`a7r3_astrotracer.c`，Issue #40）
+
+纯 RAM 3-DOF 传感器位移追星（零内核模块、零 RTOS 挂钩、零写 Flash/Backup.bin），仅经缓存一致性 `pwrite64(O_RDWR /dev/mem)`（**不带 `O_SYNC`**，确保 ARMv7 SMP SCU 同步至 RTOS Core 1）驱动 Bonobo DSP1 Path B：
+
+| 物理地址 (`PA = VA - 0x60000000`) | 尺寸 | 结构 / 含义 |
+| --- | --- | --- |
+| `0x040C3570` (`BNB0..BNB4`) | `640 B` | 5 帧 × `128 B` 连续 Bonobo SPI 缓冲：`BNB0+0x2E` / `BNB3+0x2E` 写回显校验；`BNB1+0x5A..0x5F` 三轴加速度计（`1g ≈ 16384`）；`BNB2+0x48/+0x4A` Pitch/Yaw 霍尔位置（`u16 BE`, 零点 `32768`）；`BNB0+0x3A` Roll 霍尔（`s16 BE`）；`BNB4+0x05` IBIS 状态（`0x20` = SteadyShot OFF）；`BNB4+0x11..+0x13` 直通写总线发射槽 |
+| `0x046578D1` (`+0x70/+0x71`) | `2 B` | 出厂 1-pixel 霍尔定标值（`raw / 4.0` cnt/px，实机典型 `101/4 = 25.25 cnt/px` X、`102/4 = 25.50 cnt/px` Y，IMX251 `4.5146 μm/px` → `≈ 0.178 μm/cnt`） |
+| `0x04658920..0x04658922` | `3 B` | RTOS → Bonobo 直通寄存器写槽：`[0]=off`（相对 Bonobo `0x000119D6`），`[1]=val`，`[2]=rw`（`0xFF` 写入，`0x00` 空闲） |
+| `0x046117AE` | `2 B` | E 卡口实时焦距（`u16 LE`，单位 `0.1 mm`） |
+
+- **Bonobo Path B 3-DOF 运动学（`bonobo.bin 0x007132..0x0071DE`，`off 0x56 = 0x12`）**：
+  - `off 0x02..0x04`（`sign, hi, lo`）→ `0xFF3FB354`（VCM X1）= `dp + dr`；
+  - `off 0x05..0x07`（`sign, hi, lo`）→ `0xFF3FB35C`（VCM Y）= `dy`；
+  - `off 0x08..0x0A`（`sign, hi, lo`）→ `0xFF3FB358`（VCM X2）= `dp - dr`；
+  - 停止时软退回零并写 `off 0x56 = 0x00` 与 `PA 0x04658920 = 00 00 00` 瞬时恢复 100% 原厂态。
+- **实机验证安全行程与精度**：X/Y 线性零饱和行程实测达 `±8,000 cnt`（`±1.42 mm`，总行程 `2.85 mm`）、Roll 达 `dr = ±2,400`（`≈ ±1.7°`）；模块保守限幅 `±7,800 cnt` / `±2,400 dr`；10s 真实 M 档长曝光跟踪 RMS 误差 `0.06..0.08 px`。
+- **菜单**：Tab 7 顶层第 2 页（拍摄功能增强2）第 4 项（`PROC_ID_EXT_ASTRO_SUBMENU..STAT = 0x7fa4..0x7fad`，字符串 `0x7f010860..0x7f0108cc`；配置键 `astro.lat/az/roll/focal/stroke/pol`，开关始终默认关闭）。
 
 

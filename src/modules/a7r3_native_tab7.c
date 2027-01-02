@@ -36,6 +36,7 @@
 #include "a7r3_aed_boost.h"
 #include "a7r3_dof_hud.h"
 #include "a7r3_vis_trig.h"
+#include "a7r3_astrotracer.h"
 #include "a7r3_version.h"
 #include "a7r3_raw_overrides.h"
 #include "../kmod/a7r3_fl4_abi.h"
@@ -264,7 +265,17 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define PROC_ID_EXT_DOF_MAG          0x7fa1
 #define PROC_ID_EXT_DOF_BAR          0x7fa2
 #define PROC_ID_EXT_DOF_SUBMENU      0x7fa3
-#define PROC_ID_EXT_MAX              0x7fa3
+#define PROC_ID_EXT_ASTRO_SUBMENU    0x7fa4
+#define PROC_ID_EXT_ASTRO_ENABLE     0x7fa5
+#define PROC_ID_EXT_ASTRO_LAT        0x7fa6
+#define PROC_ID_EXT_ASTRO_AZ         0x7fa7
+#define PROC_ID_EXT_ASTRO_ROLL       0x7fa8
+#define PROC_ID_EXT_ASTRO_FOCAL      0x7fa9
+#define PROC_ID_EXT_ASTRO_STROKE     0x7faa
+#define PROC_ID_EXT_ASTRO_POL        0x7fab
+#define PROC_ID_EXT_ASTRO_TEST       0x7fac
+#define PROC_ID_EXT_ASTRO_STAT       0x7fad
+#define PROC_ID_EXT_MAX              0x7fad
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -683,6 +694,32 @@ static const char *a7r3_i18n_text_ref_get(const struct a7r3_i18n_text_ref *ref)
 #define STR_SYN_DCAL_OPEN_TONE_G  0x7f010771u
 #define STR_SYN_DCAL_OPEN_BASIC_T 0x7f010772u
 #define STR_SYN_DCAL_OPEN_BASIC_G 0x7f010773u
+/* Astrotracer (0x7f010860..0x7f0108cc, disjoint from PR #46 DoF HUD 0x7f010820..0x7f01084x) */
+#define STR_SYN_ASTRO_SUB_T       0x7f010860u
+#define STR_SYN_ASTRO_SUB_G       0x7f010861u
+#define STR_SYN_ASTRO_EN_T        0x7f010862u
+#define STR_SYN_ASTRO_EN_G        0x7f010863u
+#define STR_SYN_ASTRO_LAT_T       0x7f010864u
+#define STR_SYN_ASTRO_LAT_G       0x7f010865u
+#define STR_SYN_ASTRO_AZ_T        0x7f010866u
+#define STR_SYN_ASTRO_AZ_G        0x7f010867u
+#define STR_SYN_ASTRO_ROLL_T      0x7f010868u
+#define STR_SYN_ASTRO_ROLL_G      0x7f010869u
+#define STR_SYN_ASTRO_FOCAL_T     0x7f01086au
+#define STR_SYN_ASTRO_FOCAL_G     0x7f01086bu
+#define STR_SYN_ASTRO_STROKE_T    0x7f01086cu
+#define STR_SYN_ASTRO_STROKE_G    0x7f01086du
+#define STR_SYN_ASTRO_POL_T       0x7f01086eu
+#define STR_SYN_ASTRO_POL_G       0x7f01086fu
+#define STR_SYN_ASTRO_TEST_T      0x7f010870u
+#define STR_SYN_ASTRO_TEST_G      0x7f010871u
+#define STR_SYN_ASTRO_STAT_T      0x7f010872u
+#define STR_SYN_ASTRO_STAT_G      0x7f010873u
+#define STR_SYN_ASTRO_LAT_BASE    0x7f010880u /* 26 items: 60S..65N */
+#define STR_SYN_ASTRO_AZ_BASE     0x7f0108a0u /* 16 items: N..NNW */
+#define STR_SYN_ASTRO_FOCAL_BASE  0x7f0108b0u /* 10 items: Auto, 14..200mm */
+#define STR_SYN_ASTRO_STROKE_BASE 0x7f0108c0u /* 2 items: Center, Full */
+#define STR_SYN_ASTRO_POL_BASE    0x7f0108c8u /* 5 items: axis polarity */
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
 struct cmn_setting_prop_rec {
@@ -894,6 +931,7 @@ DECL_TOGGLE_ITEM(g_wb_sr,          STR_SYN_WB_SR_T,    STR_SYN_WB_SR_G,    PROC_
 DECL_TOGGLE_ITEM(g_wb_sb,          STR_SYN_WB_SB_T,    STR_SYN_WB_SB_G,    PROC_ID_EXT_WB_STRB_B)
 DECL_SUBMENU_ITEM(g_sub_vtrig_root, STR_SYN_VTRIG_SUB_T, STR_SYN_VTRIG_SUB_G, PROC_ID_EXT_VIS_TRIG_SUBMENU)
 DECL_SUBMENU_ITEM(g_sub_dof_root,   STR_SYN_DOF_SUB_T,   STR_SYN_DOF_SUB_G,   PROC_ID_EXT_DOF_SUBMENU)
+DECL_SUBMENU_ITEM(g_sub_astro_root, STR_SYN_ASTRO_SUB_T, STR_SYN_ASTRO_SUB_G, PROC_ID_EXT_ASTRO_SUBMENU)
 
 #define DECL_EXEC_ITEM(TAG, STR_T, STR_G, PROC_ID) \
     static const struct cmn_setting_prop_rec TAG##_recs[] = { \
@@ -972,6 +1010,15 @@ DECL_TOGGLE_ITEM(g_p5_gyro_log, STR_SYN_GYRO_LOG_T,  STR_SYN_GYRO_LOG_G,  PROC_I
 DECL_TOGGLE_ITEM(g_p5_vtrig_mode, STR_SYN_VTRIG_MODE_T, STR_SYN_VTRIG_MODE_G, PROC_ID_EXT_VIS_TRIG_MODE)
 DECL_TOGGLE_ITEM(g_p5_vtrig_sens, STR_SYN_VTRIG_SENS_T, STR_SYN_VTRIG_SENS_G, PROC_ID_EXT_VIS_TRIG_SENS)
 DECL_TOGGLE_ITEM(g_p5_vtrig_zone, STR_SYN_VTRIG_ZONE_T, STR_SYN_VTRIG_ZONE_G, PROC_ID_EXT_VIS_TRIG_ZONE)
+DECL_TOGGLE_ITEM(g_astro_en,     STR_SYN_ASTRO_EN_T,     STR_SYN_ASTRO_EN_G,     PROC_ID_EXT_ASTRO_ENABLE)
+DECL_TOGGLE_ITEM(g_astro_lat,    STR_SYN_ASTRO_LAT_T,    STR_SYN_ASTRO_LAT_G,    PROC_ID_EXT_ASTRO_LAT)
+DECL_TOGGLE_ITEM(g_astro_az,     STR_SYN_ASTRO_AZ_T,     STR_SYN_ASTRO_AZ_G,     PROC_ID_EXT_ASTRO_AZ)
+DECL_TOGGLE_ITEM(g_astro_roll,   STR_SYN_ASTRO_ROLL_T,   STR_SYN_ASTRO_ROLL_G,   PROC_ID_EXT_ASTRO_ROLL)
+DECL_TOGGLE_ITEM(g_astro_focal,  STR_SYN_ASTRO_FOCAL_T,  STR_SYN_ASTRO_FOCAL_G,  PROC_ID_EXT_ASTRO_FOCAL)
+DECL_TOGGLE_ITEM(g_astro_stroke, STR_SYN_ASTRO_STROKE_T, STR_SYN_ASTRO_STROKE_G, PROC_ID_EXT_ASTRO_STROKE)
+DECL_TOGGLE_ITEM(g_astro_pol,    STR_SYN_ASTRO_POL_T,    STR_SYN_ASTRO_POL_G,    PROC_ID_EXT_ASTRO_POL)
+DECL_EXEC_ITEM  (g_astro_test,   STR_SYN_ASTRO_TEST_T,   STR_SYN_ASTRO_TEST_G,   PROC_ID_EXT_ASTRO_TEST)
+DECL_EXEC_ITEM  (g_astro_stat,   STR_SYN_ASTRO_STAT_T,   STR_SYN_ASTRO_STAT_G,   PROC_ID_EXT_ASTRO_STAT)
 DECL_TOGGLE_ITEM(g_p4_wifi5g,   STR_SYN_WIFI5G_T,   STR_SYN_WIFI5G_G,   PROC_ID_EXT_WIFI5G)
 DECL_TOGGLE_ITEM(g_p4_lut_hl,   STR_SYN_LUT_HL_T,   STR_SYN_LUT_HL_G,   PROC_ID_EXT_LUT_HIGHLIGHTS)
 DECL_TOGGLE_ITEM(g_p4_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_EXT_LUT_SHADOWS)
@@ -1113,6 +1160,10 @@ DECL_OPT_REC(g_opt_dof_pos_top,   STR_SYN_DOF_POS_TOP, STR_SYN_DOF_POS_G, 0u, 0u
 DECL_OPT_REC(g_opt_dof_pos_bot,   STR_SYN_DOF_POS_BOT, STR_SYN_DOF_POS_G, 0u, 0u, 1u)
 DECL_OPT_REC(g_opt_dof_sty_out,   STR_SYN_DOF_STY_OUT, STR_SYN_DOF_STY_G, 0u, 0u, 0u)
 DECL_OPT_REC(g_opt_dof_sty_pill,  STR_SYN_DOF_STY_PILL, STR_SYN_DOF_STY_G, 0u, 0u, 1u)
+DECL_OPT_REC(g_opt_on_astro_en,    SONY_STR_ON,  STR_SYN_ASTRO_EN_G,   SONY_ICON_ON,  SONY_STAT_ON,  0u)
+DECL_OPT_REC(g_opt_off_astro_en,   SONY_STR_OFF, STR_SYN_ASTRO_EN_G,   SONY_ICON_OFF, SONY_STAT_OFF, 1u)
+DECL_OPT_REC(g_opt_on_astro_roll,  SONY_STR_ON,  STR_SYN_ASTRO_ROLL_G, SONY_ICON_ON,  SONY_STAT_ON,  0u)
+DECL_OPT_REC(g_opt_off_astro_roll, SONY_STR_OFF, STR_SYN_ASTRO_ROLL_G, SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_on_ftp,      SONY_STR_ON,  STR_SYN_FTP_SYNC_G,   SONY_ICON_ON,  SONY_STAT_ON,  0u)
 DECL_OPT_REC(g_opt_off_ftp,     SONY_STR_OFF, STR_SYN_FTP_SYNC_G,   SONY_ICON_OFF, SONY_STAT_OFF, 1u)
 DECL_OPT_REC(g_opt_ftp_m_raw,   STR_SYN_FTP_MODE_RAW, STR_SYN_FTP_MODE_G, 0u, 0u, 0u)
@@ -1357,7 +1408,7 @@ static struct cmn_setting_props g_ev_hold_opt_props[A7R3_EV_HOLD_COUNT];
 static struct cmn_setting_node g_ev_hold_opt_nodes[A7R3_EV_HOLD_COUNT];
 static void *g_ev_hold_opt_ptrs[A7R3_EV_HOLD_COUNT];
 
-static struct cmn_setting_node g_opt_nodes_onoff[76];
+static struct cmn_setting_node g_opt_nodes_onoff[80];
 static void *g_ev_opt_ptrs[2]         = { &g_opt_nodes_onoff[0],  &g_opt_nodes_onoff[1] };
 static void *g_dh_opt_ptrs[2]         = { &g_opt_nodes_onoff[2],  &g_opt_nodes_onoff[3] };
 static void *g_tch_opt_ptrs[2]        = { &g_opt_nodes_onoff[4],  &g_opt_nodes_onoff[5] };
@@ -1392,6 +1443,8 @@ static struct cmn_setting_node g_dof_pos_nodes[2];
 static void *g_dof_pos_ptrs[2]        = { &g_dof_pos_nodes[0], &g_dof_pos_nodes[1] };
 static struct cmn_setting_node g_dof_sty_nodes[2];
 static void *g_dof_sty_ptrs[2]        = { &g_dof_sty_nodes[0], &g_dof_sty_nodes[1] };
+static void *g_astro_en_opt_ptrs[2]   = { &g_opt_nodes_onoff[76], &g_opt_nodes_onoff[77] };
+static void *g_astro_roll_opt_ptrs[2] = { &g_opt_nodes_onoff[78], &g_opt_nodes_onoff[79] };
 static void *g_vid_en_opt_ptrs[2]     = { &g_opt_nodes_onoff[14], &g_opt_nodes_onoff[15] };
 static void *g_perf_opt_ptrs[2]       = { &g_opt_nodes_onoff[16], &g_opt_nodes_onoff[17] };
 static void *g_lutview_s1_opt_ptrs[2] = { &g_opt_nodes_onoff[18], &g_opt_nodes_onoff[19] };
@@ -1446,7 +1499,7 @@ static void *g_vol_ptrs[3] = { &g_vol_nodes[0], &g_vol_nodes[1], &g_vol_nodes[2]
 
 /* Tab 7 pure native Level-2 layout: 5 categorized pages
  *   Page 1: 拍摄功能增强 1 (6 items)
- *   Page 2: 拍摄功能增强 2 (3 items)
+ *   Page 2: 拍摄功能增强 2 (4 items)
  *   Page 3: 显示功能增强   (5 items)
  *   Page 4: 功能拓展       (6 items)
  *   Page 5: 拓展菜单设置   (3 items, ALWAYS the last page)
@@ -1457,9 +1510,9 @@ static void *g_p1_ptrs[6] = {
     &g_p1_nodes[3], &g_p1_nodes[4], &g_p1_nodes[5]
 };
 
-static struct cmn_setting_node g_p2_nodes[3];
-static void *g_p2_ptrs[3] = {
-    &g_p2_nodes[0], &g_p2_nodes[1], &g_p2_nodes[2]
+static struct cmn_setting_node g_p2_nodes[4];
+static void *g_p2_ptrs[4] = {
+    &g_p2_nodes[0], &g_p2_nodes[1], &g_p2_nodes[2], &g_p2_nodes[3]
 };
 
 static struct cmn_setting_node g_p3_nodes[5];
@@ -1471,6 +1524,10 @@ static struct cmn_setting_node g_p4_nodes[6];
 static void *g_p4_ptrs[6] = {
     &g_p4_nodes[0], &g_p4_nodes[1], &g_p4_nodes[2],
     &g_p4_nodes[3], &g_p4_nodes[4], &g_p4_nodes[5]
+};
+static struct cmn_setting_node g_p5_nodes[3];
+static void *g_p5_ptrs[3] = {
+    &g_p5_nodes[0], &g_p5_nodes[1], &g_p5_nodes[2]
 };
 
 static struct cmn_setting_node g_opt_nodes_aed_model[1 + A7R3_AED_SLOT_COUNT];
@@ -1533,6 +1590,43 @@ static void *g_grp_shoot_p2_ptrs[4] = {
 };
 static struct cmn_setting_node g_grp_shoot_pages[2];
 static void *g_grp_shoot_page_ptrs[2] = { &g_grp_shoot_pages[0], &g_grp_shoot_pages[1] };
+
+/* Sub-menu: 星野防抖追星 Astrotracer (Tab 7 Page 5 top-level, 2 pages: 6 + 3 items) */
+static struct cmn_setting_prop_rec g_astro_lat_opt_recs[A7R3_ASTRO_LAT_COUNT][8];
+static struct cmn_setting_props    g_astro_lat_opt_props[A7R3_ASTRO_LAT_COUNT];
+static struct cmn_setting_node     g_astro_lat_nodes[A7R3_ASTRO_LAT_COUNT];
+static void *g_astro_lat_ptrs[A7R3_ASTRO_LAT_COUNT];
+
+static struct cmn_setting_prop_rec g_astro_az_opt_recs[A7R3_ASTRO_AZ_COUNT][8];
+static struct cmn_setting_props    g_astro_az_opt_props[A7R3_ASTRO_AZ_COUNT];
+static struct cmn_setting_node     g_astro_az_nodes[A7R3_ASTRO_AZ_COUNT];
+static void *g_astro_az_ptrs[A7R3_ASTRO_AZ_COUNT];
+
+static struct cmn_setting_prop_rec g_astro_focal_opt_recs[A7R3_ASTRO_FOCAL_COUNT][8];
+static struct cmn_setting_props    g_astro_focal_opt_props[A7R3_ASTRO_FOCAL_COUNT];
+static struct cmn_setting_node     g_astro_focal_nodes[A7R3_ASTRO_FOCAL_COUNT];
+static void *g_astro_focal_ptrs[A7R3_ASTRO_FOCAL_COUNT];
+
+static struct cmn_setting_prop_rec g_astro_stroke_opt_recs[A7R3_ASTRO_STROKE_COUNT][8];
+static struct cmn_setting_props    g_astro_stroke_opt_props[A7R3_ASTRO_STROKE_COUNT];
+static struct cmn_setting_node     g_astro_stroke_nodes[A7R3_ASTRO_STROKE_COUNT];
+static void *g_astro_stroke_ptrs[A7R3_ASTRO_STROKE_COUNT];
+
+static struct cmn_setting_prop_rec g_astro_pol_opt_recs[A7R3_ASTRO_POL_COUNT][8];
+static struct cmn_setting_props    g_astro_pol_opt_props[A7R3_ASTRO_POL_COUNT];
+static struct cmn_setting_node     g_astro_pol_nodes[A7R3_ASTRO_POL_COUNT];
+static void *g_astro_pol_ptrs[A7R3_ASTRO_POL_COUNT];
+
+static struct cmn_setting_node g_sub_astro_nodes[9];
+static void *g_sub_astro_p1_ptrs[6] = {
+    &g_sub_astro_nodes[0], &g_sub_astro_nodes[1], &g_sub_astro_nodes[2],
+    &g_sub_astro_nodes[3], &g_sub_astro_nodes[4], &g_sub_astro_nodes[5]
+};
+static void *g_sub_astro_p2_ptrs[3] = {
+    &g_sub_astro_nodes[6], &g_sub_astro_nodes[7], &g_sub_astro_nodes[8]
+};
+static struct cmn_setting_node g_sub_astro_pages[2];
+static void *g_sub_astro_page_ptrs[2] = { &g_sub_astro_pages[0], &g_sub_astro_pages[1] };
 
 /* Language selector option table (Chinese / English). */
 static struct cmn_setting_prop_rec g_lang_opt_recs[2][8];
@@ -1882,7 +1976,7 @@ static void init_seq_opt_table(unsigned node_vptr,
 static void build_native_tree_nodes(unsigned node_vptr)
 {
     unsigned i;
-    static const struct cmn_setting_props *const onoff_props[76] = {
+    static const struct cmn_setting_props *const onoff_props[80] = {
         &g_opt_on_ev_props,        &g_opt_off_ev_props,
         &g_opt_on_dh_props,        &g_opt_off_dh_props,
         &g_opt_on_tch_props,       &g_opt_off_tch_props,
@@ -1921,9 +2015,11 @@ static void build_native_tree_nodes(unsigned node_vptr)
         &g_opt_on_dof_hyp_props,   &g_opt_off_dof_hyp_props,
         &g_opt_on_dof_mag_props,   &g_opt_off_dof_mag_props,
         &g_opt_on_dof_bar_props,   &g_opt_off_dof_bar_props,
+        &g_opt_on_astro_en_props,  &g_opt_off_astro_en_props,
+        &g_opt_on_astro_roll_props, &g_opt_off_astro_roll_props,
     };
 
-    for (i = 0u; i < 76u; i++)
+    for (i = 0u; i < 80u; i++)
         zero_node(&g_opt_nodes_onoff[i], node_vptr, NULL, 0, onoff_props[i]);
 
     zero_node(&g_dof_pos_nodes[0], node_vptr, NULL, 0, &g_opt_dof_pos_top_props);
@@ -2103,6 +2199,21 @@ static void build_native_tree_nodes(unsigned node_vptr)
     init_seq_opt_table(node_vptr, g_vtrig_zone_opt_recs, g_vtrig_zone_opt_props,
                        g_vtrig_zone_nodes, g_vtrig_zone_ptrs,
                        A7R3_VTRIG_ZONE_COUNT, STR_SYN_VTRIG_ZONE_BASE, STR_SYN_VTRIG_ZONE_G);
+    init_seq_opt_table(node_vptr, g_astro_lat_opt_recs, g_astro_lat_opt_props,
+                       g_astro_lat_nodes, g_astro_lat_ptrs,
+                       A7R3_ASTRO_LAT_COUNT, STR_SYN_ASTRO_LAT_BASE, STR_SYN_ASTRO_LAT_G);
+    init_seq_opt_table(node_vptr, g_astro_az_opt_recs, g_astro_az_opt_props,
+                       g_astro_az_nodes, g_astro_az_ptrs,
+                       A7R3_ASTRO_AZ_COUNT, STR_SYN_ASTRO_AZ_BASE, STR_SYN_ASTRO_AZ_G);
+    init_seq_opt_table(node_vptr, g_astro_focal_opt_recs, g_astro_focal_opt_props,
+                       g_astro_focal_nodes, g_astro_focal_ptrs,
+                       A7R3_ASTRO_FOCAL_COUNT, STR_SYN_ASTRO_FOCAL_BASE, STR_SYN_ASTRO_FOCAL_G);
+    init_seq_opt_table(node_vptr, g_astro_stroke_opt_recs, g_astro_stroke_opt_props,
+                       g_astro_stroke_nodes, g_astro_stroke_ptrs,
+                       A7R3_ASTRO_STROKE_COUNT, STR_SYN_ASTRO_STROKE_BASE, STR_SYN_ASTRO_STROKE_G);
+    init_seq_opt_table(node_vptr, g_astro_pol_opt_recs, g_astro_pol_opt_props,
+                       g_astro_pol_nodes, g_astro_pol_ptrs,
+                       A7R3_ASTRO_POL_COUNT, STR_SYN_ASTRO_POL_BASE, STR_SYN_ASTRO_POL_G);
 
     init_seq_opt_table(node_vptr, g_wb_mode_opt_recs, g_wb_mode_opt_props,
                        g_wb_mode_nodes, g_wb_mode_ptrs,
@@ -2164,6 +2275,19 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_grp_shoot_nodes[9], node_vptr, NULL,                0,                      &g_p4_af_limit_props);
     zero_node(&g_grp_shoot_pages[1], node_vptr, g_grp_shoot_p2_ptrs, 4,                      &g_subpage_props);
 
+    /* Sub-menu: 星野防抖追星 Astrotracer (Tab 7 Page 5 top-level, 2 pages: 6 + 3 items) */
+    zero_node(&g_sub_astro_nodes[0], node_vptr, g_astro_en_opt_ptrs,     2,                       &g_astro_en_props);
+    zero_node(&g_sub_astro_nodes[1], node_vptr, g_astro_lat_ptrs,        A7R3_ASTRO_LAT_COUNT,    &g_astro_lat_props);
+    zero_node(&g_sub_astro_nodes[2], node_vptr, g_astro_az_ptrs,         A7R3_ASTRO_AZ_COUNT,     &g_astro_az_props);
+    zero_node(&g_sub_astro_nodes[3], node_vptr, g_astro_roll_opt_ptrs,   2,                       &g_astro_roll_props);
+    zero_node(&g_sub_astro_nodes[4], node_vptr, g_astro_focal_ptrs,      A7R3_ASTRO_FOCAL_COUNT,  &g_astro_focal_props);
+    zero_node(&g_sub_astro_nodes[5], node_vptr, g_astro_stroke_ptrs,     A7R3_ASTRO_STROKE_COUNT, &g_astro_stroke_props);
+    zero_node(&g_sub_astro_pages[0], node_vptr, g_sub_astro_p1_ptrs,     6,                       &g_subpage_props);
+    zero_node(&g_sub_astro_nodes[6], node_vptr, g_astro_pol_ptrs,        A7R3_ASTRO_POL_COUNT,    &g_astro_pol_props);
+    zero_node(&g_sub_astro_nodes[7], node_vptr, NULL,                    0,                       &g_astro_test_props);
+    zero_node(&g_sub_astro_nodes[8], node_vptr, NULL,                    0,                       &g_astro_stat_props);
+    zero_node(&g_sub_astro_pages[1], node_vptr, g_sub_astro_p2_ptrs,     3,                       &g_subpage_props);
+
     /* Group 3: 设定保存与重置 (1 page, 3 items) */
     zero_node(&g_grp_cfg_nodes[0], node_vptr, g_cfg_auto_opt_ptrs, 2, &g_p4_cfg_auto_props);
     zero_node(&g_grp_cfg_nodes[1], node_vptr, NULL,                0, &g_p4_cfg_save_props);
@@ -2185,11 +2309,12 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p1_nodes[4], node_vptr, g_sub_vtrig_page_ptrs, 1, &g_sub_vtrig_root_props);
     zero_node(&g_p1_nodes[5], node_vptr, g_sub_lut_page_ptrs,   3, &g_sub_lut_root_props);
 
-    /* Top-level Page 2 — 拍摄功能增强 2 (3 items):
-     * 包围对焦, 机内双重曝光, USB RAW直出 */
-    zero_node(&g_p2_nodes[0], node_vptr, g_sub_fb_page_ptrs,   2, &g_sub_fb_root_props);
-    zero_node(&g_p2_nodes[1], node_vptr, g_sub_dexp_page_ptrs, 2, &g_sub_dexp_root_props);
-    zero_node(&g_p2_nodes[2], node_vptr, g_ptp_raw_opt_ptrs,   2, &g_p4_ptp_raw_props);
+    /* Top-level Page 2 — 拍摄功能增强 2 (4 items):
+     * 包围对焦, 机内双重曝光, USB RAW直出, 星野防抖追星 */
+    zero_node(&g_p2_nodes[0], node_vptr, g_sub_fb_page_ptrs,    2, &g_sub_fb_root_props);
+    zero_node(&g_p2_nodes[1], node_vptr, g_sub_dexp_page_ptrs,  2, &g_sub_dexp_root_props);
+    zero_node(&g_p2_nodes[2], node_vptr, g_ptp_raw_opt_ptrs,    2, &g_p4_ptp_raw_props);
+    zero_node(&g_p2_nodes[3], node_vptr, g_sub_astro_page_ptrs, 2, &g_sub_astro_root_props);
 
     /* Top-level Page 3 — 显示功能增强 (5 items):
      * DISP增强, 光学景深 HUD, 相册显示增强, 机背屏幕校色, 机背屏60fps取景 */
@@ -2422,7 +2547,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_dcal_pages[3], node_vptr, g_sub_dcal_p4_ptrs, 2, &g_subpage_props);
 
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
-    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 3, &g_page2_props);
+    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 4, &g_page2_props);
     zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 5, &g_page3_props);
     zero_node(&g_page_nodes[3], node_vptr, g_p4_ptrs, 6, &g_page4_props);
     zero_node(&g_page_nodes[4], node_vptr, g_p5_ptrs, 3, &g_page5_props);
@@ -2438,6 +2563,35 @@ static unsigned append_cstr(char *dst, unsigned pos, unsigned cap, const char *s
 {
     while (*s && pos + 1u < cap)
         dst[pos++] = *s++;
+    dst[pos] = '\0';
+    return pos;
+}
+
+static unsigned append_i32_tab7(char *dst, unsigned pos, unsigned cap, int32_t v, int force_plus)
+{
+    char tmp[12];
+    unsigned n = 0u;
+    uint32_t u;
+    if (v < 0) {
+        if (pos + 1u < cap) dst[pos++] = '-';
+        u = (uint32_t)(0u - (uint32_t)v);
+    } else {
+        if (force_plus && pos + 1u < cap) dst[pos++] = '+';
+        u = (uint32_t)v;
+    }
+    if (u == 0u) {
+        if (pos + 1u < cap) dst[pos++] = '0';
+        dst[pos] = '\0';
+        return pos;
+    }
+    while (u > 0u) {
+        uint32_t q = (uint32_t)(((uint64_t)u * 0xCCCCCCCDULL) >> 35);
+        uint32_t r = u - q * 10u;
+        tmp[n++] = (char)('0' + r);
+        u = q;
+    }
+    while (n > 0u && pos + 1u < cap)
+        dst[pos++] = tmp[--n];
     dst[pos] = '\0';
     return pos;
 }
@@ -2897,6 +3051,67 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         unsigned idx = res_id - STR_SYN_VTRIG_ZONE_BASE;
         return (a7r3_i18n_get_lang() == A7R3_LANG_EN)
             ? vtrig_zone_labels_en[idx] : vtrig_zone_labels[idx];
+    }
+    if (res_id >= STR_SYN_ASTRO_LAT_BASE &&
+        res_id < STR_SYN_ASTRO_LAT_BASE + (unsigned)A7R3_ASTRO_LAT_COUNT) {
+        static const char *const astro_lat_labels[A7R3_ASTRO_LAT_COUNT] = {
+            "60S", "55S", "50S", "45S", "40S", "35S", "30S", "25S", "20S", "15S", "10S", "5S",
+            "0",
+            "5N", "10N", "15N", "20N", "25N", "30N", "35N", "40N", "45N", "50N", "55N", "60N", "65N"
+        };
+        return astro_lat_labels[res_id - STR_SYN_ASTRO_LAT_BASE];
+    }
+    if (res_id >= STR_SYN_ASTRO_AZ_BASE &&
+        res_id < STR_SYN_ASTRO_AZ_BASE + (unsigned)A7R3_ASTRO_AZ_COUNT) {
+        static const char *const astro_az_zh[A7R3_ASTRO_AZ_COUNT] = {
+            "北 N (0)",    "北东北 NNE (22)", "东北 NE (45)",  "东东北 ENE (67)",
+            "东 E (90)",   "东东南 ESE (112)", "东南 SE (135)", "南东南 SSE (157)",
+            "南 S (180)",  "南西南 SSW (202)", "西南 SW (225)", "西西南 WSW (247)",
+            "西 W (270)",  "西西北 WNW (292)", "西北 NW (315)", "北西北 NNW (337)"
+        };
+        static const char *const astro_az_en[A7R3_ASTRO_AZ_COUNT] = {
+            "N (0)",    "NNE (22)",  "NE (45)",  "ENE (67)",
+            "E (90)",   "ESE (112)", "SE (135)", "SSE (157)",
+            "S (180)",  "SSW (202)", "SW (225)", "WSW (247)",
+            "W (270)",  "WNW (292)", "NW (315)", "NNW (337)"
+        };
+        unsigned idx = res_id - STR_SYN_ASTRO_AZ_BASE;
+        return (a7r3_i18n_get_lang() == A7R3_LANG_EN) ? astro_az_en[idx] : astro_az_zh[idx];
+    }
+    if (res_id >= STR_SYN_ASTRO_FOCAL_BASE &&
+        res_id < STR_SYN_ASTRO_FOCAL_BASE + (unsigned)A7R3_ASTRO_FOCAL_COUNT) {
+        static const char *const astro_focal_zh[A7R3_ASTRO_FOCAL_COUNT] = {
+            "自动 (E卡口镜头)", "14mm", "20mm", "24mm", "28mm",
+            "35mm", "50mm", "85mm", "135mm", "200mm"
+        };
+        static const char *const astro_focal_en[A7R3_ASTRO_FOCAL_COUNT] = {
+            "Auto (E-Mount)", "14mm", "20mm", "24mm", "28mm",
+            "35mm", "50mm", "85mm", "135mm", "200mm"
+        };
+        unsigned idx = res_id - STR_SYN_ASTRO_FOCAL_BASE;
+        return (a7r3_i18n_get_lang() == A7R3_LANG_EN) ? astro_focal_en[idx] : astro_focal_zh[idx];
+    }
+    if (res_id >= STR_SYN_ASTRO_STROKE_BASE &&
+        res_id < STR_SYN_ASTRO_STROKE_BASE + (unsigned)A7R3_ASTRO_STROKE_COUNT) {
+        static const char *const astro_stroke_zh[A7R3_ASTRO_STROKE_COUNT] = {
+            "居中起步 (即拍)", "全行程 (需2s自拍)"
+        };
+        static const char *const astro_stroke_en[A7R3_ASTRO_STROKE_COUNT] = {
+            "Center (Instant)", "Full (2s Timer)"
+        };
+        unsigned idx = res_id - STR_SYN_ASTRO_STROKE_BASE;
+        return (a7r3_i18n_get_lang() == A7R3_LANG_EN) ? astro_stroke_en[idx] : astro_stroke_zh[idx];
+    }
+    if (res_id >= STR_SYN_ASTRO_POL_BASE &&
+        res_id < STR_SYN_ASTRO_POL_BASE + (unsigned)A7R3_ASTRO_POL_COUNT) {
+        static const char *const astro_pol_zh[A7R3_ASTRO_POL_COUNT] = {
+            "标准", "水平反向", "垂直反向", "双向反向", "水平/垂直互换"
+        };
+        static const char *const astro_pol_en[A7R3_ASTRO_POL_COUNT] = {
+            "Standard", "Invert H", "Invert V", "Invert H+V", "Swap H/V"
+        };
+        unsigned idx = res_id - STR_SYN_ASTRO_POL_BASE;
+        return (a7r3_i18n_get_lang() == A7R3_LANG_EN) ? astro_pol_en[idx] : astro_pol_zh[idx];
     }
 
     switch (res_id) {
@@ -3512,6 +3727,80 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_VTRIG_SENS_G:  return A7R3_TR("调节触发阈值:低敏/中敏(推荐)/高敏", "Trigger threshold: Low / Mid / High");
     case STR_SYN_VTRIG_ZONE_T:  return A7R3_TR("检测区域", "Detection Zone");
     case STR_SYN_VTRIG_ZONE_G:  return A7R3_TR("全屏检测或中心50%忽略边缘干扰", "Full frame or center 50%");
+    case STR_SYN_ASTRO_SUB_T:   return A7R3_TR("星野防抖追星", "IBIS Astrotracer");
+    case STR_SYN_ASTRO_SUB_G:
+        return a7r3_astrotracer_is_ready()
+            ? A7R3_TR("五轴IBIS模拟赤道仪追星(纯RAM, 开机默认关, 请关闭机身防抖)",
+                      "5-axis IBIS star tracker (Pure RAM, boots OFF; set SteadyShot OFF)")
+            : A7R3_TR("星野防抖追星模块未初始化", "IBIS Astrotracer unavailable");
+    case STR_SYN_ASTRO_EN_T:    return A7R3_TR("防抖追星开关", "Astrotracer Enable");
+    case STR_SYN_ASTRO_EN_G: {
+        static char astro_en_guide[96];
+        unsigned pos = 0u;
+        int alt = a7r3_astrotracer_get_alt_deg();
+        int foc = a7r3_astrotracer_get_eff_focal_mm();
+        int mxs = a7r3_astrotracer_get_max_sec();
+        if (!a7r3_astrotracer_is_ready())
+            return A7R3_TR("星野防抖追星模块未初始化", "IBIS Astrotracer unavailable");
+        if (a7r3_i18n_get_lang() == A7R3_LANG_EN) {
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "IBIS OFF! Alt");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), alt, 1);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), " ");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), foc, 0);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "mm Max ");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), mxs, 0);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "s");
+        } else {
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "请关防抖! 仰角");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), alt, 1);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), " ");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), foc, 0);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "mm 最长");
+            pos = append_i32_tab7(astro_en_guide, pos, sizeof(astro_en_guide), mxs, 0);
+            pos = append_cstr(astro_en_guide, pos, sizeof(astro_en_guide), "s");
+        }
+        return astro_en_guide;
+    }
+    case STR_SYN_ASTRO_LAT_T:    return A7R3_TR("观测纬度", "Site Latitude");
+    case STR_SYN_ASTRO_LAT_G:    return A7R3_TR("选择拍摄地纬度(北纬N/南纬S, 步进5度)", "Observer latitude in 5-deg steps (N/S)");
+    case STR_SYN_ASTRO_AZ_T:     return A7R3_TR("镜头朝向方位", "Pointing Azimuth");
+    case STR_SYN_ASTRO_AZ_G:     return A7R3_TR("镜头所指罗盘方位(16方位); 仰角与横滚由机身加速度计自动读取", "Compass direction (16 pts); pitch & roll auto-read from IMU");
+    case STR_SYN_ASTRO_ROLL_T:   return A7R3_TR("场旋补偿 (Roll)", "Roll Derotation");
+    case STR_SYN_ASTRO_ROLL_G:   return A7R3_TR("同步驱动X1/X2差动旋转传感器抵消星野场旋(约±1.7度)", "Differential X1/X2 coil rotation to counter field rotation (~+-1.7 deg)");
+    case STR_SYN_ASTRO_FOCAL_T:  return A7R3_TR("焦距来源", "Focal Length");
+    case STR_SYN_ASTRO_FOCAL_G:  return A7R3_TR("默认自动读取E卡口镜头实时焦距; 手动镜头可指定焦段", "Auto reads live E-Mount focal length; override for manual lenses");
+    case STR_SYN_ASTRO_STROKE_T: return A7R3_TR("行程模式", "Stroke Mode");
+    case STR_SYN_ASTRO_STROKE_G: return A7R3_TR("居中起步直接拍; 全行程配合2s自拍预偏置可翻倍最长追星秒数", "Center starts at 0; Full pre-shifts during 2s self-timer for 2x max duration");
+    case STR_SYN_ASTRO_POL_T:    return A7R3_TR("轴向极性校准", "Axis Polarity");
+    case STR_SYN_ASTRO_POL_G:    return A7R3_TR("若实拍星点拉线加倍, 可快速切换反向/互换极性", "Flip or swap tracking axes if trails double during field test");
+    case STR_SYN_ASTRO_TEST_T:   return A7R3_TR("IBIS 闭环自检", "IBIS Self-Test");
+    case STR_SYN_ASTRO_TEST_G:   return A7R3_TR("安全触发±100cnt(±17.8um)微位移校验霍尔闭环与归零", "Safe +-100cnt (+-17.8um) closed-loop Hall verification & auto-zero");
+    case STR_SYN_ASTRO_STAT_T: {
+        static char astro_stat_row[64];
+        unsigned pos = 0u;
+        int alt = a7r3_astrotracer_get_alt_deg();
+        int foc = a7r3_astrotracer_get_eff_focal_mm();
+        int mxs = a7r3_astrotracer_get_max_sec();
+        if (a7r3_i18n_get_lang() == A7R3_LANG_EN) {
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "Alt");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), alt, 1);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), " ");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), foc, 0);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "mm Max ");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), mxs, 0);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "s");
+        } else {
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "仰角");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), alt, 1);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), " ");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), foc, 0);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "mm 最长");
+            pos = append_i32_tab7(astro_stat_row, pos, sizeof(astro_stat_row), mxs, 0);
+            pos = append_cstr(astro_stat_row, pos, sizeof(astro_stat_row), "s");
+        }
+        return astro_stat_row;
+    }
+    case STR_SYN_ASTRO_STAT_G:   return A7R3_TR("当前加速度计仰角、有效焦距与最大不饱和追星秒数", "Live IMU pitch altitude, effective focal length & max tracking seconds");
     case STR_SYN_LEXP_T:       return a7r3_tr(MSG_T7_369);
     case STR_SYN_LEXP_G:
         return a7r3_long_exp_is_ready()
@@ -3702,6 +3991,11 @@ static int is_fb_proc(int proc_id)
 {
     return (proc_id >= PROC_ID_EXT_FB_SUBMENU && proc_id <= PROC_ID_EXT_FB_GROUP) ||
            (proc_id >= PROC_ID_EXT_FB_HUD && proc_id <= PROC_ID_EXT_FB_VIEW_OPEN);
+}
+
+static int is_astro_proc(int proc_id)
+{
+    return proc_id >= PROC_ID_EXT_ASTRO_SUBMENU && proc_id <= PROC_ID_EXT_ASTRO_STAT;
 }
 
 static int is_vid_proc_grayout(int proc_id)
@@ -4072,6 +4366,27 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
         case PROC_ID_EXT_VIS_TRIG_ZONE:
             *out_val = a7r3_vis_trig_get_zone();
             return 1;
+        case PROC_ID_EXT_ASTRO_ENABLE:
+            *out_val = a7r3_astrotracer_get_enabled() ? 0 : 1;
+            return 1;
+        case PROC_ID_EXT_ASTRO_LAT:
+            *out_val = a7r3_astrotracer_get_lat_idx();
+            return 1;
+        case PROC_ID_EXT_ASTRO_AZ:
+            *out_val = a7r3_astrotracer_get_az_idx();
+            return 1;
+        case PROC_ID_EXT_ASTRO_ROLL:
+            *out_val = a7r3_astrotracer_get_roll_en() ? 0 : 1;
+            return 1;
+        case PROC_ID_EXT_ASTRO_FOCAL:
+            *out_val = a7r3_astrotracer_get_focal_ovr();
+            return 1;
+        case PROC_ID_EXT_ASTRO_STROKE:
+            *out_val = a7r3_astrotracer_get_stroke_mode();
+            return 1;
+        case PROC_ID_EXT_ASTRO_POL:
+            *out_val = a7r3_astrotracer_get_axis_pol();
+            return 1;
         default:
             if (proc_id >= PROC_ID_EXT_DCAL_TEMP && proc_id <= PROC_ID_EXT_DCAL_BGAIN) {
                 int v = a7r3_display_cal_get_param(proc_id - PROC_ID_EXT_DCAL_TEMP);
@@ -4147,6 +4462,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         case PROC_ID_EXT_VIS_TRIG_ZONE:
             a7r3_vis_trig_set_zone(val);
             a7r3_config_mark_dirty();
+            break;
+        case PROC_ID_EXT_ASTRO_ENABLE:
+            a7r3_astrotracer_set_enabled(val == 0 ? 1 : 0);
+            return 1; /* intentionally never auto-saved: always boot OFF for safety */
+        case PROC_ID_EXT_ASTRO_LAT:
+            a7r3_astrotracer_set_lat_idx(val);
+            break;
+        case PROC_ID_EXT_ASTRO_AZ:
+            a7r3_astrotracer_set_az_idx(val);
+            break;
+        case PROC_ID_EXT_ASTRO_ROLL:
+            a7r3_astrotracer_set_roll_en(val == 0 ? 1 : 0);
+            break;
+        case PROC_ID_EXT_ASTRO_FOCAL:
+            a7r3_astrotracer_set_focal_ovr(val);
+            break;
+        case PROC_ID_EXT_ASTRO_STROKE:
+            a7r3_astrotracer_set_stroke_mode(val);
+            break;
+        case PROC_ID_EXT_ASTRO_POL:
+            a7r3_astrotracer_set_axis_pol(val);
             break;
         case PROC_ID_EXT_DEXP_ENABLE:
             a7r3_dexp_set_enabled(val == 1 ? 1 : 0);
@@ -4590,6 +4926,8 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
          proc_id == PROC_ID_EXT_VIS_TRIG_ZONE) &&
         !a7r3_vis_trig_is_ready())
         return 1;
+    if (is_astro_proc(proc_id) && !a7r3_astrotracer_is_ready())
+        return 1;
     if (proc_id == PROC_ID_EXT_EV_HOLD_KEY &&
         (!a7r3_ev_dial_is_ready() || !a7r3_input_get_ev_dial_shield()))
         return 1;
@@ -4657,6 +4995,8 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
          proc_id == PROC_ID_EXT_VIS_TRIG_SENS ||
          proc_id == PROC_ID_EXT_VIS_TRIG_ZONE) &&
         !a7r3_vis_trig_is_ready())
+        return 1;
+    if (is_astro_proc(proc_id) && !a7r3_astrotracer_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_EV_HOLD_KEY &&
         (!a7r3_ev_dial_is_ready() || !a7r3_input_get_ev_dial_shield()))
@@ -4787,6 +5127,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_display_cal_reset();
             a7r3_config_mark_dirty();
             return 1;
+        case PROC_ID_EXT_ASTRO_TEST:
+            a7r3_astrotracer_run_self_test();
+            return 1;
         case PROC_ID_EXT_RESET_ALL:
             a7r3_input_set_ev_dial_shield(0);
             a7r3_ev_dial_reset();
@@ -4824,6 +5167,7 @@ static int mgr_exec_hook(void *mgr, int proc_id)
             a7r3_raw_overrides_reset();
             a7r3_aed_boost_reset();
             a7r3_dof_hud_reset();
+            a7r3_astrotracer_reset();
             a7r3_config_mark_dirty();
             return 1;
         default:

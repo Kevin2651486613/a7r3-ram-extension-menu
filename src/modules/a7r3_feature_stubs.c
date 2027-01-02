@@ -628,3 +628,30 @@ void a7r3_dof_hud_set_mask(int mask) { (void)mask; }
 int  a7r3_dof_hud_get_item(int bit) { (void)bit; return 0; }
 void a7r3_dof_hud_set_item(int bit, int on) { (void)bit; (void)on; }
 #endif
+
+#if !A7R3_FEAT_ASTROTRACER
+#include "a7r3_astrotracer.h"
+int  a7r3_astrotracer_install(void) { return 0; }
+void a7r3_astrotracer_remove(void) {}
+void a7r3_astrotracer_tick(void) {}
+void a7r3_astrotracer_reset(void) {}
+int  a7r3_astrotracer_is_ready(void) { return 0; }
+int  a7r3_astrotracer_get_enabled(void) { return 0; }
+void a7r3_astrotracer_set_enabled(int on) { (void)on; }
+int  a7r3_astrotracer_get_lat_idx(void) { return A7R3_ASTRO_LAT_DEF_IDX; }
+void a7r3_astrotracer_set_lat_idx(int idx) { (void)idx; }
+int  a7r3_astrotracer_get_az_idx(void) { return A7R3_ASTRO_AZ_DEF_IDX; }
+void a7r3_astrotracer_set_az_idx(int idx) { (void)idx; }
+int  a7r3_astrotracer_get_roll_en(void) { return 1; }
+void a7r3_astrotracer_set_roll_en(int on) { (void)on; }
+int  a7r3_astrotracer_get_focal_ovr(void) { return A7R3_ASTRO_FOCAL_AUTO; }
+void a7r3_astrotracer_set_focal_ovr(int idx) { (void)idx; }
+int  a7r3_astrotracer_get_stroke_mode(void) { return A7R3_ASTRO_STROKE_CENTER; }
+void a7r3_astrotracer_set_stroke_mode(int mode) { (void)mode; }
+int  a7r3_astrotracer_get_axis_pol(void) { return A7R3_ASTRO_POL_STD; }
+void a7r3_astrotracer_set_axis_pol(int pol) { (void)pol; }
+void a7r3_astrotracer_run_self_test(void) {}
+int  a7r3_astrotracer_get_max_sec(void) { return 0; }
+int  a7r3_astrotracer_get_alt_deg(void) { return 0; }
+int  a7r3_astrotracer_get_eff_focal_mm(void) { return 0; }
+#endif

@@ -43,6 +43,7 @@
 #include "a7r3_aed_switcher.h"
 #include "a7r3_aed_boost.h"
 #include "a7r3_dof_hud.h"
+#include "a7r3_astrotracer.h"
 #include "a7r3_config.h"
 #include "a7r3_native_tab7.h"
 #include "a7r3_version.h"
@@ -126,6 +127,7 @@ static void *native_tab7_worker(void *arg)
     a7r3_aed_switcher_install();
     a7r3_aed_boost_install();
     a7r3_dof_hud_install();
+    a7r3_astrotracer_install();
     a7r3_radial_menu_install();
 
     if (a7r3_native_tab7_install() != 0) {
@@ -174,6 +176,8 @@ static void *native_tab7_worker(void *arg)
                 a7r3_aed_switcher_remove();
                 a7r3_aed_boost_remove();
                 a7r3_dof_hud_remove();
+                a7r3_astrotracer_set_enabled(0);
+                a7r3_astrotracer_remove();
                 a7r3_wb_ext_remove();
                 a7r3_dexp_remove();
                 a7r3_ev_dial_remove();
@@ -250,6 +254,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_display_cal_view_tick();
         a7r3_focus_bracket_view_tick();
         a7r3_long_exp_tick();
+        a7r3_astrotracer_tick();
         a7r3_liro_tick();
         a7r3_ev_dial_tick();
         a7r3_dexp_tick();
@@ -257,6 +262,7 @@ static void *native_tab7_worker(void *arg)
         a7r3_ptp_raw_tick();
         a7r3_rt_tick();
         a7r3_af_limit_tick();
+        a7r3_fb_toast_pump();
 
         if (a7r3_menu_touch_take_stats(&mt_taps, &mt_acts)) {
             a7r3_log_hex("SDK_MTOUCH_TAPS=", (unsigned long)mt_taps);

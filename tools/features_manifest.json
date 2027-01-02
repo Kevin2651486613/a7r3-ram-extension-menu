@@ -24,13 +24,13 @@
       "lut", "bulb14", "raw_overrides", "aspect43", "staple_track", "wifi5g",
       "focus_bracket", "video_mod", "display_cal", "long_exp",
       "perf_fix", "rear_lcd60", "ev_dial", "double_exp", "liro", "gyro_log", "vis_trig", "wb_ext",
-      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud", "ftp_sync"
+      "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud", "astrotracer", "ftp_sync"
     ],
     "photo": [
       "dual_hud", "pb_focus", "pb_wave", "lv_wave", "disp_state",
       "radial_menu", "menu_touch", "frame_mask", "lut", "bulb14", "raw_overrides",
       "aspect43", "focus_bracket", "display_cal", "long_exp",
-      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud"
+      "ev_dial", "double_exp", "liro", "vis_trig", "wb_ext", "ptp_raw", "laea5", "pixel_bin", "aed_boost", "dof_hud", "astrotracer"
     ],
     "video": [
       "pb_focus", "lv_wave", "audio_pos", "disp_state",
@@ -462,6 +462,18 @@
       "default": true,
       "bss_est_kb": 64,
       "description_zh": "纯只读实时光学遥测与可自定义景深 HUD（自由开关焦距/物距/景深范围/超焦距/放大倍率/对数标尺条，默认顶部安全带+无底描边，默认关）"
+    },
+    {
+      "id": "astrotracer",
+      "macro": "A7R3_FEAT_ASTROTRACER",
+      "name_zh": "星野防抖追星",
+      "category": "tab2",
+      "sources": ["src/modules/a7r3_astrotracer.c"],
+      "requires": ["menu_touch"],
+      "requires_kmod": false,
+      "default": true,
+      "bss_est_kb": 2,
+      "description_zh": "100% 纯内存五轴防抖赤道仪追星（Bonobo Path B 三音圈 X+Y+Roll 场旋消除，自动读焦距与倾角，快门同步长曝跟踪，零写 Flash/零 .ko）"
     }
   ]
 }

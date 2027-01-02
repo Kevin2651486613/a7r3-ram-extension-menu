@@ -18,6 +18,7 @@ static void *g_flip_map;
 static volatile uint16_t *g_ren_va;
 static volatile uint16_t *g_flip_va;
 static volatile uint16_t *g_flip_vb;
+static volatile uint16_t *volatile g_last_flip_surf;
 static int g_fb_ok;
 
 static uint16_t g_pack_morton[A7R3_FB_PIXELS];
@@ -791,7 +792,8 @@ static int ioctl_hook_fn(int fd, unsigned long req, unsigned long arg);
 #define TOAST_TXT_MAX    64u
 #define TOAST_DEFAULT_MS 2000u
 
-static volatile int g_toast_req;                /* set by show(), cleared by the UI thread */
+static volatile int g_toast_lock;
+static volatile int g_toast_req;                /* set by show(), cleared by paint path */
 static volatile int g_toast_hide_req;           /* set by hide(), cleared by the UI thread */
 static volatile unsigned g_toast_req_ms;
 static char g_toast_req_txt[TOAST_TXT_MAX];
@@ -969,9 +971,13 @@ static void fb_write_linear_rect(volatile uint16_t *surf,
     a7r3_dsb();
 }
 
-static void toast_tick_target(volatile uint16_t *pre_flip_surf)
+static void toast_tick_impl(volatile uint16_t *pre_flip_surf, int force_repaint)
 {
     unsigned now, y, x;
+    int need_paint = 0;
+
+    if (__sync_lock_test_and_set(&g_toast_lock, 1))
+        return;
 
     if (g_toast_hide_req) {
         g_toast_hide_req = 0;
@@ -994,34 +1000,54 @@ static void toast_tick_target(volatile uint16_t *pre_flip_surf)
         g_toast_req = 0;
         a7r3_dsb();
     }
-    if (!g_toast_on)
+    if (!g_toast_on) {
+        __sync_lock_release(&g_toast_lock);
         return;
+    }
 
     now = a7r3_now_ms();
     if ((int)(now - g_toast_until) >= 0) {
         toast_restore();
+        __sync_lock_release(&g_toast_lock);
         return;
     }
     if (!g_toast_painted) {
-        volatile uint16_t *src_bg = pre_flip_surf ? pre_flip_surf : g_flip_va;
+        volatile uint16_t *src_bg = pre_flip_surf ? pre_flip_surf
+            : (g_last_flip_surf ? g_last_flip_surf : g_flip_va);
         for (y = 0u; y < TOAST_H; y++)
             for (x = 0u; x < TOAST_W; x++)
                 g_toast_under[y * TOAST_W + x] =
                     src_bg[(TOAST_Y + y) * A7R3_FB_W + TOAST_X + x];
         toast_paint_stage();
         g_toast_painted = 1;
+        need_paint = 1;
     }
-    if (pre_flip_surf)
-        fb_write_linear_rect(pre_flip_surf, TOAST_X, TOAST_Y, TOAST_W, TOAST_H,
-                             g_toast_stage + TOAST_X, A7R3_FB_W);
-    else
-        toast_write_box(g_toast_stage + TOAST_X, A7R3_FB_W);
+    if (need_paint || force_repaint) {
+        if (pre_flip_surf)
+            fb_write_linear_rect(pre_flip_surf, TOAST_X, TOAST_Y, TOAST_W, TOAST_H,
+                                 g_toast_stage + TOAST_X, A7R3_FB_W);
+        else
+            toast_write_box(g_toast_stage + TOAST_X, A7R3_FB_W);
+    }
+    __sync_lock_release(&g_toast_lock);
 }
 
-/* Called from the present ioctl hook only. */
+static void toast_tick_target(volatile uint16_t *pre_flip_surf)
+{
+    toast_tick_impl(pre_flip_surf, 1);
+}
+
+/* Called from the present ioctl hook. */
 static void toast_tick(void)
 {
-    toast_tick_target(NULL);
+    toast_tick_impl(NULL, 1);
+}
+
+/* Worker thread: paint new toasts and restore expired toasts even when the UI is static (e.g. menu). */
+void a7r3_fb_toast_pump(void)
+{
+    if (g_fb_ok && toast_pending())
+        toast_tick_impl(NULL, 0);
 }
 
 /* ---- persistent opaque panel overlay (1/4-screen sidebar) ---- */
@@ -2287,6 +2313,7 @@ static int vdf_set_entry_hook(void *self, void *info)
             volatile uint16_t *surf = (pa0 == A7R3_PA_FLIP_A) ? g_flip_va : g_flip_vb;
             int guard = (g_guard_active && g_pack_ready);
 
+            g_last_flip_surf = surf;
             g_vdf_last_ms = a7r3_now_ms();
             g_ov_last_ioctl_ms = g_vdf_last_ms;
             if (guard) {
